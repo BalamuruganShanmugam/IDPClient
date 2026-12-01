@@ -1,0 +1,15 @@
+name: roadmap-gate
+enabled: true
+purpose: Validate roadmap phase placement and ordering.
+inputs:
+  - feature request
+  - implementation roadmap
+passCriteria:
+  - phase exists
+  - phase ordering is correct
+  - feature is not ahead of its prerequisites
+runner:
+  command: "node .agent/runtime/runtime-enforcer.mjs validate roadmap"
+  scope: "roadmap"
+  output: ".agent/runtime/gate-summary.json"
+  evidence: ".agent/runtime/EVIDENCE-MANIFEST.yaml"

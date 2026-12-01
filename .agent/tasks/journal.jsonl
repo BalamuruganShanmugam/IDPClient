@@ -1,0 +1,8 @@
+{"ts": "2026-11-03T17:47:42+00:00", "event": "add", "id": "T-001", "title": "WP-S005R-16 governance and package restrictions foundation", "needs": [], "backlog": false}
+{"ts": "2026-11-03T18:02:09+00:00", "event": "pick", "id": "T-001", "baseSha": "2007886ac46f2edd8ced22f5864a8e06253b4275"}
+{"ts": "2026-11-03T18:24:52+00:00", "event": "done", "id": "T-001", "from_status": "active", "override": "WP-S005R-16 work was completed in the previous turn; closing the active task so WP-S005R-19 can start.", "approvedBy": null, "evidence": null}
+{"ts": "2026-11-24T12:29:57+00:00", "event": "add", "id": "T-002", "title": "S-009-IMPL email sources and watched folders screens", "needs": [], "backlog": false}
+{"ts": "2026-11-24T12:31:17+00:00", "event": "pick", "id": "T-002", "baseSha": "a4d75bebf7a3374bfef594cbded974c3fa3dea62"}
+{"ts": "2026-11-26T13:32:37+00:00", "event": "done", "id": "T-002", "from_status": "active", "override": null, "approvedBy": null, "evidence": "pass", "spec": null}
+{"ts": "2026-11-26T13:33:18+00:00", "event": "add", "id": "T-003", "title": "FEAT-0001 / IDP-0010 Home, Monitor and Analytics screens (S-011)", "needs": [], "backlog": false}
+{"ts": "2026-11-26T13:33:18+00:00", "event": "pick", "id": "T-003", "baseSha": "ed9499e4c8407c4ffcac3c2af0139d9fb00cae91"}

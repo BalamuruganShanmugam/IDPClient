@@ -1,0 +1,42 @@
+{
+  "schema": 2,
+  "nextId": 4,
+  "doneLedger": [
+    "T-001",
+    "T-002"
+  ],
+  "tasks": [
+    {
+      "id": "T-001",
+      "title": "WP-S005R-16 governance and package restrictions foundation",
+      "status": "done",
+      "needs": [],
+      "createdAt": "2026-11-03T17:47:42+00:00",
+      "tier": "L1",
+      "type": "feature",
+      "startedAt": "2026-11-03T18:02:09+00:00",
+      "baseSha": "2007886ac46f2edd8ced22f5864a8e06253b4275",
+      "finishedAt": "2026-11-03T18:24:52+00:00"
+    },
+    {
+      "id": "T-002",
+      "title": "S-009-IMPL email sources and watched folders screens",
+      "status": "done",
+      "needs": [],
+      "createdAt": "2026-11-24T12:29:57+00:00",
+      "startedAt": "2026-11-24T12:31:17+00:00",
+      "baseSha": "a4d75bebf7a3374bfef594cbded974c3fa3dea62",
+      "finishedAt": "2026-11-26T13:32:37+00:00"
+    },
+    {
+      "id": "T-003",
+      "title": "FEAT-0001 / IDP-0010 Home, Monitor and Analytics screens (S-011)",
+      "status": "active",
+      "needs": [],
+      "createdAt": "2026-11-26T13:33:18+00:00",
+      "type": "feature",
+      "startedAt": "2026-11-26T13:33:18+00:00",
+      "baseSha": "ed9499e4c8407c4ffcac3c2af0139d9fb00cae91"
+    }
+  ]
+}

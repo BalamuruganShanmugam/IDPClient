@@ -1,0 +1,13 @@
+import { schemaPackageEndpoints } from '../../api/schemaPackageEndpoints';
+import { schemaRequest } from '../../api/schemaHttpClient';
+import type { PackageDuplicateRequest, PackageDuplicateResponse } from '../models';
+
+export async function duplicateSchemaPackage(request: PackageDuplicateRequest): Promise<PackageDuplicateResponse> {
+  const raw = await schemaRequest<Omit<PackageDuplicateResponse, 'sourcePackage'> & { id?: string; summary?: { id?: string } }>(schemaPackageEndpoints.duplicate(request.sourcePackage.packageId), {
+    method: 'POST',
+    body: { packageName: request.packageName },
+  });
+  const packageId = raw.packageId ?? raw.summary?.id ?? raw.id ?? '';
+  const created = { ...raw, packageId, workspaceRoute: raw.workspaceRoute ?? (packageId ? `/admin/schemas/${encodeURIComponent(packageId)}` : '') };
+  return { ...created, sourcePackage: request.sourcePackage };
+}

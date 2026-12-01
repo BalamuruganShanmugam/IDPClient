@@ -1,0 +1,16 @@
+name: ownership-gate
+enabled: true
+purpose: Validate module and specification ownership before implementation.
+inputs:
+  - feature request
+  - module ownership registry
+  - specification ownership registry
+passCriteria:
+  - feature resolves to exactly one module
+  - feature resolves to exactly one specification
+  - specification owner matches module owner
+runner:
+  command: "node .agent/runtime/runtime-enforcer.mjs validate ownership"
+  scope: "ownership"
+  output: ".agent/runtime/gate-summary.json"
+  evidence: ".agent/runtime/EVIDENCE-MANIFEST.yaml"

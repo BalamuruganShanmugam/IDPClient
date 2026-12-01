@@ -1,0 +1,87 @@
+harnessVersion: "1.0"
+project: "bold-idp"
+profile: "js-react"
+overlays:
+  - syncfusion
+tier: "L0"
+
+governance:
+  references:
+    - ".agent/governance/templates/MODULE-OWNERSHIP-REFERENCE.md"
+    - ".agent/governance/templates/SPECIFICATION-OWNERSHIP-REFERENCE.md"
+    - ".agent/governance/templates/HARNESS-GUIDELINES-REFERENCE.md"
+    - ".agent/governance/templates/IMPLEMENTATION-ROADMAP-REFERENCE.md"
+    - ".agent/governance/templates/CONTROL-PLANE-REFERENCE.md"
+    - ".agent/governance/templates/RUNTIME-ENFORCEMENT-REFERENCE.md"
+
+runtime:
+  root: ".agent/runtime"
+  executor: ".agent/runtime/runtime-enforcer.mjs"
+  validateCommand: "node .agent/runtime/runtime-enforcer.mjs sync"
+  manifests:
+    - ".agent/runtime/PROJECT-MANIFEST.yaml"
+    - ".agent/runtime/GOVERNANCE-MANIFEST.yaml"
+    - ".agent/runtime/EVIDENCE-MANIFEST.yaml"
+    - ".agent/runtime/RUNTIME-STATE.yaml"
+  lock: ".agent/runtime/harness.lock"
+
+loop:
+  maxActive: 1
+  maxVerifying: 2
+  reviewBlocksPick: true
+  requireEvidenceForDone: true
+  verifyRetryLimit: 3
+
+lanes:
+  inner:
+    budgetSeconds: 120
+  outer:
+    budgetSeconds: 7200
+
+controlPlane:
+  validators:
+    - ".agent/control-plane/IMPLEMENTATION-GATE.md"
+    - ".agent/control-plane/OWNERSHIP-VALIDATOR.md"
+    - ".agent/control-plane/ROADMAP-VALIDATOR.md"
+    - ".agent/control-plane/DEPENDENCY-VALIDATOR.md"
+    - ".agent/control-plane/ARCHITECTURE-BOUNDARY-VALIDATOR.md"
+    - ".agent/control-plane/IMPLEMENTATION-CHECKLIST.md"
+
+gates:
+  - name: ownership
+    config: ".agent/runtime/ownership-gate.yaml"
+  - name: dependency
+    config: ".agent/runtime/dependency-gate.yaml"
+  - name: roadmap
+    config: ".agent/runtime/roadmap-gate.yaml"
+  - name: architecture
+    config: ".agent/runtime/architecture-gate.yaml"
+  - name: duplication
+    config: ".agent/runtime/duplication-gate.yaml"
+  - name: tests
+    config: ".agent/runtime/tests-gate.yaml"
+    parser: junit
+    evidence: ".agent/evidence/tests/test-results.xml"
+    threshold: "passed > 0 and failed == 0 and errors == 0 and exit == 0"
+    timeoutSeconds: 900
+
+risk:
+  requiresHumanApproval:
+    - "**/Auth/**"
+    - "**/Authentication/**"
+    - "**/Identity/**"
+    - "**/SSO/**"
+    - "**/Tenant/**"
+    - "**/RBAC/**"
+    - "**/Security/**"
+    - "**/Migrations/**"
+    - "**/Workflow/**"
+    - "**/Integration/**"
+    - "**/Export/**"
+    - "**/API/**"
+    - "**/*.csproj"
+
+flaky:
+  quarantine: []
+  retries: 2
+  expiresAfterDays: 30

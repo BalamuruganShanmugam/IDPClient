@@ -1,0 +1,321 @@
+import { useEffect, useState } from 'react';
+import { DatabaseMapping } from './DatabaseMapping';
+import { usePreviewDocument } from './usePreviewDocument';
+import { useSchemaOptions } from '../hooks/useSchemaOptions';
+import { useEnvironmentVariables } from '../environment/useEnvironmentVariables';
+import { discoverColumns, sendSampleToDestination, testUnsavedDestination, type DiscoveredColumn } from './destinationsApi';
+import { KIND_TO_API, defaultsFor, mappingView, readMappings, setMappingKey, sampleFileName, samplePayload, validate, type DestinationKind } from './destinationConfig';
+
+const STEPS: Record<DestinationKind, string[]> = {
+  'REST API': ['1. Connection & Format', '2. Payload Preview & Sample'],
+  Database: ['1. Connection', '2. Field Mapping'],
+  SFTP: ['1. Connection', '2. File Format & Naming', '3. File Preview & Test Send'],
+};
+
+interface Props {
+  kind: DestinationKind;
+  initialName?: string;
+  initialConfig?: Record<string, string>;
+  onCancel: () => void;
+  onSave: (name: string, cfg: Record<string, string>) => Promise<void>;
+}
+
+export function DestinationWizard({ kind, initialName = '', initialConfig, onCancel, onSave }: Props) {
+  const [name, setName] = useState(initialName);
+  const [cfg, setCfg] = useState<Record<string, string>>({ ...defaultsFor(kind), ...initialConfig });
+  const [step, setStep] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [info, setInfo] = useState<string | null>(null);
+  const [testResult, setTestResult] = useState<{ ok: boolean; text: string; detail: string } | null>(null);
+  const [columns, setColumns] = useState<DiscoveredColumn[]>([]);
+  const vars = useEnvironmentVariables().data ?? [];
+  const preview = usePreviewDocument();
+  const [activeSchema, setActiveSchema] = useState('');
+  const schemas = useSchemaOptions(activeSchema);
+  const steps = STEPS[kind];
+  const schema = activeSchema || schemas.names[0] || '';
+  const mcfg = kind === 'Database' && schema ? mappingView(cfg, schema) : cfg;
+  const mset = (k: string, v: string) => { if (kind === 'Database' && schema) setCfg((c) => ({ ...c, schemaMappings: setMappingKey(c, schema, k, v) })); else set(k, v); };
+  const effective = mcfg;
+  // Show-what-you-save: the first time a schema is opened, its default table settings are stored so delivery matches the screen.
+  useEffect(() => {
+    if (kind === 'Database' && schema && !readMappings(cfg)[schema]) setCfg((c) => ({ ...c, schemaMappings: setMappingKey(c, schema, 'mode', 'create') }));
+  }, [kind, schema, cfg]);
+  const set = (k: string, v: string) => setCfg((c) => ({ ...c, [k]: v }));
+
+  const previewPicker = (
+    <div className="f" style={{ maxWidth: 360, marginBottom: 8 }}>
+      <label htmlFor="dw-preview-doc">Preview with</label>
+      {preview.documents.length > 0 ? (
+        <select id="dw-preview-doc" value={preview.documentId ?? ''} onChange={(e) => preview.setDocumentId(e.target.value)}>
+          {preview.documents.map((d) => <option key={d.documentId} value={d.documentId}>{d.fileName}</option>)}
+        </select>
+      ) : <span id="dw-preview-doc">Sample data</span>}
+      {preview.documents.length > 0 && preview.isSample && <span className="note">Loading…</span>}
+    </div>
+  );
+
+  const goTo = (target: number) => { setError(null); setStep(target); };
+  const missing = validate(kind, name, cfg);
+
+  const save = async () => {
+    const problem = validate(kind, name, cfg);
+    if (problem) { setError(problem); return; }
+    setSaving(true);
+    try { await onSave(name.trim(), cfg); } catch (e) { setError(e instanceof Error ? e.message : 'Save failed.'); setSaving(false); }
+  };
+
+  const run = async (action: () => Promise<string>) => {
+    const problem = validate(kind, name, cfg);
+    if (problem) { setError(problem); return; }
+    setError(null); setInfo(null); setBusy(true);
+    try { setInfo(await action()); } catch (e) { setError(e instanceof Error ? e.message : 'The request failed.'); } finally { setBusy(false); }
+  };
+  const apiType = KIND_TO_API[kind].destinationType;
+  const outcome = (r: { result: string; message?: string }) => {
+    if (r.result !== 'Success') throw new Error(r.message ?? 'The check failed.');
+    return r.message ?? 'Done.';
+  };
+  const testNow = () => run(async () => outcome(await testUnsavedDestination(apiType, cfg)));
+  const sampleNow = () => run(async () => outcome(await sendSampleToDestination(apiType, effective)));
+  const discoverNow = () => run(async () => {
+    const found = await discoverColumns(effective);
+    setColumns(found);
+    return found.length ? `Found ${found.length} column(s).` : 'No columns found. Check the schema and table name.';
+  });
+
+  const secretPicker = (id: string, label: string) => (
+    <div className="f">
+      <label htmlFor={id}>{label}</label>
+      <select id={id} value={cfg.secret} onChange={(e) => set('secret', e.target.value)}>
+        <option value="">Choose secret variable...</option>
+        {vars.map((v) => <option key={v.id} value={`env:${v.name}`}>env:{v.name}{v.description ? ` (${v.description})` : ''}</option>)}
+      </select>
+      <span className="note">Secrets live in Environment variables and are referenced by name. Raw secrets are never saved here.</span>
+    </div>
+  );
+
+  const field = (id: string, label: string, key: string, placeholder = '', mono = true, type: 'text' | 'number' = 'text') => (
+    <div className="f">
+      <label htmlFor={id}>{label}</label>
+      <input id={id} type={type} className={mono ? 'mono' : undefined} value={cfg[key] ?? ''} placeholder={placeholder} onChange={(e) => set(key, e.target.value)} />
+    </div>
+  );
+
+  const select = (id: string, label: string, key: string, options: string[]) => (
+    <div className="f">
+      <label htmlFor={id}>{label}</label>
+      <select id={id} value={cfg[key]} onChange={(e) => set(key, e.target.value)}>{options.map((o) => <option key={o}>{o}</option>)}</select>
+    </div>
+  );
+
+  const nameField = (
+    <div className="grid c2" style={{ marginBottom: 12 }}>
+      <div className="f">
+        <label htmlFor="dw-name">Destination Name *</label>
+        <input id="dw-name" type="text" value={name} onChange={(e) => setName(e.target.value)} />
+      </div>
+    </div>
+  );
+
+  const sendButton = (label: string) => (
+    <button type="button" className="btn pri sm" disabled={busy} onClick={() => { void sampleNow(); }}>{label}</button>
+  );
+
+  let body;
+  if (step === 0) {
+    body = (
+      <>
+        {nameField}
+        {kind === 'REST API' && (
+          <div className="card" style={{ background: 'var(--bg)' }}>
+            <h3 style={{ fontSize: 13, margin: '0 0 10px' }}>HTTP Endpoint &amp; Format</h3>
+            <div className="grid c2" style={{ marginBottom: 10 }}>
+              {select('dw-format', 'Payload Format *', 'format', ['JSON', 'XML'])}
+              {select('dw-method', 'HTTP Method', 'method', ['POST', 'PUT', 'PATCH'])}
+            </div>
+            <div style={{ marginBottom: 10 }}>{field('dw-url', 'Endpoint URL *', 'url', 'https://api.domain.com/v1/invoices')}</div>
+            <div className="grid c2">
+              {select('dw-restauth', 'Authentication Method', 'authType', ['Bearer Token', 'API Key (Header)', 'Basic Auth', 'OAuth 2.0 Client Credentials'])}
+              {secretPicker('dw-secret', 'Credential Secret')}
+            </div>
+            {cfg.authType === 'OAuth 2.0 Client Credentials' && (
+              <div className="grid c2" style={{ marginTop: 10 }}>
+                {field('dw-tokenurl', 'Token URL *', 'tokenUrl', 'https://login.example.com/oauth/token')}
+                {field('dw-clientid', 'Client ID *', 'clientId')}
+              </div>
+            )}
+            <div className="f" style={{ marginTop: 10 }}>
+              <label htmlFor="dw-headers">Custom Headers (JSON)</label>
+              <textarea id="dw-headers" className="mono" rows={3} value={cfg.headers} onChange={(e) => set('headers', e.target.value)} />
+            </div>
+          </div>
+        )}
+        {kind === 'Database' && (
+          <div className="card" style={{ background: 'var(--bg)' }}>
+            <div className="f" style={{ marginBottom: 10 }}>
+              <label htmlFor="dw-dbtype">Database type</label>
+              <select id="dw-dbtype" value={cfg.dbType} onChange={(e) => setCfg((c) => ({ ...c, dbType: e.target.value, schema: e.target.value === 'PostgreSQL' ? 'public' : 'dbo' }))}>
+                <option>SQL Server</option><option>PostgreSQL</option>
+              </select>
+            </div>
+            <div className="grid c2" style={{ marginBottom: 10 }}>
+              {field('dw-server', 'Server / Host URL *', 'server', cfg.dbType === 'PostgreSQL' ? 'pg-host.internal:5432' : 'tcp:sql-server.database.windows.net,1433')}
+              {field('dw-database', 'Database Name *', 'database', 'FinanceDW')}
+            </div>
+            <div className="f" style={{ marginBottom: 10 }}>
+              <label htmlFor="dw-dbschema">Database Schema (optional)</label>
+              <input id="dw-dbschema" type="text" className="mono" value={cfg.schema ?? ''} placeholder={cfg.dbType === 'PostgreSQL' ? 'public' : 'dbo'} onChange={(e) => set('schema', e.target.value)} />
+              <span className="note">{cfg.dbType === 'PostgreSQL' ? 'Use public unless your tables live in another schema.' : 'Leave blank to use dbo.'}</span>
+            </div>
+            {cfg.dbType !== 'PostgreSQL' && (
+              <div className="f" style={{ marginBottom: 10 }}>
+                <label htmlFor="dw-authmode">Authentication</label>
+                <select id="dw-authmode" value={cfg.authMode ?? 'sql'} onChange={(e) => set('authMode', e.target.value)}>
+                  <option value="sql">SQL Server Authentication</option>
+                  <option value="windows">Windows Authentication</option>
+                </select>
+                {cfg.authMode === 'windows' && <span className="note">The server connects as the Windows account that runs the Bold IDP service, not as the signed-in user. That account needs access to the database.</span>}
+              </div>
+            )}
+            {cfg.authMode === 'windows' && cfg.dbType !== 'PostgreSQL' ? null : (
+              <div className="grid c2">
+                {field('dw-user', 'Username', 'user', 'idp_writer')}
+                {secretPicker('dw-secret', 'Secret / Password')}
+              </div>
+            )}
+            {cfg.dbType !== 'PostgreSQL' && (
+              <label className="tog" style={{ marginTop: 10 }}><input type="checkbox" checked={cfg.trustServerCertificate === 'true'} onChange={(e) => set('trustServerCertificate', e.target.checked ? 'true' : 'false')} /> Trust server certificate (use for self-signed certificates)</label>
+            )}
+          </div>
+        )}
+        {kind === 'SFTP' && (
+          <div className="card" style={{ background: 'var(--bg)' }}>
+            <h3 style={{ fontSize: 13, margin: '0 0 10px' }}>SFTP Server &amp; Authentication</h3>
+            <div className="grid c3" style={{ marginBottom: 10 }}>
+              <div style={{ gridColumn: 'span 2' }}>{field('dw-host', 'SFTP Host / Server *', 'host', 'sftp.partner.com')}</div>
+              {field('dw-port', 'SSH Port', 'port', '22', true, 'number')}
+            </div>
+            <div className="grid c3" style={{ marginBottom: 10 }}>
+              {select('dw-auth', 'Auth Method', 'authType', ['SSH Key', 'Password', 'SSH Key + Passphrase'])}
+              {field('dw-sftpuser', 'SSH Username *', 'username', 'bold_transfer')}
+              {secretPicker('dw-secret', 'SSH Key / Password Secret')}
+            </div>
+            {field('dw-dir', 'Target Remote Directory *', 'destDir', '/outgoing/processed_invoices')}
+          </div>
+        )}
+      </>
+    );
+  } else if (kind === 'REST API') {
+    body = (
+      <>
+        <div className="bar" style={{ marginBottom: 8 }}>
+          <div>
+            <h3 style={{ margin: 0, fontSize: 14 }}>Payload Preview &amp; Live Dispatch</h3>
+            <span className="note">Generated outbound {cfg.format} payload.</span>
+          </div>
+          <span className="sp1" />
+          {sendButton('Send Sample Payload')}
+        </div>
+        {previewPicker}
+        <div className="code-preview">{samplePayload(cfg.format, preview.fields)}</div>
+      </>
+    );
+  } else if (kind === 'Database') {
+    body = (
+      <>
+        <div className="card" style={{ marginBottom: 12, background: 'var(--bg)' }}>
+          <div style={{ display: 'flex', gap: 20, alignItems: 'center' }}>
+            <label className="tog"><input type="radio" name="dw-mode" checked={mcfg.mode === 'create'} onChange={() => mset('mode', 'create')} /> <b>Create Tables Automatically</b></label>
+            <label className="tog"><input type="radio" name="dw-mode" checked={mcfg.mode === 'existing'} onChange={() => mset('mode', 'existing')} /> <b>Use Existing Tables (Set Up Field Mapping)</b></label>
+          </div>
+          <div className="grid c2" style={{ marginTop: 10 }}>
+            <div className="f"><label htmlFor="dw-docschema">Document Schema</label>
+              <select id="dw-docschema" value={schema} onChange={(e) => setActiveSchema(e.target.value)}>
+                {schemas.names.length === 0 && <option value="">No schemas found</option>}
+                {schemas.names.map((n) => <option key={n} value={n}>{n}</option>)}
+              </select>
+              <span className="note">Each document schema has its own table. They all use this one connection.</span></div>
+            <div className="f"><label htmlFor="dw-table">Table Name *</label>
+              <input id="dw-table" type="text" className="mono" value={mcfg.table ?? ''} onChange={(e) => mset('table', e.target.value)} /></div>
+          </div>
+        </div>
+        <DatabaseMapping fields={schemas.fields} cfg={mcfg} set={mset} columns={columns} busy={busy} onDiscover={() => { void discoverNow(); }} />
+      </>
+    );
+  } else if (step === 1) {
+    body = (
+      <>
+        <div className="card" style={{ marginBottom: 14, background: 'var(--bg)' }}>
+          <h3 style={{ fontSize: 13, margin: '0 0 10px' }}>File Format Export Selection</h3>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+            {['JSON', 'XML', 'CSV', 'Excel'].map((f) => (
+              <label key={f} className="card tog" style={{ padding: '10px 14px', cursor: 'pointer', background: 'var(--panel)', borderColor: f === cfg.format ? 'var(--accent)' : 'var(--line)' }}>
+                <input type="radio" name="dw-sfmt" checked={f === cfg.format} onChange={() => set('format', f)} /> <b>{f}</b>
+              </label>
+            ))}
+          </div>
+          <span className="note">Choose the data file format.</span>
+        </div>
+        <div className="card" style={{ marginBottom: 14, background: 'var(--bg)' }}>
+          <h3 style={{ fontSize: 13, margin: '0 0 10px' }}>File Naming Pattern</h3>
+          {field('dw-pattern', 'File Naming Pattern Expression', 'namingPattern')}
+          <div style={{ padding: '8px 12px', background: 'var(--panel2)', borderRadius: 8, fontSize: 12.5, marginTop: 10 }}>
+            Evaluated Example: <b className="mono" style={{ color: 'var(--accent)' }}>{sampleFileName(cfg.namingPattern, cfg.format)}</b>
+          </div>
+        </div>
+        <div className="card" style={{ background: 'var(--bg)' }}>
+          <label className="tog">
+            <input type="checkbox" checked={cfg.includeOriginalPdf === 'true'} onChange={(e) => set('includeOriginalPdf', String(e.target.checked))} />
+            <b>Send the original PDF along with the data file</b>
+          </label>
+        </div>
+      </>
+    );
+  } else {
+    body = (
+      <>
+        <div className="bar" style={{ marginBottom: 8 }}>
+          <div>
+            <h3 style={{ margin: 0, fontSize: 14 }}>SFTP File Preview &amp; Test Dispatch</h3>
+            <span className="note">Target remote file: <b className="mono" style={{ color: 'var(--accent)' }}>{cfg.destDir}/{sampleFileName(cfg.namingPattern, cfg.format, preview.fields)}</b></span>
+            {cfg.includeOriginalPdf === 'true' && <><br /><span className="note">Companion file: <span className="mono">{sampleFileName(cfg.namingPattern, 'JSON', preview.fields).replace(/\.json$/, '.pdf')}</span></span></>}
+          </div>
+          <span className="sp1" />
+          {sendButton('Send Sample File')}
+        </div>
+        {previewPicker}
+        <div className="code-preview">{samplePayload(cfg.format, preview.fields)}</div>
+      </>
+    );
+  }
+
+  return (
+    <div className="ov">
+      <div className="dlg lg" role="dialog" aria-modal="true" aria-labelledby="dw-title">
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+          <h2 id="dw-title" style={{ margin: 0 }}>{initialName ? 'Edit' : 'Add'} {kind} destination</h2>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            {testResult ? <span className={`pill ${testResult.ok ? 'p-ok' : 'p-bad'}`} role="status" title={testResult.detail} style={{ maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{testResult.ok ? 'Connected' : `${testResult.text}: ${testResult.detail}`}</span> : null}
+            <button type="button" className="btn sm" disabled={busy} onClick={() => { void testNow(); }}>Test Connection</button>
+            <button type="button" className="ibtn" aria-label="Close" onClick={onCancel} style={{ width: 30, height: 30 }}>✕</button>
+          </div>
+        </div>
+        <div className="dest-tabs" role="tablist" aria-label="Destination steps">
+          {steps.map((label, i) => <button key={label} type="button" role="tab" aria-selected={i === step} onClick={() => goTo(i)}>{label}</button>)}
+        </div>
+        <div style={{ minHeight: 320 }}>{body}</div>
+        {info ? <div className="card" style={{ background: 'var(--ok-soft)', borderColor: 'var(--ok)', padding: 10 }} role="status"><span className="pill p-ok">Done</span> {info}</div> : null}
+        {missing && !error ? <span className="note" role="status">{missing} Save is enabled when all required fields are filled.</span> : null}
+        {error ? <div className="card" style={{ background: 'var(--warn-soft)', padding: 10 }} role="alert">{error}</div> : null}
+        <div className="row" style={{ marginTop: 16, borderTop: '1px solid var(--line)', paddingTop: 12 }}>
+          <button type="button" className="btn" onClick={onCancel}>Cancel</button>
+          <span className="sp1" />
+          <button type="button" className="btn pri" disabled={saving || missing !== null} title={missing ?? undefined} onClick={() => { void save(); }}>Save</button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,18 @@
+name: tests
+enabled: true
+purpose: Run the Vitest unit test suite; every test must pass before a task can be done.
+inputs:
+  - unit tests under src/**
+passCriteria:
+  - at least one test ran
+  - zero failed tests
+  - zero errored tests
+  - vitest exit code is 0
+runner:
+  command: "npm run test:run -- --reporter=default --reporter=junit --outputFile.junit=.agent/evidence/tests/test-results.xml"
+  scope: "tests"
+  output: ".agent/evidence/tests/test-results.xml"
+  evidence: ".agent/evidence/tests/test-results.xml"
+onFailure:
+  policy: ".agent/policies/gate-failure-ask-user.md"
+  action: "ask the user whether to fix; never fix, skip or weaken tests without the user's yes"

@@ -1,0 +1,55 @@
+{
+  "generatedAt": "2026-11-26T13:23:34.759Z",
+  "gates": {
+    "ownership": {
+      "pass": true,
+      "reason": "Ownership registries exist and the live architecture index is available for routing.",
+      "missing": [],
+      "checkedFiles": [
+        ".agent/governance/MODULE-OWNERSHIP.md",
+        ".agent/governance/SPECIFICATION-OWNERSHIP.md",
+        ".agent/governance/ARCHITECTURE-INDEX.md",
+        ".agent/control-plane/OWNERSHIP-VALIDATOR.md"
+      ]
+    },
+    "dependency": {
+      "pass": true,
+      "reason": "Dependency baseline files exist for the current repository.",
+      "missing": [],
+      "checkedFiles": [
+        ".agent/governance/IMPLEMENTATION-ROADMAP.md",
+        ".agent/control-plane/DEPENDENCY-VALIDATOR.md",
+        ".agent/runtime/dependency-gate.yaml",
+        "package.json",
+        "tsconfig.json"
+      ]
+    },
+    "roadmap": {
+      "pass": true,
+      "reason": "Roadmap files exist; 0 decisions remain open and are explicitly tracked.",
+      "missing": [],
+      "openDecisionCount": 0,
+      "checkedFiles": [
+        ".agent/DECISIONS-REQUIRED.md",
+        ".agent/governance/IMPLEMENTATION-ROADMAP.md",
+        ".agent/control-plane/ROADMAP-VALIDATOR.md"
+      ]
+    },
+    "architecture": {
+      "pass": true,
+      "reason": "Frontend-only architecture boundaries are preserved in the current repository scan.",
+      "missing": [],
+      "forbiddenFiles": [],
+      "checkedFiles": [
+        ".agent/governance/ARCHITECTURE-INDEX.md",
+        ".agent/control-plane/ARCHITECTURE-BOUNDARY-VALIDATOR.md",
+        "src"
+      ]
+    },
+    "duplication": {
+      "pass": true,
+      "reason": "No duplicate specification identifiers were detected in the live repository scan.",
+      "duplicateEntries": []
+    }
+  }
+}

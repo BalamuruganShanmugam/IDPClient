@@ -1,0 +1,20 @@
+governance:
+  ownership:
+    - .agent/governance/MODULE-OWNERSHIP.md
+    - .agent/governance/SPECIFICATION-OWNERSHIP.md
+  routing:
+    - .agent/governance/HARNESS-GUIDELINES.md
+  roadmap:
+    - .agent/governance/IMPLEMENTATION-ROADMAP.md
+  reports:
+    - .agent/governance/DUPLICATE-SPECIFICATION-REPORT.md
+    - .agent/governance/MIGRATION-PLAN.md
+    - .agent/governance/HARNESS-READINESS-REPORT.md
+    - .agent/governance/CREATOR-FILE-ASSESSMENT.md
+  references:
+    - .agent/governance/templates/MODULE-OWNERSHIP-REFERENCE.md
+    - .agent/governance/templates/SPECIFICATION-OWNERSHIP-REFERENCE.md
+    - .agent/governance/templates/HARNESS-GUIDELINES-REFERENCE.md
+    - .agent/governance/templates/IMPLEMENTATION-ROADMAP-REFERENCE.md
+    - .agent/governance/templates/CONTROL-PLANE-REFERENCE.md
+    - .agent/governance/templates/RUNTIME-ENFORCEMENT-REFERENCE.md

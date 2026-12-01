@@ -1,0 +1,16 @@
+name: duplication-gate
+enabled: true
+purpose: Detect duplicate specifications and identifier collisions.
+inputs:
+  - architecture index
+  - specification ownership
+  - work package registry
+passCriteria:
+  - duplicate specification identifiers are reported
+  - duplicate work package identifiers are reported
+  - no unresolved canonical-owner collision remains
+runner:
+  command: "node .agent/runtime/runtime-enforcer.mjs validate duplication"
+  scope: "duplication"
+  output: ".agent/runtime/gate-summary.json"
+  evidence: ".agent/runtime/EVIDENCE-MANIFEST.yaml"

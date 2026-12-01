@@ -1,0 +1,55 @@
+generatedAt: 2026-11-26T13:23:34.759Z
+evidence:
+  ownershipValidation:
+    - timestamp: 2026-11-26T13:23:34.759Z
+            validator: runtime-enforcer
+            feature: repository ownership registry
+            module: governance
+            specification: ownership index
+            result: pass
+            reason: Ownership registries exist and the live architecture index is available for routing.
+  dependencyValidation:
+    - timestamp: 2026-11-26T13:23:34.759Z
+            validator: runtime-enforcer
+            feature: repository dependency registry
+            module: governance
+            specification: dependency baseline
+            result: pass
+            reason: Dependency baseline files exist for the current repository.
+  roadmapValidation:
+    - timestamp: 2026-11-26T13:23:34.759Z
+            validator: runtime-enforcer
+            feature: implementation roadmap
+            module: governance
+            specification: roadmap baseline
+            result: pass
+            reason: "Roadmap files exist; 0 decisions remain open and are explicitly tracked."
+  architectureValidation:
+    - timestamp: 2026-11-26T13:23:34.759Z
+            validator: runtime-enforcer
+            feature: architecture boundaries
+            module: architecture
+            specification: client-only scope
+            result: pass
+            reason: Frontend-only architecture boundaries are preserved in the current repository scan.
+  duplicationValidation:
+    - timestamp: 2026-11-26T13:23:34.759Z
+            validator: runtime-enforcer
+            feature: duplicate identifier detection
+            module: governance
+            specification: specification registry
+            result: pass
+            reason: No duplicate specification identifiers were detected in the live repository scan.
+  implementationValidation:
+    - timestamp: 2026-11-26T13:23:34.759Z
+            validator: runtime-enforcer
+            feature: implementation readiness
+            module: runtime
+            specification: harness state
+            result: pass
+            reason: All measured gates passed.
+requiredArtifacts:
+  - .agent/runtime/gate-summary.json
+  - .agent/evidence/gates/validation-report.json
+  - .agent/runtime/implementation-checklist.json
+source: .agent/runtime/runtime-enforcer.mjs

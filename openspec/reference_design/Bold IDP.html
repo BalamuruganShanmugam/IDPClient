@@ -1,0 +1,1398 @@
+<title>Bold IDP</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: left nav (232px) + top bar + content. Review workspace is a 3-pane split. AI assistant is a right drawer. Style direction: light, clean, vivid blue (Bold-series feel). */
+:root{
+ --bg:#f4f7fb; --panel:#ffffff; --panel2:#eef3f9; --line:#e1e8f0; --fg:#0e1a2b; --muted:#5a6b7f;
+ --accent:#0565ff; --accent-d:#0450cc; --accent-fg:#ffffff; --accent-soft:#e7f0ff;
+ --ok:#12805c; --ok-soft:#dff5ec; --warn:#a15c00; --warn-soft:#fff0d6; --bad:#c62828; --bad-soft:#fde4e2; --ai:#7a3cff; --ai-soft:#f0e8ff;
+ --shadow:0 1px 2px rgba(14,26,43,.06),0 4px 16px rgba(14,26,43,.05);
+ --font:"Roboto",system-ui,-apple-system,"Segoe UI",sans-serif; --mono:"Roboto Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+ --bg:#0b121c; --panel:#121b28; --panel2:#182333; --line:#243245; --fg:#e8eef6; --muted:#93a4b8;
+ --accent:#4d8dff; --accent-d:#3b7af0; --accent-fg:#06142e; --accent-soft:#132a4f;
+ --ok:#4fd1a0; --ok-soft:#10392d; --warn:#f0b85a; --warn-soft:#3b2d10; --bad:#ff8a80; --bad-soft:#4a1d1b; --ai:#b393ff; --ai-soft:#2a1f4d;
+ --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark}}
+:root[data-theme="dark"]{
+ --bg:#0b121c; --panel:#121b28; --panel2:#182333; --line:#243245; --fg:#e8eef6; --muted:#93a4b8;
+ --accent:#4d8dff; --accent-d:#3b7af0; --accent-fg:#06142e; --accent-soft:#132a4f;
+ --ok:#4fd1a0; --ok-soft:#10392d; --warn:#f0b85a; --warn-soft:#3b2d10; --bad:#ff8a80; --bad-soft:#4a1d1b; --ai:#b393ff; --ai-soft:#2a1f4d;
+ --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--font);font-size:14px;line-height:1.45}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.shell{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
+.side{background:var(--panel);border-right:1px solid var(--line);padding:14px 10px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh;overflow:auto}
+.logo{display:flex;align-items:center;gap:10px;padding:4px 8px 14px}
+.logo b{display:grid;place-items:center;width:32px;height:32px;border-radius:8px;background:var(--accent);color:var(--accent-fg);font-weight:700;font-size:18px}
+.logo span{font-weight:700;font-size:17px;letter-spacing:-.01em}.logo small{display:block;font-weight:400;font-size:10.5px;color:var(--muted);letter-spacing:.02em}
+.nav{display:flex;align-items:center;gap:10px;background:none;border:0;border-radius:8px;padding:9px 10px;color:var(--muted);text-align:left;width:100%}
+.nav:hover{background:var(--panel2);color:var(--fg)}
+.nav[aria-current="true"]{background:var(--accent-soft);color:var(--accent);font-weight:500}
+.nav[disabled]{opacity:.35;cursor:not-allowed}
+.nav .n{margin-left:auto;font-size:11px;background:var(--accent);color:var(--accent-fg);border-radius:10px;padding:0 7px}
+.side h6{margin:14px 10px 4px;font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);font-weight:500}
+.side .sp{flex:1}
+.who{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--muted)}
+.who select{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:6px}
+.col{display:flex;flex-direction:column;min-width:0}
+.top{display:flex;align-items:center;gap:10px;padding:10px 24px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:env(safe-area-inset-top,0px);z-index:6;flex-wrap:wrap}
+.search{flex:1;min-width:180px;max-width:520px;display:flex;align-items:center;gap:8px;background:var(--panel2);border:1px solid transparent;border-radius:8px;padding:0 10px}
+.search:focus-within{border-color:var(--accent);background:var(--panel)}
+.search input{flex:1;border:0;background:none;padding:8px 0;min-width:0;outline:0}
+.ibtn{display:grid;place-items:center;width:36px;height:36px;border-radius:8px;border:1px solid var(--line);background:var(--panel)}
+.ibtn:hover{border-color:var(--accent)}
+.btn{display:inline-flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 14px;font-weight:500}
+.btn:hover:not([disabled]){border-color:var(--accent);color:var(--accent)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}.btn.pri:hover:not([disabled]){background:var(--accent-d);color:var(--accent-fg)}
+.btn.ai{background:var(--ai-soft);border-color:transparent;color:var(--ai)}
+.btn.bad{color:var(--bad)}.btn.sm{padding:4px 10px;font-size:12.5px}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+main{padding:22px 24px 48px;min-width:0}
+.ph{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;justify-content:space-between;margin-bottom:16px}
+h1{font-size:22px;font-weight:700;margin:0;letter-spacing:-.01em}.sub{color:var(--muted);margin:2px 0 0}
+h2{font-size:15px;margin:0 0 10px;font-weight:700}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;box-shadow:var(--shadow);min-width:0}
+.grid{display:grid;gap:14px}.k4{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}.c2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}.c3{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.kpi .l{color:var(--muted);font-size:12.5px}.kpi .v{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em}.kpi .d{font-size:12px}
+.up{color:var(--ok)}.dn{color:var(--bad)}
+.pill{display:inline-flex;align-items:center;gap:4px;font-size:12px;padding:2px 9px;border-radius:12px;font-weight:500;white-space:nowrap}
+.p-ok{background:var(--ok-soft);color:var(--ok)}.p-warn{background:var(--warn-soft);color:var(--warn)}.p-bad{background:var(--bad-soft);color:var(--bad)}.p-n{background:var(--panel2);color:var(--muted)}.p-acc{background:var(--accent-soft);color:var(--accent)}.p-ai{background:var(--ai-soft);color:var(--ai)}
+.tw{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+table{border-collapse:collapse;width:100%;min-width:680px}
+th,td{padding:10px 14px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:12px;color:var(--muted);font-weight:500;background:var(--panel2)}tr:last-child td{border-bottom:0}
+tbody tr:hover{background:var(--bg)}tbody tr.clk{cursor:pointer}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.mono{font-family:var(--mono);font-size:12px}
+.link{background:none;border:0;padding:0;color:var(--accent);text-decoration:underline;text-underline-offset:2px}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin-bottom:16px;overflow-x:auto}
+.tabs button{background:none;border:0;border-bottom:2px solid transparent;padding:9px 14px;color:var(--muted);white-space:nowrap;font-weight:500}
+.tabs button[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:var(--panel);border-radius:16px;padding:4px 12px;font-size:13px}
+.chip[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.bar select,.bar input[type=text]{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+.sp1{flex:1}
+.cb{display:inline-block;width:56px;height:6px;border-radius:3px;background:var(--panel2);vertical-align:middle;overflow:hidden}.cb i{display:block;height:100%;border-radius:3px}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:22px;text-align:center;background:var(--panel);cursor:pointer;color:var(--muted)}
+.drop:hover,.drop.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.drop b{display:block;color:var(--fg);font-size:15px}
+.list{display:flex;flex-direction:column;gap:2px}
+.li{display:flex;gap:10px;align-items:center;padding:9px 6px;border-bottom:1px solid var(--line)}.li:last-child{border-bottom:0}.li .t{flex:1;min-width:0}.li small{color:var(--muted);display:block}
+.flow{display:flex;flex-wrap:wrap;gap:6px;align-items:stretch}
+.stage{flex:1;min-width:120px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--panel);text-align:left}
+.stage b{display:block;font-size:20px;font-variant-numeric:tabular-nums}.stage span{color:var(--muted);font-size:12.5px}
+.stage[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.arrow{align-self:center;color:var(--muted)}
+.ai-card{background:linear-gradient(135deg,var(--ai-soft),var(--accent-soft));border:1px solid var(--line)}
+svg.ch text{fill:var(--muted);font:10px var(--font)}
+/* Review */
+.rv{display:grid;grid-template-columns:200px minmax(260px,1.2fr) minmax(300px,1fr);gap:12px;align-items:start}
+.pane{background:var(--panel);border:1px solid var(--line);border-radius:12px;min-width:0;overflow:hidden}
+.pane>h3{margin:0;padding:10px 14px;font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:500;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px}
+.q{padding:6px;display:flex;flex-direction:column;gap:4px}
+.q button{text-align:left;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px 10px}
+.q button[aria-current="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.q small{color:var(--muted);display:block}
+.tools{display:flex;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap;align-items:center}
+.canvas{background:var(--panel2);padding:18px;display:flex;justify-content:center;overflow:auto;max-height:70vh}
+.paper{background:#fff;color:#1a2433;width:420px;flex:none;aspect-ratio:3/4;position:relative;box-shadow:0 2px 14px rgba(0,0,0,.18);transform-origin:top center;font-size:12px}
+.paper .t{position:absolute}
+.paper .f{position:absolute;border-radius:3px;padding:1px 4px;cursor:pointer;outline:1.5px solid rgba(5,101,255,.45);background:rgba(5,101,255,.06);white-space:nowrap;font-size:11.5px}
+.paper .f.e{outline-color:#c62828;background:rgba(198,40,40,.1)}
+.paper .f.w{outline-color:#d98300;background:rgba(217,131,0,.1)}
+.paper .f.on{outline:2.5px solid #0565ff;background:rgba(5,101,255,.2)}
+.fl{display:flex;flex-direction:column;gap:10px;padding:12px 14px;max-height:70vh;overflow:auto}
+.fd label{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted);margin-bottom:3px}
+.fd .row{display:flex;gap:6px}
+.fd input{flex:1;min-width:0;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px 10px}
+.fd.e input{border-color:var(--bad);background:var(--bad-soft)}.fd.w input{border-color:var(--warn)}.fd.on input{box-shadow:0 0 0 2px var(--accent)}
+.fd .msg{font-size:12px;margin-top:3px}
+.sug{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:5px;font-size:12.5px;color:var(--ai)}
+.acts{display:flex;gap:8px;flex-wrap:wrap;padding:12px 14px;border-top:1px solid var(--line);background:var(--panel)}
+.center{text-align:center;padding:60px 16px}.center h2{font-size:20px}
+/* overlay */
+.ov{position:fixed;inset:0;background:rgba(8,16,28,.5);display:flex;align-items:center;justify-content:center;padding:16px;z-index:30}
+.dlg{background:var(--panel);border:1px solid var(--line);border-radius:14px;width:min(640px,100%);max-height:92vh;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:12px}
+.dlg.lg{width:min(880px,100%)}
+.dst-card{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--panel);box-shadow:var(--shadow);display:flex;flex-direction:column;gap:10px}
+.dst-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.dst-tag{font-size:11px;font-weight:600;padding:2px 8px;border-radius:10px;text-transform:uppercase;letter-spacing:.04em}
+.dst-features{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+.dst-feat{font-size:11.5px;padding:2px 8px;border-radius:6px;background:var(--panel2);color:var(--muted);border:1px solid var(--line)}
+.dst-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;padding-top:10px;border-top:1px solid var(--line)}
+.code-preview{font-family:var(--mono);font-size:12px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;max-height:260px;overflow:auto;white-space:pre}
+.dest-tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px;overflow-x:auto}
+.dest-tabs button{background:none;border:0;border-bottom:2px solid transparent;padding:7px 12px;color:var(--muted);font-weight:500;font-size:13px;white-space:nowrap;cursor:pointer}
+.dest-tabs button[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
+
+.dlg h2{font-size:18px;margin:0}.dlg .f{display:flex;flex-direction:column;gap:4px}
+.dlg input[type=text],.dlg input[type=email],.dlg input[type=password],.dlg input[type=number],.dlg select,.dlg textarea{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px 10px}
+.row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.steps{display:flex;gap:6px;flex-wrap:wrap}.steps span{font-size:12px;padding:3px 10px;border-radius:12px;background:var(--panel2);color:var(--muted)}.steps span.on{background:var(--accent);color:var(--accent-fg)}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(400px,100%);background:var(--panel);border-left:1px solid var(--line);box-shadow:-8px 0 30px rgba(0,0,0,.15);z-index:25;display:flex;flex-direction:column}
+.drawer header{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;font-weight:700}
+.msgs{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+.m{max-width:92%;padding:9px 12px;border-radius:12px;white-space:pre-wrap}
+.m.u{align-self:flex-end;background:var(--accent);color:var(--accent-fg)}.m.a{background:var(--panel2)}
+.drawer footer{padding:10px 14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.drawer footer form{display:flex;gap:6px}.drawer footer input{flex:1;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--bg);min-width:0}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:9px 16px;border-radius:8px;z-index:40;max-width:90vw}
+.tog{display:inline-flex;align-items:center;gap:8px}
+.tog input{appearance:none;width:34px;height:20px;border-radius:10px;background:var(--line);position:relative;cursor:pointer;transition:background .15s}
+.tog input::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}
+.tog input:checked{background:var(--accent)}.tog input:checked::after{left:16px}
+.note{font-size:12px;color:var(--muted)}
+.skel{height:10px;border-radius:5px;background:linear-gradient(90deg,var(--panel2),var(--line),var(--panel2));background-size:200% 100%;animation:sh 1.2s infinite}
+@keyframes sh{to{background-position:-200% 0}}
+@media (max-width:1100px){.rv{grid-template-columns:1fr}.rv .qp{display:none}}
+@media (max-width:820px){
+ .shell{grid-template-columns:1fr}
+ .side{position:static;height:auto;flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);align-items:center;padding:8px}
+ .side h6,.logo small,.who,.side .sp{display:none}.logo{padding:0 8px 0 4px}.nav{width:auto;white-space:nowrap}
+ main{padding:16px 16px 40px}.top{padding:8px 16px}
+}
+@media (prefers-reduced-motion:reduce){.skel{animation:none}.tog input,.tog input::after{transition:none}}
+.tog input[type=radio]{appearance:auto;width:auto;height:auto;background:none;border-radius:0}.tog input[type=radio]::after{display:none}
+.sch{display:grid;grid-template-columns:220px minmax(0,1fr);gap:14px;align-items:start}
+.ft{font-family:var(--mono);font-size:12.5px;display:flex;flex-direction:column;gap:2px}.ft .d{padding-left:12px;display:flex;flex-direction:column;gap:2px}
+.ft button{text-align:left;background:none;border:0;border-radius:6px;padding:6px 8px}.ft button:hover{background:var(--panel2)}.ft button[aria-current="true"]{background:var(--accent-soft);color:var(--accent)}
+.sw{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.sw button{border:0;background:var(--panel);padding:5px 12px}.sw button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg)}
+@media (max-width:820px){.sch{grid-template-columns:1fr}}
+</style>
+
+<div class="shell">
+ <nav class="side" id="side" aria-label="Main"></nav>
+ <div class="col">
+  <header class="top">
+   <label class="search"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input id="gs" placeholder="Search documents, or ask: failed invoices this week" aria-label="Search"></label>
+   <button class="btn ai" data-act="ai"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></svg>Ask Bold AI</button>
+   <button class="btn pri" data-act="upload"><svg class="i" viewBox="0 0 24 24"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>Upload</button>
+   <button class="ibtn" data-act="theme" aria-label="Toggle theme" title="Toggle theme"><svg class="i" viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg></button>
+  </header>
+  <main id="main"></main>
+ </div>
+</div>
+<div id="layer"></div><div id="aiHost"></div>
+
+<script>
+/* ================= Data (sample, invented) ================= */
+const IC={home:"M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",docs:"M6 2h8l5 5v15H6zM14 2v5h5",review:"M4 5h16v14H4zM8 10h8M8 14h5",studio:"M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z",monitor:"M3 12h4l3-8 4 16 3-8h4",analytics:"M4 20V10M10 20V4M16 20v-7M22 20H2",plug:"M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4",admin:"M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"};
+const ico=n=>`<svg class="i" viewBox="0 0 24 24"><path d="${IC[n]}"/></svg>`;
+const ROLES=["Tenant Administrator","Schema Designer","Document Processor","Manual Review Operator","Processing Supervisor"];
+const NAV=[["Work",[["home","Home","home",[0,1,2,3,4]],["docs","Documents","docs",[0,1,2,3,4]],["review","Review","review",[0,3,4]]]],
+ ["Connect",[["integrations","Integrations","plug",[0,1]]]],
+ ["Operate",[["monitor","Monitor","monitor",[0,1,4]],["analytics","Analytics","analytics",[0,1,4]],["admin","Admin","admin",[0]]]]];
+const NOW=Date.now();
+const S={role:0,view:"home",tab:{},theme:null,filter:"All",q:"",sel:new Set(),
+ docs:[
+ {id:"d1",name:"Invoice_0912.pdf",type:"Invoice",skill:"Invoice Processing",st:"Needs review",conf:78,rec:"09:42",src:"Email",rev:"r1"},
+ {id:"d2",name:"Invoice_0913.pdf",type:"Invoice",skill:"Invoice Processing",st:"Needs review",conf:84,rec:"09:40",src:"API",rev:"r2"},
+ {id:"d3",name:"Receipt_77.jpg",type:"Unknown",skill:"Doc Type Classifier",st:"Needs review",conf:41,rec:"09:36",src:"Mobile",rev:"r3"},
+ {id:"d4",name:"Stmt_Sep.pdf",type:"Bank Statement",skill:"Bank Statements",st:"Auto-approved",conf:96,rec:"09:31",src:"Folder"},
+ {id:"d5",name:"PO_88231.pdf",type:"Purchase Order",skill:"Purchase Orders",st:"Exported",conf:98,rec:"09:12",src:"API"},
+ {id:"d6",name:"Invoice_0907.tif",type:"Invoice",skill:"Invoice Processing",st:"Failed",conf:0,rec:"08:55",src:"Email",err:"Job execution"},
+ {id:"d7",name:"ID_Card_041.jpg",type:"ID Card",skill:"ID Card Capture",st:"Exported",conf:99,rec:"08:40",src:"Mobile"},
+ {id:"d8",name:"Invoice_0905.pdf",type:"Invoice",skill:"Invoice Processing",st:"Auto-approved",conf:95,rec:"08:21",src:"Email"}],
+ rev:{
+  r1:{vendor:"Northwind Traders",no:["INV-2Ø24",52],date:["12.09.2026",97],due:["12.10.2026",96],po:["PO-88231",94],cur:["USD",99],net:["950.00",95],tax:["330.00",90],total:["1,250.00",96],sug:{no:"INV-2024",tax:"300.00"}},
+  r2:{vendor:"Contoso Ltd",no:["C-77120",97],date:["13.09.2026",98],due:["",0],po:["PO-90112",91],cur:["USD",99],net:["400.00",96],tax:["40.00",95],total:["440.00",97],sug:{due:"13.10.2026"}},
+  r3:{vendor:"",no:["",0],date:["",0],due:["",0],po:["",0],cur:["",0],net:["",0],tax:["",0],total:["",0],sug:{}}},
+ rcur:"r1",conf:{},fix:{},focus:null,zoom:100,rot:0,
+ tx:[{id:"c902-77aa",n:"Invoice_0907.tif",sk:"Invoice Processing",stage:"Automatic",st:"Failed",err:"Job execution"},{id:"a41f-9c02",n:"Invoice_0912.pdf",sk:"Invoice Processing",stage:"Manual Review",st:"Processing"},{id:"b7d3-1e55",n:"Stmt_Sep.pdf",sk:"Bank Statements",stage:"Automatic",st:"Processed"},{id:"e5c0-84b1",n:"Invoice_0899.pdf",sk:"Invoice Processing",stage:"Automatic",st:"Canceled"}],
+ users:[{n:"Asha Verma",e:"asha@example.com",r:"Tenant Administrator"},{n:"Marco Ortiz",e:"marco@example.com",r:"Manual Review Operator"},{n:"Lena Fischer",e:"lena@example.com",r:"Schema Designer",inv:1}],
+ thr:80,ips:["198.51.100.0/22"],ipOn:false,vars:[{n:"ERP_TOKEN",d:"SAP export token"}],
+ conn:{SharePoint:true,SAP:true,"Amazon S3":false,"REST webhook":true,Salesforce:false,"Microsoft Dynamics":false},
+ dstList:[
+  {id:"dst_rest",type:"REST API",name:"Core ERP REST Endpoint",paused:false,
+   cfg:{format:"JSON",url:"https://api.contoso-erp.com/v1/invoices/ingest",method:"POST",authType:"Bearer Token",token:"env:ERP_TOKEN",headers:'{\n  "X-Client-Id": "bold-idp-prod"\n}',schema:"Invoice"}},
+  {id:"dst_db",type:"Database",name:"Finance Warehouse",paused:false,
+   cfg:{dbType:"SQL Server",mode:"existing",server:"tcp:sql-finance.database.windows.net,1433",database:"FinanceDW",authType:"SQL Authentication",user:"idp_writer",secret:"env:ERP_TOKEN",schema:"dbo",table:"StagedInvoices",
+        colMap:[{source:"invoiceNumber",target:"inv_number",type:"NVARCHAR(50)",pk:true},{source:"invoiceDate",target:"inv_date",type:"DATE",pk:false},{source:"vendorName",target:"vendor_name",type:"NVARCHAR(150)",pk:false},{source:"netAmount",target:"net_amount",type:"DECIMAL(18,2)",pk:false},{source:"taxAmount",target:"tax_amount",type:"DECIMAL(18,2)",pk:false},{source:"totalAmount",target:"total_amount",type:"DECIMAL(18,2)",pk:false},{source:"currency",target:"currency_code",type:"VARCHAR(3)",pk:false}]}},
+  {id:"dst_sftp",type:"SFTP",name:"Enterprise SFTP Gateway",paused:false,
+   cfg:{host:"sftp.partner-network.com",port:22,authType:"SSH Key",username:"bold_idp_transfer",keySecret:"env:ERP_TOKEN",destDir:"/outgoing/invoices",format:"JSON",namingPattern:"{docType}_{id}_{date:yyyyMMdd_HHmmss}.{ext}",includeOriginalPdf:true}}
+ ],
+ chat:[{a:1,t:"Hi Vijayakumar. I can search documents, explain failures, and set up schemas. Responses here are simulated for this model."}],ai:false,range:7,sec:[{d:"09:50",u:"Asha Verma",t:"Users",sk:"",x:"Role changed: Marco Ortiz"},{d:"09:20",u:"Lena Fischer",t:"Schemas",sk:"",x:"Schema edited: Invoice"},{d:"08:10",u:"Asha Verma",t:"Environment variables",sk:"",x:"Secret changed: ERP_TOKEN"}]};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const can=r=>NAV.flatMap(g=>g[1]).find(i=>i[0]===r)[3].includes(S.role);
+function toast(m){const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2600)}
+function modal(h,b,cls=""){const L=$("#layer");L.innerHTML=`<div class="ov"><div class="dlg ${cls}" role="dialog" aria-modal="true">${h}</div></div>`;L.querySelector(".ov").onclick=e=>{if(e.target.classList.contains("ov"))closeM()};b&&b(L)}
+function closeM(){$("#layer").innerHTML=""}
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closeM();
+ if(S.view==="review"&&!$("#layer").innerHTML){if(e.key==="F4"){e.preventDefault();nextIssue(e.shiftKey)}if(e.ctrlKey&&e.key==="Enter"){e.preventDefault();ACT.approve()}}});
+const stPill=s=>({"Needs review":"p-warn","Auto-approved":"p-ok",Exported:"p-ok",Failed:"p-bad",Processing:"p-acc",Processed:"p-ok",Canceled:"p-n",New:"p-n"}[s]||"p-n");
+const confBar=c=>`<span class="cb" aria-hidden="true"><i style="width:${c}%;background:${c>=90?"var(--ok)":c>=70?"var(--warn)":"var(--bad)"}"></i></span> <span class="num mono">${c?c+"%":"—"}</span>`;
+const pn=v=>parseFloat(String(v).replace(/,/g,""))||0;
+
+/* ================= Charts ================= */
+function line(vals,labels,w=360,h=140){const mx=Math.max(...vals)*1.15,mn=Math.min(...vals)*.85;const X=i=>34+i*((w-48)/(vals.length-1)),Y=v=>h-24-(v-mn)/(mx-mn)*(h-44);
+ const p=vals.map((v,i)=>[X(i),Y(v)]);const d=p.map((q,i)=>(i?"L":"M")+q.map(n=>n.toFixed(1)).join(" ")).join(" ");
+ const ticks=[mn,(mn+mx)/2,mx].map(v=>`<line x1="34" x2="${w-14}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="2" y="${Y(v)+3}">${Math.round(v)}</text>`).join("");
+ return `<svg class="ch" viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="Trend chart">${ticks}<path d="${d} L${p.at(-1)[0]} ${h-24} L${p[0][0]} ${h-24}Z" fill="var(--accent-soft)"/><path d="${d}" fill="none" stroke="var(--accent)" stroke-width="2.2"/><circle cx="${p.at(-1)[0]}" cy="${p.at(-1)[1]}" r="4" fill="var(--accent)"/>${labels.map((l,i)=>i%Math.ceil(labels.length/6)===0?`<text x="${X(i)-8}" y="${h-8}">${l}</text>`:"").join("")}</svg>`}
+function bars(items,w=360){const rh=26;const mx=Math.max(...items.map(i=>i[1]));return `<svg class="ch" viewBox="0 0 ${w} ${items.length*rh+6}" width="100%" role="img" aria-label="Bar chart">${items.map((it,i)=>`<text x="0" y="${i*rh+16}" style="fill:var(--fg)">${it[0]}</text><rect x="110" y="${i*rh+5}" width="${(w-160)*it[1]/mx}" height="14" rx="4" fill="${it[2]||"var(--accent)"}"/><text x="${116+(w-160)*it[1]/mx}" y="${i*rh+16}">${it[1]}%</text>`).join("")}</svg>`}
+function donut(items){const tot=items.reduce((a,b)=>a+b[1],0);let a0=-Math.PI/2;const cols=["var(--accent)","var(--ai)","var(--ok)","var(--warn)"];
+ const arcs=items.map((it,i)=>{const a1=a0+it[1]/tot*2*Math.PI;const p=(a,r)=>[60+r*Math.cos(a),60+r*Math.sin(a)];const[x0,y0]=p(a0,50),[x1,y1]=p(a1,50),[x2,y2]=p(a1,32),[x3,y3]=p(a0,32);const lg=a1-a0>Math.PI?1:0;
+  const d=`M${x0} ${y0}A50 50 0 ${lg} 1 ${x1} ${y1}L${x2} ${y2}A32 32 0 ${lg} 0 ${x3} ${y3}Z`;a0=a1;return `<path d="${d}" fill="${cols[i]}"/>`}).join("");
+ return `<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><svg viewBox="0 0 120 120" width="120" role="img" aria-label="Share by source">${arcs}</svg><div class="list" style="flex:1;min-width:130px">${items.map((it,i)=>`<div class="chk" style="display:flex;gap:8px;align-items:center"><i style="width:10px;height:10px;border-radius:3px;background:${cols[i]}"></i>${it[0]} <b style="margin-left:auto">${it[1]}%</b></div>`).join("")}</div></div>`}
+
+/* ================= Shell ================= */
+function drawSide(){const nr=S.docs.filter(d=>d.st==="Needs review").length;
+ $("#side").innerHTML=`<div class="logo"><b>B</b><div><span>Bold IDP</span><small>Intelligent Document Processing</small></div></div>`+
+ NAV.map(([g,items])=>`<h6>${g}</h6>`+items.map(([id,l,ic,roles])=>{const ok=roles.includes(S.role);return `<button class="nav" data-act="nav" data-v="${id}" ${S.view===id?'aria-current="true"':""} ${ok?"":'disabled title="Not available for this role"'}>${ico(ic)}${l}${id==="review"&&nr?`<span class="n">${nr}</span>`:""}</button>`}).join("")).join("")+
+ `<div class="sp"></div><div class="who"><label for="roleSel">Viewing as</label><select id="roleSel">${ROLES.map((r,i)=>`<option value="${i}" ${i===S.role?"selected":""}>${r}</option>`).join("")}</select><span>Vijayakumar · Syncfusion tenant (sample)</span></div>`;
+ $("#roleSel").onchange=e=>{S.role=+e.target.value;if(!can(S.view))S.view="home";go()}}
+function go(){drawSide();if(!can(S.view))S.view="home";$("#main").innerHTML=V[S.view]();AFTER[S.view]&&AFTER[S.view]();$("#main").focus?.()}
+const ph=(t,s,a="")=>`<div class="ph"><div><h1>${t}</h1><p class="sub">${s}</p></div><div class="bar" style="margin:0">${a}</div></div>`;
+const tabs=(id,list)=>{const cur=S.tab[id]||list[0][0];return `<div class="tabs" role="tablist">${list.map(([k,l])=>`<button role="tab" aria-selected="${k===cur}" data-act="tab" data-k="${id}" data-v="${k}">${l}</button>`).join("")}</div>`};
+const tabOf=(id,list)=>S.tab[id]||list[0][0];
+
+/* ================= Views ================= */
+const V={
+home(){const nr=S.docs.filter(d=>d.st==="Needs review"),fl=S.docs.filter(d=>d.st==="Failed");
+ return ph("Good afternoon, Vijayakumar","Here is what needs you today.")+
+ `<div class="grid k4" style="margin-bottom:14px"><div class="card kpi"><div class="l">Documents today</div><div class="v">${(1248+S.docs.length-8).toLocaleString()}</div><div class="d up">▲ 12% vs yesterday</div></div>
+  <div class="card kpi"><div class="l">Straight-through rate</div><div class="v">71%</div><div class="d up">▲ 3 pts this week</div></div>
+  <div class="card kpi"><div class="l">Waiting for review</div><div class="v">${nr.length}</div><div class="d" style="color:var(--muted)">About ${nr.length*3} min of work</div></div>
+  <div class="card kpi"><div class="l">Average time to complete</div><div class="v">2m 40s</div><div class="d up">▼ 18 s faster</div></div></div>
+  <div class="grid c2" style="margin-bottom:14px"><div class="drop" data-act="upload" tabindex="0" role="button"><svg class="i" viewBox="0 0 24 24" style="width:28px;height:28px"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg><b>Drop documents here or click to upload</b>PDF, TIFF, JPG, PNG, DOCX. Bold IDP picks the document type automatically.</div>
+   <div class="card ai-card"><h2>${ico("studio")} AI insights</h2><div class="list">
+    <div class="li"><div class="t">Bank Statements queue is 300 with no throughput. A step looks stuck.<small>Started 2 hours ago</small></div><button class="btn sm ai" data-act="ask" data-q="why is the bank statements queue stuck">Explain</button></div>
+    <div class="li"><div class="t">Invoice number is corrected in 31% of reviews. A rule could catch most of them.</div><button class="btn sm ai" data-act="ask" data-q="how to reduce invoice number corrections">Suggest</button></div>
+    <div class="li"><div class="t">Vendor "Contoso" invoices now pass without review.</div></div></div></div></div>
+  <div class="card" style="margin-bottom:14px"><h2>Pipeline right now</h2><div class="flow">${[["Ingest",24],["Classify",9],["Extract",31],["Validate",7],["Review",nr.length],["Export",58]].map(([n,c],i)=>`${i?'<span class="arrow">›</span>':""}<button class="stage" data-act="nav" data-v="${n==="Review"?"review":"monitor"}"><b>${c}</b><span>${n}</span></button>`).join("")}</div></div>
+  <div class="grid c2"><div class="card"><h2>Needs your attention</h2><div class="list">${nr.map(d=>`<div class="li"><div class="t"><b>${d.name}</b><small>${d.type} · ${d.src} · received ${d.rec}</small></div><span class="pill p-warn">${d.conf}% confident</span><button class="btn sm pri" data-act="open" data-id="${d.id}">Review</button></div>`).join("")||"<p class='note'>All clear.</p>"}
+   ${fl.map(d=>`<div class="li"><div class="t"><b>${d.name}</b><small>Failed: ${d.err}</small></div><span class="pill p-bad">Failed</span><button class="btn sm" data-act="restartDoc" data-id="${d.id}">Restart</button></div>`).join("")}</div></div>
+   <div class="card"><h2>Documents per day</h2>${line([820,910,880,1040,990,1120,1248],["Mon","Tue","Wed","Thu","Fri","Sat","Sun"])}</div></div>`},
+docs(){const stats=["All","Needs review","Auto-approved","Exported","Failed"];const q=S.q.toLowerCase();
+ const L=S.docs.filter(d=>(S.filter==="All"||d.st===S.filter)&&(!q||(d.name+d.type+d.skill+d.src+d.st).toLowerCase().includes(q)));
+ return ph("Documents","Every document in your tenant, from upload to export.",`<button class="btn" data-act="exportCsv">Export list</button><button class="btn pri" data-act="upload">Upload</button>`)+
+ `<div class="bar"><div class="chips" role="group" aria-label="Status filter">${stats.map(s=>`<button class="chip" data-act="filter" data-v="${s}" aria-pressed="${S.filter===s}">${s}</button>`).join("")}</div><span class="sp1"></span>
+  <input type="text" id="dq" value="${esc(S.q)}" placeholder="Filter list" aria-label="Filter list"></div>
+  ${S.sel.size?`<div class="bar card" style="padding:8px 12px"><b>${S.sel.size} selected</b><button class="btn sm" data-act="bulkSend">Reprocess</button><button class="btn sm" data-act="bulkExport">Export</button><button class="btn sm bad" data-act="bulkDel">Delete</button></div>`:""}
+  <div class="tw"><table><thead><tr><th></th><th>Document</th><th>Type</th><th>Schema</th><th>Status</th><th>Confidence</th><th>Source</th><th>Received</th></tr></thead><tbody>
+  ${L.map(d=>`<tr class="clk" data-act="detail" data-id="${d.id}"><td data-stop><input type="checkbox" data-act="selDoc" data-id="${d.id}" ${S.sel.has(d.id)?"checked":""} aria-label="Select ${d.name}"></td><td><b>${d.name}</b></td><td>${d.type}</td><td>${d.skill}</td><td><span class="pill ${stPill(d.st)}">${d.st}</span></td><td>${confBar(d.conf)}</td><td>${d.src}</td><td>${d.rec}</td></tr>`).join("")||'<tr><td colspan="8" class="note">No documents match. Try a different filter.</td></tr>'}</tbody></table></div>`},
+review(){const nr=S.docs.filter(d=>d.rev);const cur=S.docs.find(d=>d.rev===S.rcur);
+ if(!nr.length||!cur)return `<div class="card center"><h2>Queue is empty</h2><p class="sub">New tasks open here automatically.</p><button class="btn pri" data-act="upload">Upload documents</button></div>`;
+ const R=S.rev[S.rcur];const F=fields(R);const is=issues(R);
+ return ph("Review",`${cur.name} · ${cur.type}`,`<span class="pill ${is.length?"p-bad":"p-ok"}">${is.length?is.length+" issue"+(is.length>1?"s":""):"No issues"}</span><button class="btn" data-act="next">Next issue <span class="mono note">F4</span></button><button class="btn ai" data-act="autofix">Fix with AI</button>`)+
+ `<div class="rv"><section class="pane qp"><h3>Queue</h3><div class="q">${nr.map(d=>`<button data-act="open" data-id="${d.id}" ${d.rev===S.rcur?'aria-current="true"':""}><b>${d.name}</b><small>${d.type} · ${d.conf}%</small></button>`).join("")}</div></section>
+  <section class="pane"><h3>Document</h3><div class="tools"><button class="btn sm" data-act="zoom" data-d="-10">−</button><span class="mono">${S.zoom}%</span><button class="btn sm" data-act="zoom" data-d="10">+</button><button class="btn sm" data-act="rot" data-d="-90">Rotate left</button><button class="btn sm" data-act="rot" data-d="90">Rotate right</button><button class="btn sm" data-act="crop">Crop</button><button class="btn sm" data-act="reset">Reset image</button></div>
+   <div class="canvas"><div class="paper" style="transform:scale(${S.zoom/100}) rotate(${S.rot}deg)">${paper(R,F)}</div></div></section>
+  <section class="pane"><h3>Extracted data ${cur.type==="Unknown"?'<span class="pill p-bad">Type unknown</span>':""}</h3><div class="fl" id="fl">
+   ${cur.type==="Unknown"?`<div class="card" style="background:var(--bad-soft)"><b>This document was not recognized.</b><p class="note">Choose a type and Bold IDP will extract the data.</p><button class="btn pri" data-act="setType">Choose document type</button></div>`:F.map(f=>fieldRow(f)).join("")}
+   <details><summary class="link">Line items (3)</summary><div class="tw" style="margin-top:6px"><table style="min-width:0"><tbody><tr><td>Consulting hours</td><td class="num">20</td><td class="num">500.00</td></tr><tr><td>Hosting</td><td class="num">1</td><td class="num">300.00</td></tr><tr><td>Support plan</td><td class="num">1</td><td class="num">150.00</td></tr></tbody></table></div></details></div>
+   <div class="acts"><button class="btn pri" data-act="approve" ${is.length?"":""}>Approve <span class="mono" style="opacity:.8">Ctrl+Enter</span></button><button class="btn" data-act="stage">Send to stage…</button><button class="btn bad" data-act="reject">Reject</button></div></section></div>`},
+integrations(){const t=tabOf("int",[["src"],["dst"],["api"],["env"]]);
+ return ph("Integrations","Connect where documents come from and where results go.")+tabs("int",[["src","Sources"],["dst","Destinations"],["api","API clients"],["env","Environment variables"]])+
+ (t==="src"?`<div class="grid c3">${[["Email inbox","invoices@your-tenant.example","Active"],["Watched folder","\\\\files\\inbox","Active"],["Mobile upload link","Share with suppliers","Active"],["REST API","POST /api/transactions","Active"]].map(x=>`<div class="card"><b>${x[0]}</b><p class="note mono">${x[1]}</p><span class="pill p-ok">${x[2]}</span></div>`).join("")}</div>`:
+ t==="dst"?destinationsView():
+ t==="api"?`<div class="bar"><button class="btn pri" data-act="newClient">Create API client</button></div><div class="tw"><table><thead><tr><th>Name</th><th>Client ID</th><th>Flow</th><th>Token lifetime</th></tr></thead><tbody><tr><td>ERP connector</td><td class="mono">erp-7f3a91</td><td>Client credentials</td><td>60 min</td></tr><tr><td>Mobile app</td><td class="mono">mob-02be14</td><td>Authorization code</td><td>15 min</td></tr></tbody></table></div>`:
+ `<div class="bar"><button class="btn pri" data-act="newVar">Create variable</button><span class="note">Secrets are encrypted. Saved values cannot be read back.</span></div><div class="tw"><table><thead><tr><th>Name</th><th>Type</th><th>Value</th><th>Description</th><th></th></tr></thead><tbody>${S.vars.map((v,i)=>`<tr><td class="mono">${esc(v.n)}</td><td>secret</td><td>••••••••</td><td>${esc(v.d)}</td><td><button class="btn sm" data-act="editVar" data-i="${i}">Edit</button></td></tr>`).join("")}</tbody></table></div>`)},
+monitor(){const t=tabOf("mon",[["ov"],["tx"],["er"]]);
+ return ph("Monitor","Live health of every document type and transaction.")+tabs("mon",[["ov","Overview"],["tx","Transactions"],["er","Errors"]])+
+ (t==="ov"?`<div class="tw"><table><thead><tr><th>Schema</th><th>Type</th><th class="num">Queue / hour</th><th class="num">STP rate</th><th class="num">Accuracy</th><th>Health</th></tr></thead><tbody>
+  ${[["Invoice Processing","Process",42,118,"71%","—"],["Bank Statements","Process",300,0,"54%","—"],["Purchase Orders","Process",3,64,"82%","—"],["Doc Type Classifier","Classification",0,140,"—","97%"]].map(r=>`<tr><td><b>${r[0]}</b></td><td>${r[1]}</td><td class="num">${r[2]} / ${r[3]}</td><td class="num">${r[4]}</td><td class="num">${r[5]}</td><td>${r[2]>100&&!r[3]?'<span class="pill p-bad">Stuck, investigate</span>':'<span class="pill p-ok">Healthy</span>'}</td></tr>`).join("")}</tbody></table></div>
+  <div class="grid c3" style="margin-top:14px"><div class="card"><h2>Throughput</h2>${line([90,104,98,120,111,130,118],["-6h","-5h","-4h","-3h","-2h","-1h","now"])}</div><div class="card"><h2>Queue</h2>${line([30,44,38,60,52,41,42],["-6h","-5h","-4h","-3h","-2h","-1h","now"])}</div><div class="card"><h2>Average duration (s)</h2>${line([170,160,175,150,158,162,160],["-6h","-5h","-4h","-3h","-2h","-1h","now"])}</div></div>`:
+ t==="tx"?`<div class="tw"><table><thead><tr><th>Transaction</th><th>ID</th><th>Schema</th><th>Stage</th><th>Status</th><th>Actions</th></tr></thead><tbody>${S.tx.map((x,i)=>`<tr><td><button class="link" data-act="evlog" data-i="${i}">${x.n}</button></td><td class="mono">${x.id}</td><td>${x.sk}</td><td>${x.stage}</td><td><span class="pill ${stPill(x.st)}">${x.st}</span></td><td>${can2()?`<button class="btn sm" data-act="txCancel" data-i="${i}" ${["Processed","Canceled"].includes(x.st)?"disabled":""}>Cancel</button> <button class="btn sm" data-act="txRestart" data-i="${i}" ${x.st==="Failed"&&x.err==="Job execution"?"":"disabled"}>Restart</button>`:'<span class="note">View only</span>'}</td></tr>`).join("")}</tbody></table></div><p class="note" style="margin-top:8px">Restart is available once for Failed transactions with a Job execution error.</p>`:
+ `<div class="bar"><input type="text" placeholder="Search by transaction ID or description" aria-label="Search errors" style="min-width:260px"><span class="sp1"></span><button class="btn" data-act="toast" data-m="Real product downloads a CSV of the filtered list.">Export to CSV</button></div><div class="tw"><table><thead><tr><th>Date</th><th>Transaction</th><th>Event</th><th>Schema</th><th>Step</th><th>Description</th></tr></thead><tbody>
+  <tr><td>09:31</td><td class="mono">c902-77aa</td><td><span class="pill p-bad">Error</span></td><td>Invoice Processing</td><td>Job execution</td><td>Worker timed out.</td></tr><tr><td>09:12</td><td class="mono">d118-30fe</td><td><span class="pill p-warn">Warning</span></td><td>ID Card Capture</td><td>Preprocessing</td><td>Resolution below 150 DPI.</td></tr><tr><td>08:40</td><td>—</td><td><span class="pill p-bad">Error</span></td><td>Bank Statements</td><td>Input</td><td>Unsupported file format.</td></tr></tbody></table></div>`)},
+analytics(){const n=S.range,k=n===7?1:1.04;
+ const days=Array.from({length:n},(_,i)=>i+1);const stp=days.map(i=>Math.round(60+i*(n===7?1.6:.4)+((i*7)%5)));
+ return ph("Analytics","How well automation is working, and where people still fix things.",`<div class="chips">${[7,30].map(r=>`<button class="chip" data-act="range" data-v="${r}" aria-pressed="${S.range===r}">Last ${r} days</button>`).join("")}</div>`)+
+ `<div class="grid k4" style="margin-bottom:14px"><div class="card kpi"><div class="l">STP rate</div><div class="v">${stp.at(-1)}%</div></div><div class="card kpi"><div class="l">Classifier accuracy</div><div class="v">97%</div></div><div class="card kpi"><div class="l">Field extraction accuracy</div><div class="v">93%</div></div><div class="card kpi"><div class="l">Documents without corrections</div><div class="v">64%</div></div></div>
+  <div class="grid c2"><div class="card"><h2>STP rate over time (%)</h2>${line(stp,days.map(d=>"D"+d))}</div><div class="card"><h2>Most corrected fields</h2>${bars([["Invoice No.",31,"var(--bad)"],["Tax",18,"var(--warn)"],["Due date",12,"var(--warn)"],["PO number",9],["Vendor",4]])}</div>
+  <div class="card"><h2>Documents by source</h2>${donut([["Email",46],["API",28],["Folder",16],["Mobile",10]])}</div><div class="card ai-card"><h2>${ico("studio")} What AI recommends</h2><div class="list"><div class="li"><div class="t">Add a rule: Net + Tax = Total. It would catch 18% of corrections before review.</div><button class="btn sm ai" data-act="toast" data-m="Rule added to the Validate stage (sample).">Add rule</button></div><div class="li"><div class="t">Lower the review threshold from 80 to 75 for Contoso invoices.</div><button class="btn sm ai" data-act="nav" data-v="studio">Open Studio</button></div></div></div></div>`},
+admin(){const t=tabOf("adm",[["users"],["schemas"],["llm"],["roles"],["usage"],["sec"],["net"],["ret"]]);
+ const T=tabs("adm",[["users","Users"],["schemas","Schemas"],["llm","AI and LLM"],["roles","Roles"],["usage","Subscription and usage"],["sec","Security log"],["net","IP restrictions"],["ret","Data retention"]]);
+ const body={
+ users:`<div class="bar"><button class="btn pri" data-act="newUser">New user</button></div><div class="tw"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody>${S.users.map((u,i)=>`<tr><td><b>${esc(u.n)}</b></td><td>${esc(u.e)}</td><td>${u.r}</td><td>${u.inv?'<span class="pill p-warn">Invited</span>':'<span class="pill p-ok">Active</span>'}</td><td>${u.inv?`<button class="btn sm" data-act="resend" data-i="${i}">Resend invite</button> `:""}<button class="btn sm bad" data-act="delUser" data-i="${i}">Delete</button></td></tr>`).join("")}</tbody></table></div><p class="note" style="margin-top:8px">Invites expire after 14 days.</p>`,
+ roles:(()=>{const f=v=>v==="Y"?'<span class="pill p-ok">Yes</span>':v==="L"?'<span class="pill p-warn">Limited</span>':'<span class="pill p-n">No</span>';const P=[["Assign roles","YNNNN"],["Manage tenant settings","YNNNN"],["Manage connections","YYNNN"],["Create, edit, publish skills","YYNNN"],["Process documents","YYLNN"],["View skills and transactions in Monitor","YYNNL"],["Perform manual reviews","YNNLL"],["Manage secrets","YNNNN"]];
+  return `<div class="tw"><table><thead><tr><th>Permission</th>${ROLES.map(r=>`<th>${r}</th>`).join("")}</tr></thead><tbody>${P.map(p=>`<tr><td>${p[0]}</td>${[...p[1]].map(v=>`<td>${f(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div><p class="note" style="margin-top:8px">Limited means restricted to chosen skills or stages. Condensed from the Vantage docs.</p>`})(),
+ usage:`<div class="grid c3"><div class="card kpi"><div class="l">Plan</div><div class="v" style="font-size:22px">Annual</div><div class="note">Expires 31 Oct 2027</div></div>${[["Invoice Processing",18200,50000],["Bank Statements",1100,10000],["ID Card Capture",9880,10000]].map(c=>`<div class="card"><b>${c[0]}</b><div class="note">Pages left of ${c[2].toLocaleString()}</div><div style="font-size:24px;font-weight:700">${c[1].toLocaleString()} ${c[1]<2000?'<span class="pill p-warn">Low</span>':""}</div><div class="cb" style="width:100%;margin-top:6px"><i style="width:${c[1]/c[2]*100}%;background:${c[1]<2000?"var(--warn)":"var(--accent)"}"></i></div></div>`).join("")}</div><p class="note" style="margin-top:8px">When a skill has no pages left, new transactions for it are blocked until renewal.</p>`,
+ sec:`<div class="tw"><table><thead><tr><th>When</th><th>User</th><th>Event</th><th>Details</th></tr></thead><tbody>${S.sec.map(e=>`<tr><td>${e.d}</td><td>${esc(e.u)}</td><td>${esc(e.t)}</td><td>${esc(e.x)}</td></tr>`).join("")}</tbody></table></div><div class="bar" style="margin-top:10px"><button class="btn" data-act="toast" data-m="Export is capped at the first 10,000 events.">Export to CSV</button></div>`,
+ net:`<div class="card" style="max-width:620px"><label class="tog"><input type="checkbox" id="ipOn" ${S.ipOn?"checked":""}> Enable IP restrictions</label><div class="list" style="margin:12px 0">${S.ips.map((x,i)=>`<input type="text" class="mono" data-ip="${i}" value="${esc(x)}" aria-label="IP ${i+1}" style="border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px 10px;margin-bottom:6px">`).join("")}</div>
+  <div class="bar"><button class="btn" data-act="addIp">Add IP address</button><button class="btn" data-act="myIp">Show my IP</button><button class="btn pri" data-act="saveIp">Save</button></div><div id="ipm"></div><p class="note">IPv4 or CIDR (for example 198.51.100.0/22). Add your own address first or you lose access.</p></div>`,
+ ret:`<div class="grid c3">${[["Transactions","14 days","Includes documents, extracted data and event logs."],["Technical logs","3 months","Fixed period."],["Online Learning documents","Until replaced","Newer documents replace older ones when the set is full."]].map(r=>`<div class="card"><b>${r[0]}</b><div style="font-size:22px;font-weight:700;margin:6px 0">${r[1]}</div><p class="note">${r[2]}</p></div>`).join("")}</div>`}[t];
+ return ph("Admin","People, access, AI, schemas and security for this tenant.")+T+(t==="llm"?llmView():t==="schemas"?schemasView():body)}
+};
+const can2=()=>[0,4].includes(S.role);
+
+/* ---------- helpers for Review ---------- */
+function fields(R){const s=S.fix[S.rcur]||{};return [["vendor","Vendor",1,[8,6,150]],["no","Invoice No.",1,[262,8,110]],["date","Invoice date",1,[262,13,110]],["due","Due date",0,[262,18,110]],["po","PO number",0,[262,23,110]],["cur","Currency",0,[262,28,60]],["net","Net amount",1,[300,70,90]],["tax","Tax",1,[300,76,90]],["total","Total",1,[300,82,90]]].map(([k,l,req,pos],i)=>{
+ const raw=R[k],val=k==="vendor"?(R.vendor):(s[k]??raw[0]),conf=k==="vendor"?(R.vendor?96:0):(s[k]!==undefined?100:raw[1]);return {k,l,req,val,conf,sug:R.sug[k],top:[6,24,26,28,30,32,60,64,68][i],left:[8,62,62,62,62,62,62,62,62][i]}})}
+function issues(R){const F=fields(R);const o=[];const ok=S.conf[S.rcur]||{};
+ F.forEach(f=>{if(f.req&&!f.val)o.push({k:f.k,t:"Required, nothing was found."});else if(f.val&&f.conf<80&&!ok[f.k])o.push({k:f.k,t:"Low confidence ("+f.conf+"%). Check against the image."})});
+ const g=k=>pn(F.find(f=>f.k===k).val);if(F.find(f=>f.k==="total").val&&Math.abs(g("net")+g("tax")-g("total"))>.005)o.push({k:"tax",t:`Rule: Net + Tax must equal Total (${g("net").toFixed(2)} + ${g("tax").toFixed(2)} ≠ ${g("total").toFixed(2)}).`,rule:1});
+ return o}
+function fieldRow(f){const R=S.rev[S.rcur];const is=issues(R).filter(i=>i.k===f.k);const e=is.length;const w=!e&&f.conf<90&&f.val;
+ return `<div class="fd ${e?"e":w?"w":""} ${S.focus===f.k?"on":""}" data-f="${f.k}"><label for="in_${f.k}"><span>${f.l}${f.req?" *":""}</span><span class="mono">${f.val?f.conf+"% confident":""}</span></label>
+ <div class="row"><input id="in_${f.k}" data-act="edit" data-k="${f.k}" value="${esc(f.val)}">${f.conf>=80&&!e?"":`<button class="btn sm" data-act="confirmF" data-k="${f.k}" title="Confirm value">✓</button>`}</div>
+ ${is.map(i=>`<div class="msg" style="color:var(--bad)">${i.t}</div>`).join("")}
+ ${f.sug&&(e||f.conf<80||!f.val)&&String(f.val)!==f.sug?`<div class="sug"><span class="pill p-ai">AI suggests</span><b>${esc(f.sug)}</b><button class="btn sm ai" data-act="useSug" data-k="${f.k}">Use</button></div>`:""}</div>`}
+function paper(R,F){const g=k=>F.find(f=>f.k===k);const cls=k=>{const f=g(k);const e=issues(R).some(i=>i.k===k);return e?"e":f.val&&f.conf<90?"w":""};
+ const fb=(k,t,l,w)=>`<span class="f ${cls(k)} ${S.focus===k?"on":""}" data-act="focus" data-k="${k}" style="top:${t}px;left:${l}px">${esc(g(k).val)||"…"}</span>`;
+ return `<div class="t" style="top:22px;left:30px;font-size:20px;font-weight:700">INVOICE</div><div class="t" style="top:54px;left:30px;color:#566">Bill from</div><span class="f ${cls("vendor")} ${S.focus==="vendor"?"on":""}" data-act="focus" data-k="vendor" style="top:72px;left:30px;font-size:14px">${esc(R.vendor)||"…"}</span>
+ <div class="t" style="top:100px;left:30px;color:#566;line-height:1.5">12 Harbour Road<br>Springfield 40201</div>
+ ${[["no","Invoice no.",150],["date","Date",180],["due","Due",210],["po","PO",240],["cur","Currency",270]].map(([k,l,t])=>`<div class="t" style="top:${t}px;left:30px;color:#566">${l}</div>${fb(k,t-3,150)}`).join("")}
+ <div class="t" style="top:316px;left:30px;color:#566;line-height:2">Consulting hours ........... 500.00<br>Hosting ........................ 300.00<br>Support plan ................. 150.00</div>
+ ${[["net","Net",410],["tax","Tax",440],["total","Total",470]].map(([k,l,t])=>`<div class="t" style="top:${t}px;left:230px;color:#566">${l}</div>${fb(k,t-3,290)}`).join("")}`}
+function nextIssue(back){const R=S.rev[S.rcur];const is=issues(R);if(!is.length)return toast("No issues left.");const i=is.findIndex(x=>x.k===S.focus);S.focus=is[(i+(back?-1:1)+is.length)%is.length].k;go();$("#in_"+S.focus)?.focus()}
+
+/* ================= Actions ================= */
+const ACT={
+nav(t){S.view=t.dataset.v;go()},tab(t){S.tab[t.dataset.k]=t.dataset.v;go()},theme(){const d=document.documentElement;const dark=d.dataset.theme?d.dataset.theme==="dark":matchMedia("(prefers-color-scheme: dark)").matches;d.dataset.theme=dark?"light":"dark"},
+toast(t){toast(t.dataset.m)},
+filter(t){S.filter=t.dataset.v;go()},selDoc(t){t.checked?S.sel.add(t.dataset.id):S.sel.delete(t.dataset.id);go()},
+detail(t,e){if(e.target.closest("[data-stop]"))return;const d=S.docs.find(x=>x.id===t.dataset.id);
+ if(d.rev)return ACT.open(t);
+ modal(`<h2>${d.name}</h2><div class="chips"><span class="pill ${stPill(d.st)}">${d.st}</span><span class="pill p-n">${d.type}</span><span class="pill p-n">${d.src}</span></div><div class="list">${[["Received",d.rec],["Schema",d.skill],["Confidence",d.conf?d.conf+"%":"—"]].map(r=>`<div class="li"><div class="t">${r[0]}</div><b>${r[1]}</b></div>`).join("")}</div>
+  <h2 style="font-size:14px">Timeline</h2><div class="list note"><div class="li">Received</div><div class="li">Classified as ${d.type}</div><div class="li">${d.err?"Failed at "+d.err:"Extracted and validated"}</div><div class="li">${d.st==="Exported"?"Exported to SAP":"Waiting"}</div></div><div class="row"><button class="btn" onclick="closeM()">Close</button>${d.st==="Failed"?'<button class="btn pri" id="rs">Restart</button>':""}</div>`,L=>{const b=L.querySelector("#rs");b&&(b.onclick=()=>{closeM();ACT.restartDoc({dataset:{id:d.id}})})})},
+open(t){const d=S.docs.find(x=>x.id===t.dataset.id);S.rcur=d.rev;S.focus=null;S.rot=0;S.zoom=100;S.view="review";go()},
+restartDoc(t){const d=S.docs.find(x=>x.id===t.dataset.id);d.st="Processing";go();toast("Restarted.");setTimeout(()=>{d.st="Auto-approved";d.conf=92;delete d.err;go()},1800)},
+exportCsv(){toast("Real product downloads a CSV of this list.")},
+bulkSend(){S.sel.clear();go();toast("Reprocessing started.")},bulkExport(){S.sel.clear();go();toast("Export started.")},bulkDel(){const n=S.sel.size;modal(`<h2>Delete ${n} document(s)?</h2><p>This removes the documents and their extracted data.</p><div class="row"><button class="btn" onclick="closeM()">Cancel</button><button class="btn bad" id="y">Delete</button></div>`,L=>L.querySelector("#y").onclick=()=>{S.docs=S.docs.filter(d=>!S.sel.has(d.id));S.sel.clear();closeM();go()})},
+upload(){modal(`<h2>Upload documents</h2><div class="drop" id="dz" tabindex="0">Drop files here, or <button class="link" id="pick">browse</button><input type="file" id="fi" multiple hidden></div><p class="note">This model simulates the upload with three sample files. Bold IDP chooses the skill by classifying each file.</p><div class="row"><button class="btn" onclick="closeM()">Cancel</button><button class="btn pri" id="go">Upload sample files</button></div>`,L=>{
+  L.querySelector("#pick").onclick=()=>L.querySelector("#fi").click();L.querySelector("#go").onclick=()=>{closeM();simUpload()};L.querySelector("#fi").onchange=()=>{closeM();simUpload()};
+  const dz=L.querySelector("#dz");dz.ondragover=e=>{e.preventDefault();dz.classList.add("on")};dz.ondrop=e=>{e.preventDefault();closeM();simUpload()}})},
+ask(t){S.ai=true;ask(t.dataset.q)},ai(){S.ai=!S.ai;drawAI()},
+/* review */
+focus(t){S.focus=t.dataset.k;go();$("#in_"+S.focus)?.focus()},
+zoom(t){S.zoom=Math.max(50,Math.min(150,S.zoom+ +t.dataset.d));go()},rot(t){S.rot=(S.rot+ +t.dataset.d+360)%360;go();toast("Rotated. Run extraction again to update fields.")},
+crop(){toast("Draw regions, then apply. Each region becomes a page.")},reset(){S.rot=0;S.zoom=100;go();toast("Page image restored.")},
+next(){nextIssue()},
+confirmF(t){(S.conf[S.rcur]??={})[t.dataset.k]=1;go()},
+useSug(t){(S.fix[S.rcur]??={})[t.dataset.k]=S.rev[S.rcur].sug[t.dataset.k];go();toast("Applied AI suggestion.")},
+autofix(){const R=S.rev[S.rcur];const n=Object.keys(R.sug).length;if(!n)return toast("No AI suggestions for this document.");S.fix[S.rcur]={...(S.fix[S.rcur]||{}),...R.sug};go();toast(`AI applied ${n} fix${n>1?"es":""}. Review the highlights.`)},
+approve(){const R=S.rev[S.rcur];if(!R)return;const is=issues(R);const done=()=>{const d=S.docs.find(x=>x.rev===S.rcur);d.st="Exported";d.conf=100;delete d.rev;const nx=S.docs.find(x=>x.rev);if(nx){S.rcur=nx.rev;S.focus=null}go();toast("Approved and exported.")};
+ if(!is.length)return done();modal(`<h2>${is.length} issue(s) still open</h2><p>${is.map(i=>i.t).join("<br>")}</p><div class="row"><button class="btn" onclick="closeM()">Keep reviewing</button><button class="btn pri" id="y">Approve anyway</button></div>`,L=>L.querySelector("#y").onclick=()=>{closeM();done()})},
+reject(){const d=S.docs.find(x=>x.rev===S.rcur);modal(`<h2>Reject this task?</h2><p>It returns to the queue for someone else.</p><div class="row"><button class="btn" onclick="closeM()">Cancel</button><button class="btn bad" id="y">Reject</button></div>`,L=>L.querySelector("#y").onclick=()=>{closeM();const o=S.docs.filter(x=>x.rev);const nx=o.find(x=>x.rev!==S.rcur);if(nx)S.rcur=nx.rev;go();toast("Task returned to the queue.")})},
+stage(){modal(`<h2>Send to stage</h2><div class="f"><label for="st">Stage</label><select id="st"><option>Manual Review 2</option><option>Finance approval</option></select></div><div class="f"><label for="as">Assigned operator</label><select id="as"><option>Any</option><option>The reviewer of these documents</option><option>Specific user</option></select></div><div class="f"><label for="cm">Comment</label><textarea id="cm" rows="2"></textarea></div><div class="row"><button class="btn" onclick="closeM()">Cancel</button><button class="btn pri" id="y">Send</button></div>`,L=>L.querySelector("#y").onclick=()=>{closeM();toast("Sent to the next stage.")})},
+setType(){modal(`<h2>Choose document type</h2><div class="f"><label for="dt">Type</label><select id="dt">${schemaOpts()}</select></div><div class="row"><button class="btn" onclick="closeM()">Cancel</button><button class="btn pri" id="y">Extract data</button></div>`,L=>L.querySelector("#y").onclick=()=>{const v=L.querySelector("#dt").value;closeM();if(v==="Unknown")return toast("Unknown discards extracted data.");const d=S.docs.find(x=>x.rev===S.rcur);d.type=v;Object.assign(S.rev[S.rcur],{vendor:"Café Lumière",no:["R-1182",93],date:["08.09.2026",90],due:["",0],po:["",0],cur:["EUR",98],net:["18.00",92],tax:["3.60",90],total:["21.60",95],sug:{}});d.conf=90;go();toast("Extraction finished.")})},
+/* integrations */
+conn(t){S.conn[t.dataset.k]=!S.conn[t.dataset.k];go()},
+newClient(){modal(`<h2>Create API client</h2><div class="f"><label for="cn">Name</label><input id="cn" type="text" placeholder="For example, ERP connector"></div><div class="row"><button class="btn" onclick="closeM()">Cancel</button><button class="btn pri" id="y">Create</button></div>`,L=>L.querySelector("#y").onclick=()=>{const n=L.querySelector("#cn").value.trim();if(!n)return toast("Enter a name.");closeM();modal(`<h2>${esc(n)} created</h2><p>Copy the secret now. It is shown only once.</p><div class="card mono" style="word-break:break-all">sample-secret-${Math.random().toString(36).slice(2,14)}</div><div class="row"><button class="btn pri" onclick="closeM()">Done</button></div>`)})},
+newVar(){varDlg(null)},editVar(t){varDlg(+t.dataset.i)},
+/* monitor */
+evlog(t){const x=S.tx[+t.dataset.i];modal(`<h2>Event log</h2><p class="mono">${x.n} · ${x.id}</p><div class="tw"><table style="min-width:0"><tbody><tr><td>09:30</td><td><span class="pill p-n">Info</span></td><td>Transaction created</td></tr><tr><td>09:31</td><td><span class="pill p-n">Info</span></td><td>Preprocessing finished</td></tr>${x.err?'<tr><td>09:31</td><td><span class="pill p-bad">Error</span></td><td>Job execution: worker timed out</td></tr>':""}</tbody></table></div><div class="row"><button class="btn" onclick="closeM()">Close</button></div>`)},
+txCancel(t){S.tx[+t.dataset.i].st="Canceled";go();toast("Canceled.")},txRestart(t){const x=S.tx[+t.dataset.i];x.st="Processing";delete x.err;go();toast("Restarted. It cannot be restarted again.")},
+range(t){S.range=+t.dataset.v;go()},
+/* admin */
+newUser(){userDlg()},resend(t){const u=S.users[+t.dataset.i];modal(`<h2>Resend invite</h2><div class="f"><label for="re">Email</label><input id="re" type="email" value="${esc(u.e)}"></div><div class="row"><button class="btn" onclick="closeM()">Cancel</button><button class="btn pri" id="y">Send</button></div>`,L=>L.querySelector("#y").onclick=()=>{u.e=L.querySelector("#re").value;closeM();toast("Invite sent.")})},
+delUser(t){const u=S.users[+t.dataset.i];modal(`<h2>Delete ${esc(u.n)}?</h2><p>They lose access to their data.</p><div class="row"><button class="btn" onclick="closeM()">Cancel</button><button class="btn bad" id="y">Delete</button></div>`,L=>L.querySelector("#y").onclick=()=>{S.users.splice(+t.dataset.i,1);closeM();go()})},
+addIp(){S.ips.push("");go()},myIp(){$("#ipm").innerHTML='<span class="pill p-n">Your IP: 203.0.113.24 (sample)</span>'},
+saveIp(){const ok=S.ips.every(x=>/^(\d{1,3}\.){3}\d{1,3}(\/\d{1,2})?$/.test(x.trim()));$("#ipm").innerHTML=!ok?'<span class="pill p-bad">Use IPv4 or CIDR, like 198.51.100.0/22.</span>':S.ipOn&&!S.ips.some(x=>x.startsWith("203.0.113."))?'<span class="pill p-warn">Your IP (203.0.113.24) is not on the list. Saving would lock you out.</span>':'<span class="pill p-ok">Saved.</span>'}
+};
+document.addEventListener("click",e=>{const t=e.target.closest("[data-act]");if(!t||t.matches("input[type=checkbox],input[data-act=edit]"))return;ACT[t.dataset.act]?.(t,e)});
+document.addEventListener("change",e=>{const t=e.target;if(t.matches("input[type=checkbox][data-act]"))ACT[t.dataset.act](t,e);
+ if(t.id==="ipOn")S.ipOn=t.checked;if(t.dataset.ip!==undefined)S.ips[+t.dataset.ip]=t.value;
+ if(t.dataset.act==="edit"){(S.fix[S.rcur]??={})[t.dataset.k]=t.value;go()}});
+document.addEventListener("input",e=>{const t=e.target;if(t.id==="dq"){S.q=t.value;go();const i=$("#dq");i.focus();i.setSelectionRange(i.value.length,i.value.length)}
+ if(t.id==="thr"){S.thr=+t.value;go();const i=$("#thr");i.focus()}});
+$("#gs").addEventListener("keydown",e=>{if(e.key!=="Enter")return;const v=e.target.value.trim();if(!v)return;e.target.value="";S.ai=true;ask(v)});
+const AFTER={};
+
+/* ================= Dialogs ================= */
+function simUpload(){const names=[["Invoice_0914.pdf","Invoice","Invoice Processing"],["Stmt_Oct.pdf","Bank Statement","Bank Statements"],["PO_88290.pdf","Purchase Order","Purchase Orders"]];
+ const add=names.map((n,i)=>({id:"u"+Date.now()+i,name:n[0],type:n[1],skill:n[2],st:"Processing",conf:0,rec:"now",src:"Upload"}));S.docs.unshift(...add);S.view="docs";S.filter="All";go();toast("3 files uploaded. Processing…");
+ setTimeout(()=>{add.forEach((d,i)=>{d.st=i===0?"Needs review":"Auto-approved";d.conf=i===0?83:95;if(i===0){d.rev="r2x";S.rev.r2x={...S.rev.r2,vendor:"Fabrikam Inc",no:["FB-0914",88],sug:{}}}});go();toast("Done. 1 document needs review.")},2200)}
+function varDlg(i){const v=i===null?{n:"",d:""}:S.vars[i];modal(`<h2>${i===null?"Create variable":"Edit variable"}</h2><div class="f"><label for="vn">Name</label><input id="vn" type="text" value="${esc(v.n)}"></div><div class="f"><label for="vv">Value (secret)</label><input id="vv" type="text" placeholder="${i===null?"":"Enter the value again"}"></div><div class="f"><label for="vd">Description</label><input id="vd" type="text" value="${esc(v.d)}"></div><div class="row"><button class="btn" onclick="closeM()">Cancel</button><button class="btn pri" id="y">Save</button></div>`,L=>L.querySelector("#y").onclick=()=>{const n=L.querySelector("#vn").value.trim();if(!n)return toast("Enter a name.");if(!L.querySelector("#vv").value)return toast("The value cannot be empty.");if(S.vars.some((x,j)=>x.n===n&&j!==i))return toast("Names must be unique.");const o={n,d:L.querySelector("#vd").value};i===null?S.vars.push(o):S.vars[i]=o;closeM();go()})}
+function userDlg(){const st={n:"",e:"",roles:{}};let tab="g";const draw=()=>{$("#layer .dlg").innerHTML=`<h2>New user</h2><div class="tabs"><button aria-selected="${tab==="g"}" data-t="g">General</button><button aria-selected="${tab==="r"}" data-t="r">Roles</button></div>`+(tab==="g"?`<div class="f"><label for="un">Name</label><input id="un" type="text" value="${esc(st.n)}"></div><div class="f"><label for="ue">Email</label><input id="ue" type="email" value="${esc(st.e)}"></div>`:ROLES.map(r=>`<label class="tog"><input type="checkbox" data-r="${r}" ${st.roles[r]?"checked":""}> ${r}</label>`).join("")+`<label class="tog"><input type="checkbox" id="all"> Allow all current and future skills</label>`)+`<div class="row"><button class="btn" onclick="closeM()">Cancel</button><button class="btn pri" id="y">Send invite and save</button></div>`;
+  const L=$("#layer");L.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{keep();tab=b.dataset.t;draw()});L.querySelectorAll("[data-r]").forEach(c=>c.onchange=()=>st.roles[c.dataset.r]=c.checked);
+  L.querySelector("#y").onclick=()=>{keep();const r=ROLES.filter(x=>st.roles[x]);if(!st.n||!st.e)return toast("Enter name and email on General.");if(!r.length)return toast("Pick at least one role.");S.users.push({n:st.n,e:st.e,r:r.join(", "),inv:1});closeM();go();toast("Invite sent. It expires in 14 days.")}};
+ const keep=()=>{const a=$("#un"),b=$("#ue");if(a)st.n=a.value;if(b)st.e=b.value};modal("");draw()}
+/* ================= AI assistant (simulated) ================= */
+function drawAI(){const h=$("#aiHost");if(!S.ai){h.innerHTML="";return}
+ h.innerHTML=`<aside class="drawer" aria-label="Bold AI assistant"><header><span class="pill p-ai">AI</span> Bold AI <span class="sp1"></span><button class="ibtn" data-act="ai" aria-label="Close">✕</button></header>
+ <div class="msgs" id="msgs">${S.chat.map(m=>`<div class="m ${m.a?"a":"u"}">${esc(m.t)}</div>`).join("")}</div>
+ <footer><div class="chips">${["Failed invoices this week","Why is the queue stuck?","Add a schema for receipts"].map(q=>`<button class="chip" data-act="ask" data-q="${q}">${q}</button>`).join("")}</div><form id="af"><input id="ai" placeholder="Ask anything" aria-label="Ask Bold AI"><button class="btn pri">Send</button></form><span class="note">${llmById(S.route.assist)?"Model: "+esc(llmById(S.route.assist).model)+". ":""}Simulated answers for this model. A real build would call an LLM with tool access (MCP).</span></footer></aside>`;
+ $("#af").onsubmit=e=>{e.preventDefault();const v=$("#ai").value.trim();if(v)ask(v)};const m=$("#msgs");m.scrollTop=m.scrollHeight;$("#ai").focus()}
+function ask(q){S.chat.push({t:q});const l=q.toLowerCase();let a;
+ if(/stuck|queue|bank/.test(l))a="The Bank Statements queue has 300 queued and 0 processed in the last hour. That usually means a step is blocked. I'd check the Monitor > Errors tab. I see one Error at 08:40: Unsupported file format at the Input step. Remove or reprocess that file, then restart.";
+ else if(/fail/.test(l)){const f=S.docs.filter(d=>d.st==="Failed");a=f.length?`${f.length} failed document: ${f.map(d=>d.name+" ("+d.err+")").join(", ")}. Job execution errors can be restarted once. Want me to open Monitor?`:"No failed documents right now.";S.filter="Failed";S.q="";S.view="docs";go()}
+ else if(/schema|receipt|build|create/.test(l)){a="Opening Admin > Schemas. Choose a prebuilt schema or add a new one; Bold AI can propose the fields.";setTimeout(()=>{ACT.goAdminSchemas()},400)}
+ else if(/correction|reduce|invoice number/.test(l))a="Invoice No. is corrected in 31% of reviews, mostly letter O read as zero. Two fixes: add a format rule (INV-####) so bad reads are flagged, and keep Online Learning on so corrections improve extraction.";
+ else if(/accuracy|stp/.test(l))a="Straight-through rate is 71% this week, up 3 points. Field extraction accuracy is 93%. Open Analytics for the breakdown.";
+ else{S.q=q;S.filter="All";S.view="docs";go();a=`I searched documents for "${q}". Showing matches in Documents.`}
+ S.chat.push({a:1,t:a});drawAI()}
+
+/* ================= LLM connections + Schemas (Admin) ================= */
+const clone=o=>JSON.parse(JSON.stringify(o));
+function setPath(path,val){const p=path.split(".");let o=S;for(let i=0;i<p.length-1;i++)o=o[p[i]];o[p[p.length-1]]=val}
+document.addEventListener("change",e=>{const t=e.target;if(!t.dataset||t.dataset.set===undefined)return;
+ const v=t.type==="checkbox"?t.checked:(t.type==="range"||t.type==="number"||t.dataset.num!==undefined)?+t.value:t.value;
+ setPath(t.dataset.set,v);if(t.dataset.toast)toast(t.dataset.toast);if(t.dataset.render!==undefined)go()});
+const secLog=(t,x,sk="")=>S.sec.unshift({d:"now",u:"Vijayakumar",t,sk,x});
+
+/* ---------- LLM ---------- */
+const VEND={
+ "OpenAI":{ep:"https://api.openai.com/v1",models:["gpt-4.1","gpt-4.1-mini","gpt-4o"],auth:1,note:"Chat Completions compatible endpoint."},
+ "Azure OpenAI":{ep:"https://YOUR-RESOURCE.openai.azure.com",models:[],auth:1,azure:1,note:"Enter your deployment name as the model."},
+ "Anthropic":{ep:"https://api.anthropic.com/v1",models:["claude-sonnet-4-5","claude-haiku-4-5"],auth:1,note:"Messages API."},
+ "Google Gemini":{ep:"https://generativelanguage.googleapis.com/v1beta",models:["gemini-2.5-pro","gemini-2.5-flash"],auth:1,note:""},
+ "AWS Bedrock":{ep:"https://bedrock-runtime.us-east-1.amazonaws.com",models:["anthropic.claude-sonnet-4-5"],auth:1,bedrock:1,note:"Use the region that hosts your model."},
+ "Ollama (local)":{ep:"http://localhost:11434/v1",models:["llama3.1","qwen2.5"],auth:0,note:"Runs on your own machine or server. Data stays inside your network."},
+ "Custom (OpenAI-compatible)":{ep:"",models:[],auth:1,note:"Any server that speaks the OpenAI API, such as vLLM or a private gateway."}};
+Object.assign(S,{
+ llms:[{id:"p1",name:"Primary",vendor:"OpenAI",endpoint:VEND.OpenAI.ep,model:"gpt-4.1-mini",keySrc:"paste",keySaved:1,keyLast4:"a91f",secret:"",temp:0,maxTok:2000,timeout:60,images:false,status:"Connected"},
+       {id:"p2",name:"Local Ollama",vendor:"Ollama (local)",endpoint:VEND["Ollama (local)"].ep,model:"llama3.1",keySrc:"none",keySaved:0,keyLast4:"",secret:"",temp:0,maxTok:2000,timeout:120,images:false,status:"Not tested"}],
+ route:{classify:"p1",extract:"p1",assist:"p2"},
+ guard:{fb:80,pii:true,img:false,logp:false,budget:2000000},
+ draft:null,dkind:null,sfile:"schema",sjson:false,testRes:null,draftAI:false,jsonErr:""});
+const LLM_TASKS=[["classify","Classify documents","Used when rules and embeddings are not confident."],["extract","Extract fields with a schema","Maps layout data to schema fields."],["assist","Ask Bold AI assistant","Search, explain failures, build skills."]];
+const llmById=id=>S.llms.find(p=>p.id===id);
+const llmLine=t=>{const p=llmById(S.route[t]);return `<p class="note">LLM for this step: <b>${p?esc(p.name)+" · "+esc(p.model):"None (rules and layout only)"}</b> <button class="link" data-act="goLlm">Configure</button></p>`};
+const keyCell=p=>p.keySrc==="secret"?`Secret: <span class="mono">${esc(p.secret)}</span>`:p.keySrc==="none"?'<span class="note">Not required</span>':p.keySaved?`<span class="mono">••••${esc(p.keyLast4)}</span>`:'<span class="pill p-bad">Missing</span>';
+function llmView(){
+ return `<div class="card" style="margin-bottom:14px"><div class="bar" style="margin-bottom:6px"><h2 style="margin:0">Model connections</h2><span class="sp1"></span><button class="btn pri" data-act="llmNew">Add connection</button></div>
+ <p class="note" style="margin:0 0 10px">A connection is a vendor, an endpoint, a model and a key. Add more than one, then choose which connection each task uses.</p>
+ <div class="tw"><table><thead><tr><th>Name</th><th>Vendor</th><th>Model</th><th>Endpoint</th><th>API key</th><th>Status</th><th></th></tr></thead><tbody>
+ ${S.llms.map(p=>`<tr><td><b>${esc(p.name)}</b></td><td>${p.vendor}</td><td class="mono">${esc(p.model)}</td><td class="mono" style="max-width:240px;overflow:hidden;text-overflow:ellipsis">${esc(p.endpoint)}</td><td>${keyCell(p)}</td><td><span class="pill ${p.status==="Connected"?"p-ok":p.status==="Failed"?"p-bad":"p-n"}">${p.status}</span></td><td><button class="btn sm" data-act="llmTest" data-id="${p.id}">Test</button> <button class="btn sm" data-act="llmEdit" data-id="${p.id}">Edit</button> <button class="btn sm bad" data-act="llmDel" data-id="${p.id}">Delete</button></td></tr>`).join("")||'<tr><td colspan="7" class="note">No connections yet. Add one to turn on AI features.</td></tr>'}</tbody></table></div></div>
+ <div class="grid c2"><div class="card"><h2>Which connection does each task use?</h2><div class="list">${LLM_TASKS.map(([k,l,d])=>`<div class="li"><div class="t"><b>${l}</b><small>${d}</small></div><select data-set="route.${k}" data-toast="Saved." aria-label="${l}" style="background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px"><option value="">None (rules and layout only)</option>${S.llms.map(p=>`<option value="${p.id}" ${S.route[k]===p.id?"selected":""}>${esc(p.name)} · ${esc(p.model)}</option>`).join("")}</select></div>`).join("")}</div></div>
+ <div class="card"><h2>Safeguards</h2><div class="list">
+  <div class="li"><div class="t"><b>Ask the LLM only when needed</b><small>Rules and layout run first. The LLM is used below this confidence: <b>${S.guard.fb}%</b></small></div><input type="range" min="50" max="99" value="${S.guard.fb}" data-set="guard.fb" data-render aria-label="LLM fallback confidence"></div>
+  <div class="li"><div class="t"><b>Remove personal data before sending</b><small>Masks names, emails, IDs and card numbers in prompts.</small></div><label class="tog"><input type="checkbox" data-set="guard.pii" ${S.guard.pii?"checked":""} aria-label="Redact personal data"></label></div>
+  <div class="li"><div class="t"><b>Send page images</b><small>For multimodal models. Off keeps only text.</small></div><label class="tog"><input type="checkbox" data-set="guard.img" ${S.guard.img?"checked":""} aria-label="Send page images"></label></div>
+  <div class="li"><div class="t"><b>Keep prompts and responses in logs</b><small>Helps debugging. Turn off for sensitive data.</small></div><label class="tog"><input type="checkbox" data-set="guard.logp" ${S.guard.logp?"checked":""} aria-label="Log prompts"></label></div>
+  <div class="li"><div class="t"><b>Monthly token budget</b><small>Calls stop at the limit and documents go to review.</small></div><input type="number" data-set="guard.budget" value="${S.guard.budget}" step="100000" min="0" style="width:130px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px" aria-label="Monthly token budget"></div></div></div></div>
+ <p class="note" style="margin-top:10px">This is a design model. No request is sent anywhere, and keys you type here are not kept. In a real product the key goes to the server once, is stored encrypted, and is never shown again.</p>`}
+function llmDlg(id){
+ const ex=S.llms.find(p=>p.id===id);
+ const st=ex?{...clone(ex),keyIn:"",test:null}:{id:"p"+Date.now(),name:"",vendor:"OpenAI",endpoint:VEND.OpenAI.ep,model:"",keySrc:"paste",keySaved:0,keyLast4:"",secret:"",temp:0,maxTok:2000,timeout:60,images:false,status:"Not tested",apiVer:"2024-10-21",region:"us-east-1",keyIn:"",test:null};
+ const g=i=>{const e=$("#"+i);return e?e.value:undefined};
+ const keep=()=>{["name","endpoint","model","keyIn","apiVer","region"].forEach(k=>{const v=g("l_"+k);if(v!==undefined)st[k]=v});
+  ["temp","maxTok","timeout"].forEach(k=>{const v=g("l_"+k);if(v!==undefined)st[k]=+v});const s=g("l_secret");if(s!==undefined)st.secret=s;
+  const r=document.querySelector("[name=ks]:checked");if(r)st.keySrc=r.value};
+ const err=()=>{const V=VEND[st.vendor];if(!st.name.trim())return"Enter a name.";if(!st.model.trim())return st.vendor==="Azure OpenAI"?"Enter your deployment name.":"Enter a model.";
+  if(!/^https:\/\/\S+$/.test(st.endpoint)&&!(V.auth===0&&/^http:\/\/(localhost|127\.0\.0\.1)/.test(st.endpoint)))return V.auth===0?"Endpoint must start with https:// or http://localhost.":"Endpoint must be a full https:// address.";
+  if(V.auth&&st.keySrc==="paste"&&!st.keyIn&&!st.keySaved)return"Paste an API key, or choose a secret from Environment variables.";
+  if(st.keySrc==="secret"&&!S.vars.some(v=>v.n===st.secret))return"Choose a secret from Environment variables.";return""};
+ const draw=()=>{const V=VEND[st.vendor];const L=$("#layer .dlg");
+  L.innerHTML=`<h2>${ex?"Edit connection":"Add connection"}</h2>
+  <div class="f"><label for="l_name">Name</label><input id="l_name" type="text" value="${esc(st.name)}" placeholder="For example, Primary or EU private"></div>
+  <div class="f"><label for="l_vendor">Vendor</label><select id="l_vendor">${Object.keys(VEND).map(v=>`<option ${v===st.vendor?"selected":""}>${v}</option>`).join("")}</select>${V.note?`<span class="note">${V.note}</span>`:""}</div>
+  <div class="f"><label for="l_endpoint">Endpoint URL</label><input id="l_endpoint" type="text" class="mono" value="${esc(st.endpoint)}" placeholder="https://"><span class="note">Change this for a private gateway, a proxy, or a regional address.</span></div>
+  ${V.azure?`<div class="f"><label for="l_apiVer">API version</label><input id="l_apiVer" type="text" value="${esc(st.apiVer||"")}"></div>`:""}${V.bedrock?`<div class="f"><label for="l_region">Region</label><input id="l_region" type="text" value="${esc(st.region||"")}"></div>`:""}
+  <div class="f"><label for="l_model">${V.azure?"Deployment name":"Model"}</label><input id="l_model" type="text" list="ml" value="${esc(st.model)}" placeholder="${V.azure?"your-deployment":"Pick one or type your own"}"><datalist id="ml">${V.models.map(m=>`<option value="${m}">`).join("")}</datalist><span class="note">Suggestions are examples. Type any model your vendor offers.</span></div>
+  <div class="f"><label>API key</label>
+   ${V.auth?`<label class="tog"><input type="radio" name="ks" value="paste" ${st.keySrc==="paste"?"checked":""}> Paste a key</label><label class="tog"><input type="radio" name="ks" value="secret" ${st.keySrc==="secret"?"checked":""}> Use a secret from Environment variables (recommended)</label>`:`<label class="tog"><input type="radio" name="ks" value="none" checked> No key needed</label>`}
+   ${V.auth&&st.keySrc==="paste"?`<input id="l_keyIn" type="password" autocomplete="off" value="${esc(st.keyIn)}" placeholder="${st.keySaved?"Saved ••••"+st.keyLast4+". Leave blank to keep it.":"Paste key"}" class="mono">`:""}
+   ${V.auth&&st.keySrc==="secret"?`<select id="l_secret"><option value="">Choose a secret</option>${S.vars.map(v=>`<option ${v.n===st.secret?"selected":""}>${esc(v.n)}</option>`).join("")}</select>`:""}</div>
+  <details><summary class="link">Advanced</summary><div class="grid k4" style="margin-top:8px"><div class="f"><label for="l_temp">Temperature</label><input id="l_temp" type="number" step="0.1" min="0" max="2" value="${st.temp}"></div><div class="f"><label for="l_maxTok">Max output tokens</label><input id="l_maxTok" type="number" min="100" step="100" value="${st.maxTok}"></div><div class="f"><label for="l_timeout">Timeout (seconds)</label><input id="l_timeout" type="number" min="5" value="${st.timeout}"></div></div><span class="note">Use temperature 0 for extraction. It makes answers repeatable.</span></details>
+  ${st.test?`<div class="card" style="background:${st.test.ok?"var(--ok-soft)":"var(--bad-soft)"}">${st.test.ok?"<b>Connected (simulated).</b> Model replied in 412 ms. JSON mode available.":"<b>Could not connect.</b> "+esc(st.test.m)}</div>`:""}
+  <div class="row"><button class="btn" onclick="closeM()">Cancel</button><button class="btn" id="l_test">Test connection</button><button class="btn pri" id="l_save">Save</button></div>`;
+  L.querySelector("#l_vendor").onchange=e=>{keep();const old=VEND[st.vendor].ep;const nv=e.target.value;st.vendor=nv;if(!st.endpoint||st.endpoint===old)st.endpoint=VEND[nv].ep;st.keySrc=VEND[nv].auth?(st.keySrc==="none"?"paste":st.keySrc):"none";st.test=null;draw()};
+  L.querySelectorAll("[name=ks]").forEach(r=>r.onchange=()=>{keep();draw()});
+  L.querySelector("#l_test").onclick=()=>{keep();const m=err();st.test=m?{ok:false,m}:{ok:true};draw()};
+  L.querySelector("#l_save").onclick=()=>{keep();const m=err();if(m)return toast(m);
+   if(st.keySrc==="paste"&&st.keyIn){st.keySaved=1;st.keyLast4=st.keyIn.slice(-4)}if(st.keySrc!=="paste")st.keySaved=0;
+   const o={...st};delete o.keyIn;delete o.test;o.status=st.test&&st.test.ok?"Connected":"Not tested";
+   const i=S.llms.findIndex(p=>p.id===o.id);i<0?S.llms.push(o):S.llms[i]=o;secLog("AI configuration",(i<0?"Connection added: ":"Connection changed: ")+o.name+" ("+o.vendor+", "+o.model+"). Key not logged.");closeM();go();toast("Connection saved.")}};
+ modal("");draw()}
+Object.assign(ACT,{
+ goLlm(){S.view="admin";S.tab.adm="llm";go()},
+ llmNew(){llmDlg(null)},llmEdit(t){llmDlg(t.dataset.id)},
+ llmTest(t){const p=llmById(t.dataset.id);const bad=p.keySrc==="paste"&&!p.keySaved&&VEND[p.vendor].auth;p.status=bad?"Failed":"Connected";go();toast(bad?"No key saved for "+p.name+".":"Connected (simulated).")},
+ llmDel(t){const p=llmById(t.dataset.id);const used=Object.entries(S.route).filter(e=>e[1]===p.id).map(e=>LLM_TASKS.find(x=>x[0]===e[0])[1]);
+  modal(`<h2>Delete ${esc(p.name)}?</h2><p>${used.length?"These tasks use it and will fall back to rules and layout only: <b>"+used.join(", ")+"</b>.":"No task uses this connection."}</p><div class="row"><button class="btn" onclick="closeM()">Cancel</button><button class="btn bad" id="y">Delete</button></div>`,L=>L.querySelector("#y").onclick=()=>{S.llms=S.llms.filter(x=>x.id!==p.id);Object.keys(S.route).forEach(k=>{if(S.route[k]===p.id)S.route[k]=""});secLog("AI configuration","Connection deleted: "+p.name);closeM();go()})}
+});
+
+/* ---------- Schemas ---------- */
+const fld=(name,type,req,hint,constraint)=>({name,type,req:!!req,hint:hint||"",constraint:constraint||""});
+function mkSchema(id,name,fields,rules,kw,re,phr,sample,dest,map,tests){
+ return {id,name,kind:"prebuilt",version:"1.0",enabled:true,fields,rules,
+  cls:{keywords:kw,regex:re,phrases:phr,threshold:70,llmFallback:true,sample},
+  map:{dest,rows:map.map(([f,t,tr])=>({f,t,tr:tr||"none"}))},
+  tests:tests.map((x,i)=>({n:"sample_0"+(i+1)+".pdf",expected:JSON.stringify({fields:x},null,2)})),
+  readme:`# ${name}\n\nPrebuilt schema shipped with Bold IDP.\n\n## How to tune it\n- Add or rename fields in schema.json.\n- Add keywords and patterns in classifier.json when documents are missed.\n- Keep the example tests passing before you publish a change.\n`};}
+S.schemas=[
+ mkSchema("invoice","Invoice",[fld("vendorName","string",1,"Company issuing the invoice, usually at the top"),fld("invoiceNumber","string",1,"Unique invoice reference","^[A-Z0-9-]{4,20}$"),fld("invoiceDate","date",1),fld("dueDate","date",0),fld("poNumber","string",0,"Purchase order number"),fld("currency","enum",0,"","USD, EUR, GBP, INR"),fld("netAmount","money"),fld("taxAmount","money"),fld("totalAmount","money",1),fld("lineItems","table",0,"","description, quantity, unitPrice, amount")],
+  [{id:"total-check",expr:"netAmount + taxAmount == totalAmount",message:"Net + Tax must equal Total"},{id:"due-after-invoice",expr:"dueDate >= invoiceDate",message:"Due date cannot be before the invoice date"}],
+  ["invoice","bill to","invoice no","amount due","total due","tax"],["INV-\\d+","\\bInvoice\\s*(No|#|Number)\\b"],["Please remit payment within 30 days","Invoice date"],"INVOICE\nBill to: Contoso Ltd\nInvoice No: INV-2024\nInvoice date 12.09.2026\nTax 300.00\nTotal due 1,250.00",
+  "SAP",[["invoiceNumber","REF_DOC_NO"],["invoiceDate","DOC_DATE","date ISO"],["totalAmount","GROSS_AMOUNT","number"],["currency","CURRENCY"],["vendorName","VENDOR","lookup"],["poNumber","PO_NUMBER"]],
+  [{vendorName:"Northwind Traders",invoiceNumber:"INV-2024",invoiceDate:"2026-09-12",totalAmount:1250}]),
+ mkSchema("receipt","Receipt",[fld("merchantName","string",1),fld("receiptDate","date",1),fld("items","table",0,"","description, quantity, amount"),fld("subtotal","money"),fld("tax","money"),fld("total","money",1),fld("paymentMethod","enum",0,"","Cash, Card, Wallet")],
+  [{id:"sum-check",expr:"subtotal + tax == total",message:"Subtotal + Tax must equal Total"}],["receipt","thank you","cash","change","card ending"],["\\bVisa\\b|\\bMastercard\\b","Receipt\\s*#?\\d+"],["Thank you for shopping"],"Café Lumière\nReceipt #1182\nSubtotal 18.00\nTax 3.60\nTotal 21.60\nCard ending 4242",
+  "Custom REST",[["merchantName","merchant"],["receiptDate","date","date ISO"],["total","amount","number"]],[{merchantName:"Café Lumière",receiptDate:"2026-09-08",total:21.6}]),
+ mkSchema("contract","Contract",[fld("partyA","string",1),fld("partyB","string",1),fld("effectiveDate","date",1),fld("endDate","date"),fld("termMonths","number"),fld("renewalTerms","text",0,"Clause about automatic renewal"),fld("terminationClause","text",0,"Clause that explains how either party can end the contract"),fld("governingLaw","string"),fld("paymentTerms","text"),fld("contractValue","money"),fld("signed","boolean",0,"Both parties signed")],
+  [{id:"dates",expr:"endDate >= effectiveDate",message:"End date cannot be before the effective date"}],["agreement","parties","term","termination","governing law","indemnification"],["This Agreement","\\bwhereas\\b"],["entered into by and between","shall be governed by"],"This Agreement is entered into by and between Northwind and Contoso. Term: 24 months. Termination: 30 days notice. Governing law: State of Delaware.",
+  "Custom REST",[["partyA","party_a"],["partyB","party_b"],["effectiveDate","effective_date","date ISO"],["contractValue","value","number"]],[{partyA:"Northwind",partyB:"Contoso",effectiveDate:"2026-01-01"}]),
+ mkSchema("lease","Lease agreement",[fld("landlord","string",1),fld("tenant","string",1),fld("propertyAddress","text",1),fld("monthlyRent","money",1),fld("securityDeposit","money"),fld("startDate","date",1),fld("endDate","date",1),fld("lateFee","money")],
+  [{id:"dates",expr:"endDate > startDate",message:"Lease must end after it starts"},{id:"deposit-cap",expr:"securityDeposit <= 3 * monthlyRent",message:"Deposit is above 3 months of rent. Check local rules."}],["lease","landlord","tenant","premises","security deposit","monthly rent"],["Lease Agreement","\\bLessor\\b|\\bLessee\\b"],["The Landlord leases to the Tenant"],"RESIDENTIAL LEASE AGREEMENT\nLandlord: A. Rao\nTenant: J. Smith\nPremises: 12 Harbour Road\nMonthly rent 1,800.00\nSecurity deposit 1,800.00",
+  "Custom REST",[["landlord","landlord"],["tenant","tenant"],["monthlyRent","rent","number"],["startDate","start","date ISO"]],[{landlord:"A. Rao",tenant:"J. Smith",monthlyRent:1800}]),
+ mkSchema("claim","Insurance claim",[fld("claimantName","string",1),fld("policyNumber","string",1),fld("claimNumber","string"),fld("dateOfLoss","date",1),fld("lossDescription","text"),fld("claimedAmount","money",1),fld("policeReportFiled","boolean")],
+  [{id:"policy-active",expr:"lookup(policyNumber).activeOn(dateOfLoss)",message:"Policy was not active on the date of loss"}],["claim","policy number","date of loss","claimant","insured","damage"],["Claim\\s*(No|Number)","Policy\\s*#?\\s*[A-Z0-9-]+"],["Details of the incident"],"CLAIM FORM\nClaimant: M. Ortiz\nPolicy No: P-77120\nDate of loss: 03.09.2026\nClaimed amount 4,200.00",
+  "Custom REST",[["policyNumber","policy_id"],["dateOfLoss","loss_date","date ISO"],["claimedAmount","amount","number"]],[{claimantName:"M. Ortiz",policyNumber:"P-77120",dateOfLoss:"2026-09-03",claimedAmount:4200}]),
+ mkSchema("id","ID document",[fld("fullName","string",1),fld("dateOfBirth","date",1),fld("idNumber","string",1),fld("expiryDate","date",1),fld("issuingCountry","string")],
+  [{id:"not-expired",expr:"expiryDate > today()",message:"The ID has expired"}],["passport","identity","date of birth","nationality","expiry","id no"],["\\bDOB\\b","[A-Z]{1,2}\\d{6,9}"],["Date of birth"],"IDENTITY CARD\nName: J. Smith\nDate of birth 14.02.1990\nID No: X1234567\nExpiry 01.01.2030",
+  "Custom REST",[["fullName","name"],["dateOfBirth","dob","date ISO"],["idNumber","id_number"]],[{fullName:"J. Smith",dateOfBirth:"1990-02-14",idNumber:"X1234567",expiryDate:"2030-01-01"}])];
+const SCH_DEFAULT=Object.fromEntries(S.schemas.map(s=>[s.id,clone(s)]));
+const slug=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"schema";
+const FT=["string","number","date","money","boolean","enum","text","table"];
+const schemaOpts=()=>S.schemas.filter(s=>s.enabled).map(s=>`<option>${esc(s.name)}</option>`).join("")+"<option>Unknown</option>";
+const schemaJson=s=>JSON.stringify({type:s.id,version:s.version,fields:s.fields.map(f=>({name:f.name,type:f.type,required:f.req,...(f.hint?{hint:f.hint}:{}),...(f.constraint?{constraint:f.constraint}:{})})),rules:s.rules},null,2);
+const isMod=s=>s.kind==="prebuilt"&&SCH_DEFAULT[s.id]&&JSON.stringify({...s,version:0,enabled:0})!==JSON.stringify({...SCH_DEFAULT[s.id],version:0,enabled:0});
+const inp=(path,val,ph="",cls="")=>`<input data-set="${path}" value="${esc(val)}" placeholder="${ph}" class="${cls}" style="width:100%;min-width:0;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:6px 8px">`;
+
+function schemasView(){return S.draft?schEditor():schList()}
+function schList(){
+ return `<div class="bar"><button class="btn pri" data-act="schNew">New schema</button><button class="btn" data-act="schImport">Import pack</button><span class="sp1"></span><span class="note">Prebuilt schemas ship with Bold IDP. You can edit them, and reset them to the original at any time.</span></div>
+ <div class="tw"><table><thead><tr><th>Document type</th><th>Source</th><th>Version</th><th class="num">Fields</th><th class="num">Rules</th><th>Enabled</th><th></th></tr></thead><tbody>
+ ${S.schemas.map(s=>`<tr><td><b>${esc(s.name)}</b> <span class="mono note">packs/${esc(s.id)}/</span></td><td><span class="pill ${s.kind==="prebuilt"?"p-acc":"p-ai"}">${s.kind==="prebuilt"?"Prebuilt":"Custom"}</span> ${isMod(s)?'<span class="pill p-warn">Edited</span>':""}</td><td class="mono">${s.version}</td><td class="num">${s.fields.length}</td><td class="num">${s.rules.length}</td>
+ <td><label class="tog"><input type="checkbox" data-act="schEnable" data-id="${s.id}" ${s.enabled?"checked":""} aria-label="Enable ${esc(s.name)}"></label></td>
+ <td><button class="btn sm" data-act="schEdit" data-id="${s.id}">Edit</button> <button class="btn sm" data-act="schDup" data-id="${s.id}">Duplicate</button> <button class="btn sm" data-act="schExport" data-id="${s.id}">Export</button> ${isMod(s)?`<button class="btn sm" data-act="schReset" data-id="${s.id}">Reset</button> `:""}${s.kind==="custom"?`<button class="btn sm bad" data-act="schDel" data-id="${s.id}">Delete</button>`:""}</td></tr>`).join("")}</tbody></table></div>
+ <p class="note" style="margin-top:8px">Disabled types are not offered in the classifier or in Review. Documents of a disabled type go to review as Unknown.</p>`}
+function schEditor(){
+ const d=S.draft,F=S.sfile;const files=[["schema","schema.json"],["cls","classifier.json"],["map","mappings/"+(d.map.dest==="SAP"?"sap":"destination")+".json"],["tests","tests/"],["readme","README.md"]];
+ return `<div class="bar"><button class="btn" data-act="schBack">← Schemas</button><b style="font-size:16px">${esc(d.name||"Untitled")}</b><span class="pill ${d.kind==="prebuilt"?"p-acc":"p-ai"}">${d.kind==="prebuilt"?"Prebuilt":"Custom"}</span><span class="mono note">v${d.version}</span><span class="sp1"></span>${d.kind==="prebuilt"?'<button class="btn" data-act="schResetDraft">Reset to default</button>':""}<button class="btn" data-act="schBack">Cancel</button><button class="btn pri" data-act="schSave">Save changes</button></div>
+ ${S.draftAI?'<div class="card" style="background:var(--ai-soft);margin-bottom:12px"><b>AI proposed these fields from your sample.</b> Review each one, then save. Nothing is final until you click Save changes.</div>':""}
+ <div class="sch"><div class="card"><div class="ft"><div class="note" style="padding:2px 8px">packs/</div><div class="d"><div class="note" style="padding:2px 8px">${esc(d.id)}/</div>${files.map(([k,l])=>`<button data-act="sfile" data-k="${k}" ${F===k?'aria-current="true"':""}>${l}${k==="tests"?` (${d.tests.length})`:""}</button>`).join("")}</div></div></div>
+ <div class="card" style="min-width:0">${F==="schema"?scFields():F==="cls"?scCls():F==="map"?scMap():F==="tests"?scTests():scReadme()}</div></div>`}
+function scFields(){const d=S.draft;
+ return `<div class="bar"><h2 style="margin:0">Fields and rules</h2><span class="sp1"></span><div class="sw" role="group" aria-label="View"><button aria-pressed="${!S.sjson}" data-act="sjson" data-v="0">Visual</button><button aria-pressed="${S.sjson}" data-act="sjson" data-v="1">JSON</button></div></div>`+
+ (S.sjson?`<textarea id="jsonTa" rows="18" class="mono" style="width:100%;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:10px" aria-label="schema.json">${esc(schemaJson(d))}</textarea><div class="bar" style="margin-top:8px"><button class="btn pri" data-act="applyJson">Apply JSON</button><span style="color:var(--bad)">${esc(S.jsonErr)}</span></div>`:
+ `<div class="tw"><table style="min-width:640px"><thead><tr><th>Name</th><th>Type</th><th>Required</th><th>Hint for people and the LLM</th><th>Pattern or allowed values</th><th></th></tr></thead><tbody>
+ ${d.fields.map((f,i)=>`<tr><td style="min-width:150px">${inp(`draft.fields.${i}.name`,f.name,"fieldName","mono")}</td><td><select data-set="draft.fields.${i}.type" aria-label="Type" style="background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px">${FT.map(t=>`<option ${t===f.type?"selected":""}>${t}</option>`).join("")}</select></td><td><input type="checkbox" data-set="draft.fields.${i}.req" ${f.req?"checked":""} aria-label="Required"></td><td style="min-width:150px">${inp(`draft.fields.${i}.hint`,f.hint,"For example, usually at the top")}</td><td style="min-width:120px">${inp(`draft.fields.${i}.constraint`,f.constraint,"","mono")}</td><td><button class="btn sm" data-act="fMove" data-i="${i}" data-d="-1" aria-label="Move up">↑</button> <button class="btn sm" data-act="fMove" data-i="${i}" data-d="1" aria-label="Move down">↓</button> <button class="btn sm bad" data-act="fDel" data-i="${i}" aria-label="Delete field">✕</button></td></tr>`).join("")}</tbody></table></div>
+ <div class="bar" style="margin-top:8px"><button class="btn" data-act="fAdd">Add field</button></div>
+ <h2 style="margin-top:18px">Rules</h2><p class="note" style="margin:0 0 8px">A rule runs after extraction. If it fails, the document goes to review.</p>
+ <div class="tw"><table style="min-width:640px"><thead><tr><th>Id</th><th>Expression</th><th>Message shown to the reviewer</th><th></th></tr></thead><tbody>${d.rules.map((r,i)=>`<tr><td>${inp(`draft.rules.${i}.id`,r.id,"","mono")}</td><td style="min-width:240px">${inp(`draft.rules.${i}.expr`,r.expr,"netAmount + taxAmount == totalAmount","mono")}</td><td style="min-width:200px">${inp(`draft.rules.${i}.message`,r.message)}</td><td><button class="btn sm bad" data-act="rDel" data-i="${i}" aria-label="Delete rule">✕</button></td></tr>`).join("")||'<tr><td colspan="4" class="note">No rules yet.</td></tr>'}</tbody></table></div>
+ <div class="bar" style="margin-top:8px"><button class="btn" data-act="rAdd">Add rule</button></div>`)}
+function scCls(){const c=S.draft.cls;const rx=r=>{try{new RegExp(r);return""}catch(e){return" ⚠ invalid"}};
+ return `<h2>Classifier</h2><p class="note" style="margin:0 0 10px">Decides if a document is a <b>${esc(S.draft.name)}</b>. Rules run first, so most documents never need the LLM.</p>
+ <h3 style="font-size:13px;margin:10px 0 6px">Keywords</h3><div class="chips">${c.keywords.map((k,i)=>`<span class="pill p-n">${esc(k)} <button class="link" style="text-decoration:none" data-act="kwDel" data-i="${i}" aria-label="Remove ${esc(k)}">✕</button></span>`).join("")}</div>
+ <div class="bar" style="margin-top:8px"><input type="text" id="kwIn" placeholder="Add a keyword" aria-label="New keyword"><button class="btn sm" data-act="kwAdd">Add</button></div>
+ <h3 style="font-size:13px;margin:14px 0 6px">Patterns (regular expressions)</h3>${c.regex.map((r,i)=>`<div class="bar" style="margin-bottom:6px"><div style="flex:1;min-width:200px">${inp(`draft.cls.regex.${i}`,r,"","mono")}</div><span style="color:var(--bad)">${rx(r)}</span><button class="btn sm bad" data-act="reDel" data-i="${i}" aria-label="Delete pattern">✕</button></div>`).join("")}<button class="btn sm" data-act="reAdd">Add pattern</button>
+ <h3 style="font-size:13px;margin:14px 0 6px">Example phrases</h3>${c.phrases.map((r,i)=>`<div class="bar" style="margin-bottom:6px"><div style="flex:1;min-width:200px">${inp(`draft.cls.phrases.${i}`,r)}</div><button class="btn sm bad" data-act="phDel" data-i="${i}" aria-label="Delete phrase">✕</button></div>`).join("")}<button class="btn sm" data-act="phAdd">Add phrase</button>
+ <div class="grid c2" style="margin-top:16px"><div><label for="thr2"><b>Match threshold: ${c.threshold}%</b></label><input id="thr2" type="range" min="40" max="99" value="${c.threshold}" data-set="draft.cls.threshold" data-render style="width:100%"><span class="note">Below this, the document is not labeled as this type.</span></div>
+ <div class="li" style="border:0"><div class="t"><b>Ask the LLM when unsure</b><small>Uses the connection chosen for Classify documents.</small></div><label class="tog"><input type="checkbox" data-set="draft.cls.llmFallback" ${c.llmFallback?"checked":""} aria-label="LLM fallback"></label></div></div>
+ <h3 style="font-size:13px;margin:14px 0 6px">Try it</h3><textarea id="ctxt" rows="5" class="mono" style="width:100%;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px" placeholder="Paste text from a document">${esc(c.sample||"")}</textarea>
+ <div class="bar" style="margin-top:8px"><button class="btn pri" data-act="clsTest">Test classifier</button></div><div id="ctres"></div>`}
+function scMap(){const d=S.draft,m=d.map;const unm=d.fields.filter(f=>f.req&&!m.rows.some(r=>r.f===f.name));
+ return `<h2>Export mapping</h2><p class="note" style="margin:0 0 10px">Which schema field goes to which field in the target system. Target names below are examples. Use the names from your own system.</p>
+ <div class="bar"><label>Destination <select data-set="draft.map.dest" data-render aria-label="Destination">${["SAP","Microsoft Dynamics 365","Salesforce","Custom REST"].map(x=>`<option ${x===m.dest?"selected":""}>${x}</option>`).join("")}</select></label></div>
+ <div class="tw"><table style="min-width:560px"><thead><tr><th>Schema field</th><th>Target field</th><th>Transform</th><th></th></tr></thead><tbody>${m.rows.map((r,i)=>`<tr><td><select data-set="draft.map.rows.${i}.f" aria-label="Schema field" style="background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px">${d.fields.map(f=>`<option ${f.name===r.f?"selected":""}>${esc(f.name)}</option>`).join("")}</select></td><td>${inp(`draft.map.rows.${i}.t`,r.t,"TARGET_FIELD","mono")}</td><td><select data-set="draft.map.rows.${i}.tr" aria-label="Transform" style="background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px">${["none","date ISO","number","uppercase","lookup"].map(x=>`<option ${x===r.tr?"selected":""}>${x}</option>`).join("")}</select></td><td><button class="btn sm bad" data-act="mDel" data-i="${i}" aria-label="Delete mapping">✕</button></td></tr>`).join("")||'<tr><td colspan="4" class="note">No mappings yet.</td></tr>'}</tbody></table></div>
+ <div class="bar" style="margin-top:8px"><button class="btn" data-act="mAdd">Add mapping</button></div>
+ ${unm.length?`<p class="note" style="color:var(--warn)">Required fields not mapped: <b>${unm.map(f=>esc(f.name)).join(", ")}</b></p>`:'<p class="note" style="color:var(--ok)">All required fields are mapped.</p>'}`}
+function scTests(){const d=S.draft;
+ return `<h2>Tests</h2><p class="note" style="margin:0 0 10px">Each test is a sample document with the JSON you expect. Run them before you publish a schema change.</p>
+ ${d.tests.map((t,i)=>{const r=S.testRes&&S.testRes[i];return `<div class="card" style="margin-bottom:10px;background:var(--bg)"><div class="bar" style="margin-bottom:6px"><div style="flex:1;min-width:160px">${inp(`draft.tests.${i}.n`,t.n,"","mono")}</div>${r?`<span class="pill ${r.ok?"p-ok":"p-bad"}">${r.ok?"Pass":"Fail"}</span> <span class="note">${esc(r.m)}</span>`:""}<button class="btn sm bad" data-act="tDel" data-i="${i}">Delete</button></div>
+ <textarea data-set="draft.tests.${i}.expected" rows="6" class="mono" style="width:100%;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:8px" aria-label="Expected JSON">${esc(t.expected)}</textarea></div>`}).join("")||'<p class="note">No tests yet.</p>'}
+ <div class="bar"><button class="btn" data-act="tAdd">Add test</button><button class="btn pri" data-act="tRun">Run tests</button></div><p class="note">In this model, a test checks that the expected JSON is valid, uses real field names, and includes every required field. A real build would run extraction on the sample file and compare.</p>`}
+function scReadme(){return `<h2>README.md</h2><p class="note" style="margin:0 0 8px">Tuning notes for whoever maintains this schema next.</p><textarea data-set="draft.readme" rows="16" class="mono" style="width:100%;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:10px" aria-label="README">${esc(S.draft.readme)}</textarea>`}
+
+function schOpen(s,kind){S.draft=clone(s);S.dkind=kind;S.sfile="schema";S.sjson=false;S.testRes=null;S.jsonErr="";S.view="admin";S.tab.adm="schemas";go()}
+function schProblems(d){const p=[];if(!d.name.trim())p.push("Enter a name for the document type.");if(!d.fields.length)p.push("Add at least one field.");
+ const seen=new Set();d.fields.forEach(f=>{if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(f.name))p.push(`Field name "${f.name}" must start with a letter and use letters, numbers or underscores.`);else if(seen.has(f.name))p.push(`Field name "${f.name}" is used twice.`);seen.add(f.name)});
+ d.rules.forEach(r=>{if(!r.id.trim()||!r.expr.trim())p.push("Every rule needs an id and an expression.")});
+ d.cls.regex.forEach(r=>{try{new RegExp(r)}catch(e){p.push(`Pattern "${r}" is not a valid regular expression.`)}});return p}
+Object.assign(ACT,{
+ schEnable(t){const s=S.schemas.find(x=>x.id===t.dataset.id);s.enabled=t.checked;secLog("Schemas",(s.enabled?"Enabled: ":"Disabled: ")+s.name);go();toast(s.enabled?"Enabled.":"Disabled. New documents of this type go to review as Unknown.")},
+ schEdit(t){schOpen(S.schemas.find(x=>x.id===t.dataset.id),"edit")},
+ schBack(){S.draft=null;S.draftAI=false;go()},
+ schNew(){let st={name:"",from:"blank",copy:S.schemas[0].id};
+  const draw=()=>{$("#layer .dlg").innerHTML=`<h2>New schema</h2><div class="f"><label for="n_name">Document type name</label><input id="n_name" type="text" value="${esc(st.name)}" placeholder="For example, Purchase order"><span class="note">Folder: packs/${slug(st.name)}/</span></div>
+   <div class="f"><label>Start from</label><label class="tog"><input type="radio" name="nf" value="blank" ${st.from==="blank"?"checked":""}> Blank</label><label class="tog"><input type="radio" name="nf" value="copy" ${st.from==="copy"?"checked":""}> A copy of an existing schema</label><label class="tog"><input type="radio" name="nf" value="ai" ${st.from==="ai"?"checked":""}> AI proposal from a sample document</label></div>
+   ${st.from==="copy"?`<div class="f"><label for="n_copy">Copy of</label><select id="n_copy">${S.schemas.map(s=>`<option value="${s.id}" ${s.id===st.copy?"selected":""}>${esc(s.name)}</option>`).join("")}</select></div>`:""}
+   ${st.from==="ai"?`<div class="drop" id="n_drop" tabindex="0">Drop a sample document, or click to use a sample<br><small>Uses the connection chosen for Extract fields.</small></div>${S.route.extract?"":'<p class="note" style="color:var(--warn)">No connection is set for extraction. Add one under AI and LLM first.</p>'}`:""}
+   <div class="row"><button class="btn" onclick="closeM()">Cancel</button><button class="btn pri" id="n_go">Create schema</button></div>`;
+   const L=$("#layer");const keep=()=>{const n=$("#n_name");if(n)st.name=n.value;const c=$("#n_copy");if(c)st.copy=c.value};
+   L.querySelectorAll("[name=nf]").forEach(r=>r.onchange=()=>{keep();st.from=r.value;draw()});
+   const go2=()=>{keep();if(!st.name.trim())return toast("Enter a name.");if(S.schemas.some(s=>s.id===slug(st.name)))return toast("A schema with this folder name already exists.");
+    if(st.from==="ai"&&!S.route.extract)return toast("Set an extraction connection under AI and LLM first.");
+    let s;if(st.from==="copy"){s=clone(S.schemas.find(x=>x.id===st.copy));s.name=st.name}else{s={name:st.name,fields:[fld("field1","string",1)],rules:[],cls:{keywords:[],regex:[],phrases:[],threshold:70,llmFallback:true,sample:""},map:{dest:"Custom REST",rows:[]},tests:[],readme:`# ${st.name}\n\nDescribe how this schema should be tuned.\n`}}
+    if(st.from==="ai"){s.fields=[fld("documentDate","date",1,"Main date on the document"),fld("referenceNumber","string",1,"Number that identifies the document"),fld("partyName","string",0,"Company or person that sent it"),fld("totalAmount","money",0,"Largest amount, usually near the end")];s.cls.keywords=[st.name.toLowerCase()]}
+    Object.assign(s,{id:slug(st.name),kind:"custom",version:"0.1",enabled:true});closeM();S.draftAI=st.from==="ai";
+    if(st.from==="ai"){toast("Reading sample with "+llmById(S.route.extract).name+" (simulated)…");setTimeout(()=>schOpen(s,"new"),900)}else schOpen(s,"new")};
+   L.querySelector("#n_go").onclick=go2;const dz=L.querySelector("#n_drop");if(dz){dz.onclick=go2;dz.ondrop=e=>{e.preventDefault();go2()};dz.ondragover=e=>e.preventDefault()}};
+  modal("");draw()},
+ schImport(){toast("Choose a pack folder or .zip. Not available in this model.")},
+ schDup(t){const s=clone(S.schemas.find(x=>x.id===t.dataset.id));let n=s.name+" (copy)";let id=slug(n);while(S.schemas.some(x=>x.id===id))id+="-2";Object.assign(s,{name:n,id,kind:"custom",version:"0.1"});S.schemas.push(s);secLog("Schemas","Duplicated into "+n);go();toast("Duplicated as a custom schema.")},
+ schExport(t){const s=S.schemas.find(x=>x.id===t.dataset.id);modal(`<h2>Export ${esc(s.name)}</h2><p class="note">Pack folder</p><pre class="mono" style="margin:0;background:var(--bg);padding:10px;border-radius:8px">packs/${s.id}/\n  schema.json\n  classifier.json\n  mappings/${s.map.dest==="SAP"?"sap":"destination"}.json\n  tests/ (${s.tests.length})\n  README.md</pre><p class="note">schema.json</p><textarea id="ex" rows="10" readonly class="mono" style="width:100%;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px">${esc(schemaJson(s))}</textarea><div class="row"><button class="btn" id="cp">Copy schema.json</button><button class="btn pri" onclick="closeM()">Done</button></div>`,L=>L.querySelector("#cp").onclick=()=>{const v=L.querySelector("#ex");navigator.clipboard.writeText(v.value).then(()=>toast("Copied.")).catch(()=>{v.select();toast("Press Ctrl+C to copy.")})})},
+ schReset(t){const s=S.schemas.find(x=>x.id===t.dataset.id);modal(`<h2>Reset ${esc(s.name)}?</h2><p>All your edits to this prebuilt schema are replaced with the original version. This cannot be undone.</p><div class="row"><button class="btn" onclick="closeM()">Cancel</button><button class="btn pri" id="y">Reset to default</button></div>`,L=>L.querySelector("#y").onclick=()=>{S.schemas[S.schemas.indexOf(s)]=clone(SCH_DEFAULT[s.id]);secLog("Schemas","Reset to default: "+s.name);closeM();go();toast("Reset.")})},
+ schResetDraft(){const id=S.draft.id;S.draft=clone(SCH_DEFAULT[id]);S.testRes=null;go();toast("Draft reset. Click Save changes to keep it.")},
+ schDel(t){const s=S.schemas.find(x=>x.id===t.dataset.id);modal(`<h2>Delete ${esc(s.name)}?</h2><p>Documents of this type will go to review as Unknown. This cannot be undone.</p><div class="row"><button class="btn" onclick="closeM()">Cancel</button><button class="btn bad" id="y">Delete</button></div>`,L=>L.querySelector("#y").onclick=()=>{S.schemas=S.schemas.filter(x=>x!==s);secLog("Schemas","Deleted: "+s.name);closeM();go()})},
+ schSave(){const d=S.draft;const p=schProblems(d);if(p.length)return modal(`<h2>Fix these before saving</h2><ul>${p.map(x=>`<li>${esc(x)}</li>`).join("")}</ul><div class="row"><button class="btn pri" onclick="closeM()">OK</button></div>`);
+  const i=S.schemas.findIndex(s=>s.id===d.id);const old=i<0?null:S.schemas[i];
+  const [a,b]=String(d.version).split(".").map(Number);if(old&&JSON.stringify({...old,version:0})!==JSON.stringify({...d,version:0}))d.version=a+"."+((b||0)+1);
+  i<0?S.schemas.push(clone(d)):S.schemas[i]=clone(d);secLog("Schemas",(i<0?"Created: ":"Edited: ")+d.name+" v"+d.version);S.draft=null;S.draftAI=false;go();toast("Saved as version "+d.version+".")},
+ sfile(t){S.sfile=t.dataset.k;go()},sjson(t){S.sjson=t.dataset.v==="1";S.jsonErr="";go()},
+ applyJson(){try{const o=JSON.parse($("#jsonTa").value);if(!Array.isArray(o.fields))throw Error("fields must be a list");S.draft.fields=o.fields.map(f=>({name:String(f.name||""),type:FT.includes(f.type)?f.type:"string",req:!!f.required,hint:f.hint||"",constraint:f.constraint||""}));S.draft.rules=Array.isArray(o.rules)?o.rules.map(r=>({id:String(r.id||""),expr:String(r.expr||""),message:String(r.message||"")})):[];S.jsonErr="";go();toast("JSON applied.")}catch(e){S.jsonErr="Not valid: "+e.message;go()}},
+ fAdd(){S.draft.fields.push(fld("newField","string",0));go()},fDel(t){S.draft.fields.splice(+t.dataset.i,1);go()},
+ fMove(t){const i=+t.dataset.i,j=i+ +t.dataset.d,a=S.draft.fields;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]];go()},
+ rAdd(){S.draft.rules.push({id:"rule"+(S.draft.rules.length+1),expr:"",message:""});go()},rDel(t){S.draft.rules.splice(+t.dataset.i,1);go()},
+ kwAdd(){const v=$("#kwIn").value.trim();if(!v)return;S.draft.cls.keywords.push(v);go()},kwDel(t){S.draft.cls.keywords.splice(+t.dataset.i,1);go()},
+ reAdd(){S.draft.cls.regex.push("");go()},reDel(t){S.draft.cls.regex.splice(+t.dataset.i,1);go()},
+ phAdd(){S.draft.cls.phrases.push("");go()},phDel(t){S.draft.cls.phrases.splice(+t.dataset.i,1);go()},
+ clsTest(){const raw=$("#ctxt").value,txt=raw.toLowerCase(),c=S.draft.cls;const kh=c.keywords.filter(k=>k&&txt.includes(k.toLowerCase()));const rh=c.regex.filter(r=>{try{return r&&new RegExp(r,"i").test(raw)}catch(e){return false}});const ph=c.phrases.filter(p=>p&&txt.includes(p.toLowerCase()));
+  const ks=c.keywords.length?kh.length/c.keywords.length:0,rs=c.regex.length?rh.length/c.regex.length:0;const score=Math.round(100*Math.min(1,(c.regex.length?.6*ks+.4*rs:ks)+(ph.length?.1:0)));const ok=score>=c.threshold;
+  $("#ctres").innerHTML=`<div class="card" style="margin-top:8px;background:${ok?"var(--ok-soft)":"var(--warn-soft)"}"><b>${ok?"Matches "+esc(S.draft.name):"Not enough evidence"}</b> · score ${score}% (threshold ${c.threshold}%)<br><span class="note">Keywords found: ${kh.map(esc).join(", ")||"none"}<br>Patterns matched: ${rh.length}/${c.regex.length}<br>Phrases found: ${ph.length}/${c.phrases.length}${!ok&&c.llmFallback&&S.route.classify?"<br>The LLM would be asked next.":""}</span></div>`},
+ mAdd(){const f=S.draft.fields[0];S.draft.map.rows.push({f:f?f.name:"",t:"",tr:"none"});go()},mDel(t){S.draft.map.rows.splice(+t.dataset.i,1);go()},
+ tAdd(){const req=Object.fromEntries(S.draft.fields.filter(f=>f.req).map(f=>[f.name,""]));S.draft.tests.push({n:"sample_0"+(S.draft.tests.length+1)+".pdf",expected:JSON.stringify({fields:req},null,2)});go()},tDel(t){S.draft.tests.splice(+t.dataset.i,1);S.testRes=null;go()},
+ tRun(){const names=S.draft.fields.map(f=>f.name);S.testRes=S.draft.tests.map(t=>{try{const o=JSON.parse(t.expected),fl=o.fields||o;const bad=Object.keys(fl).filter(k=>!names.includes(k));if(bad.length)return{ok:false,m:"Unknown field: "+bad.join(", ")};const miss=S.draft.fields.filter(f=>f.req&&!(f.name in fl)).map(f=>f.name);if(miss.length)return{ok:false,m:"Missing required: "+miss.join(", ")};return{ok:true,m:"Matches the schema."}}catch(e){return{ok:false,m:"Invalid JSON"}}});go()}
+});
+
+
+/* ================= Enterprise Destinations Engine ================= */
+function destinationsView(){
+ const lbl={"REST API":"REST API","Database":"Database","SFTP":"SFTP"};
+ return `<div class="bar">
+  <button class="btn pri" data-act="newDest" data-t="REST API">Add REST API</button>
+  <button class="btn pri" data-act="newDest" data-t="Database">Add Database</button>
+  <button class="btn pri" data-act="newDest" data-t="SFTP">Add SFTP</button>
+ </div>
+ <div class="tw"><table><thead><tr><th>Name</th><th>Type</th><th>Status</th><th></th></tr></thead><tbody>
+ ${S.dstList.map((d,i)=>`<tr><td>${esc(d.name)}</td><td>${lbl[d.type]}</td><td><span class="pill ${d.paused?"p-n":"p-ok"}">${d.paused?"Paused":"Active"}</span></td>
+  <td><button class="btn sm" data-act="editDest" data-i="${i}" aria-label="Edit ${esc(d.name)}">Edit</button>
+  <button class="btn sm" data-act="pauseDest" data-i="${i}" aria-label="${d.paused?"Resume":"Pause"} ${esc(d.name)}">${d.paused?"Resume":"Pause"}</button>
+  <button class="btn sm" data-act="delDest" data-i="${i}" aria-label="Delete ${esc(d.name)}">Delete</button></td></tr>`).join("")}
+ </tbody></table></div>`;
+}
+
+/* ---------- Sample Data Generators ---------- */
+function getDestExtractedSample(){
+ return {
+  invoiceNumber: "INV-2024",
+  invoiceDate: "2026-09-12",
+  dueDate: "2026-10-12",
+  vendorName: "Northwind Traders",
+  poNumber: "PO-88231",
+  currency: "USD",
+  netAmount: 950.00,
+  taxAmount: 300.00,
+  totalAmount: 1250.00,
+  lineItems: [
+   {description: "Consulting hours", quantity: 20, unitPrice: 25.00, amount: 500.00},
+   {description: "Cloud Hosting", quantity: 1, unitPrice: 300.00, amount: 300.00},
+   {description: "Support plan", quantity: 1, unitPrice: 150.00, amount: 150.00}
+  ]
+ };
+}
+
+function buildRestPayload(cfg){
+ const sample = getDestExtractedSample();
+ const conf = {invoiceNumber:0.98,invoiceDate:0.97,dueDate:0.95,vendorName:0.99,poNumber:0.93,currency:0.99,netAmount:0.98,taxAmount:0.97,totalAmount:0.99};
+ const fields = {};
+ Object.keys(conf).forEach(k => { fields[k] = {value: sample[k], confidence: conf[k]}; });
+ const doc = {id:"doc_7f3a91", fileName:"Invoice_0912.pdf", type:cfg.schema || "Invoice", status:"Approved", pages:2};
+ const ts = new Date().toISOString();
+ if(cfg.format === "XML"){
+  let x = '<?xml version="1.0" encoding="UTF-8"?>\n<Document id="' + doc.id + '" type="' + esc(doc.type) + '" status="' + doc.status + '" exportedAt="' + ts + '">\n';
+  x += '  <FileName>' + doc.fileName + '</FileName>\n  <Fields>\n';
+  Object.entries(fields).forEach(([k,f]) => { x += `    <Field name="${k}" confidence="${f.confidence}">${esc(f.value)}</Field>\n`; });
+  x += '  </Fields>\n  <LineItems>\n';
+  sample.lineItems.forEach((it,i) => { x += `    <Item index="${i+1}">\n`; Object.entries(it).forEach(([k,v]) => { x += `      <${k}>${esc(v)}</${k}>\n`; }); x += '    </Item>\n'; });
+  return x + '  </LineItems>\n</Document>';
+ }
+ return JSON.stringify({event:"document.exported", timestamp:ts, document:doc, fields, lineItems:sample.lineItems}, null, 2);
+}
+
+function buildSftpFileContent(cfg){
+ const sample = getDestExtractedSample();
+ const fmt = cfg.format || "JSON";
+ if(fmt === "JSON"){
+  return JSON.stringify({
+   exportId: "SFTP-EXP-90812",
+   generatedAt: new Date().toISOString(),
+   documentType: "Invoice",
+   fields: {
+    invoiceNumber: sample.invoiceNumber,
+    invoiceDate: sample.invoiceDate,
+    dueDate: sample.dueDate,
+    vendorName: sample.vendorName,
+    poNumber: sample.poNumber,
+    currency: sample.currency,
+    netAmount: sample.netAmount,
+    taxAmount: sample.taxAmount,
+    totalAmount: sample.totalAmount
+   },
+   lineItems: sample.lineItems
+  }, null, 2);
+ } else if(fmt === "XML"){
+  let xml = '<?xml version="1.0" encoding="UTF-8"?>\n<SFTPTransmission xmlns="urn:bold-idp:sftp:export:v1">\n';
+  xml += '  <Batch id="SFTP-EXP-90812" timestamp="' + new Date().toISOString() + '"/>\n';
+  xml += '  <Invoice documentNumber="' + sample.invoiceNumber + '" date="' + sample.invoiceDate + '">\n';
+  xml += '    <Vendor>' + esc(sample.vendorName) + '</Vendor>\n';
+  xml += '    <Currency>' + sample.currency + '</Currency>\n';
+  xml += '    <Totals net="' + sample.netAmount.toFixed(2) + '" tax="' + sample.taxAmount.toFixed(2) + '" grandTotal="' + sample.totalAmount.toFixed(2) + '"/>\n';
+  xml += '    <LineItems>\n';
+  sample.lineItems.forEach(it => {
+   xml += `      <Line desc="${esc(it.description)}" qty="${it.quantity}" price="${it.unitPrice.toFixed(2)}" total="${it.amount.toFixed(2)}"/>\n`;
+  });
+  xml += '    </LineItems>\n';
+  xml += '  </Invoice>\n</SFTPTransmission>';
+  return xml;
+ } else if(fmt === "CSV"){
+  let csv = "InvoiceNumber,InvoiceDate,DueDate,Vendor,Currency,NetAmount,TaxAmount,TotalAmount,PONumber\n";
+  csv += `"${sample.invoiceNumber}","${sample.invoiceDate}","${sample.dueDate}","${sample.vendorName}","${sample.currency}",${sample.netAmount},${sample.taxAmount},${sample.totalAmount},"${sample.poNumber}"\n\n`;
+  csv += "LineItemNo,Description,Quantity,UnitPrice,Amount\n";
+  sample.lineItems.forEach((it, idx) => {
+   csv += `${idx+1},"${it.description}",${it.quantity},${it.unitPrice},${it.amount}\n`;
+  });
+  return csv;
+ } else if(fmt === "Excel"){
+  return `[Microsoft Excel OpenXML Workbook (.xlsx) Preview]\n------------------------------------------------------------\nWorkbook: Invoices_Export_20260912.xlsx\nSheet 1: "Header Summary"\n  Row 1: [Invoice Number: ${sample.invoiceNumber}] [Date: ${sample.invoiceDate}] [Vendor: ${sample.vendorName}]\n  Row 2: [Net Amount: $${sample.netAmount.toFixed(2)}] [Tax: $${sample.taxAmount.toFixed(2)}] [Grand Total: $${sample.totalAmount.toFixed(2)}]\n\nSheet 2: "Line Item Details"\n  | # | Description      | Qty | Unit Price | Amount   |\n  | 1 | Consulting hours |  20 |     $25.00 |  $500.00 |\n  | 2 | Cloud Hosting    |   1 |    $300.00 |  $300.00 |\n  | 3 | Support plan     |   1 |    $150.00 |  $150.00 |\n------------------------------------------------------------\nFormatted with automatic cell borders, header highlights, and numeric precision.`;
+ } else if(fmt === "Original PDF"){
+  return `%PDF-1.7 [Original Binary Document Stream - 148,290 bytes]\nDocument File: Invoice_0912.pdf\nSHA-256 Checksum: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\nEmbedded Metadata:\n  - IDP Extraction Verified: 100% confidence\n  - Human Review Approved by: Vijayakumar (Tenant Admin)\n  - Attached Audit Trail: 4 lifecycle events included in XMP packet`;
+ }
+ return "";
+}
+
+function resolveSftpFileName(pattern, format){
+ const extMap = {JSON: "json", XML: "xml", CSV: "csv", Excel: "xlsx", "Original PDF": "pdf"};
+ const ext = extMap[format] || "dat";
+ const now = new Date();
+ const pad = n => String(n).padStart(2, "0");
+ const dt = `${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+ return pattern
+  .replace(/\{docType\}/g, "Invoice")
+  .replace(/\{id\}/g, "INV-2024")
+  .replace(/\{date:yyyyMMdd_HHmmss\}/g, dt)
+  .replace(/\{ext\}/g, ext);
+}
+
+/* ================= Destination Dialogs ================= */
+function destDefaults(type){
+ if(type==="REST API") return {format:"JSON",url:"https://api.your-company.com/v1/documents",method:"POST",authType:"Bearer Token",token:"env:ERP_TOKEN",headers:'{\n  "X-Bold-Source": "Bold-IDP"\n}',schema:"Invoice"};
+ if(type==="SFTP") return {host:"sftp.partner.com",port:22,authType:"SSH Key",username:"idp_ftp_user",keySecret:"env:ERP_TOKEN",destDir:"/incoming/invoices",format:"JSON",namingPattern:"{docType}_{id}_{date:yyyyMMdd_HHmmss}.{ext}",includeOriginalPdf:true};
+ return {dbType:"SQL Server",mode:"create",database:"",table:"ProcessedInvoices",user:"",secret:"env:ERP_TOKEN",colMap:[],...dbDefaults("SQL Server")};
+}
+function dbDefaults(db){
+ return db==="PostgreSQL"
+  ? {server:"postgresql.internal:5432",authType:"Password / Secret",schema:"public"}
+  : {server:"tcp:sql-server.internal,1433",authType:"SQL Authentication",schema:"dbo"};
+}
+function openDestConfigModal(destIndex, newType){
+ const isNew = destIndex === null;
+ const st = isNew ? {id:"dst_"+Date.now(), type:newType, name:"", paused:false, cfg:destDefaults(newType)} : JSON.parse(JSON.stringify(S.dstList[destIndex]));
+ const tabsFor = {"REST API":[["settings","1. Connection & Format"],["preview","2. Payload Preview & Sample"]],
+  "Database":[["settings","1. Connection"],["table","2. Table"]],
+  "SFTP":[["settings","1. Connection"],["format","2. File Format & Naming"],["sample","3. File Preview & Test Send"]]}[st.type];
+ const stepKeys = tabsFor.map(t => t[0]);
+ let subTab = "settings";
+
+ const validateStep = (tab) => {
+  const cfg = st.cfg;
+  if(tab === "settings"){
+   if(!st.name.trim()) return "Please enter a destination name.";
+   if(st.type === "REST API" && !cfg.url.trim()) return "Please enter an endpoint URL.";
+   if(st.type === "Database"){
+    if(!cfg.server.trim()) return "Please enter the server / host URL.";
+    if(!cfg.database.trim()) return "Please enter the database name.";
+   }
+   if(st.type === "SFTP"){
+    if(!cfg.host.trim()) return "Please enter the SFTP host / server.";
+    if(!cfg.username.trim()) return "Please enter the SSH username.";
+    if(!cfg.destDir.trim()) return "Please enter the target remote directory.";
+   }
+  }
+  if(tab === "table" && st.type === "Database"){
+   if(!cfg.table.trim()) return "Please enter the table name.";
+   if(cfg.mode === "existing" && (!cfg.colMap || !cfg.colMap.length)){
+    return "Please map at least one column for the existing table.";
+   }
+  }
+  if(tab === "format" && st.type === "SFTP"){
+   if(!cfg.namingPattern.trim()) return "Please enter a file naming pattern.";
+  }
+  return null;
+ };
+
+ const render = () => {
+  const L = $("#layer .dlg");
+  if(!L) return;
+  const cfg = st.cfg;
+  const bodyHtml = st.type === "REST API" ? renderRestForm(st, cfg, subTab)
+   : st.type === "Database" ? renderDbForm(st, cfg, cfg.dbType, subTab)
+   : renderSftpForm(st, cfg, subTab);
+
+  const curIdx = stepKeys.indexOf(subTab);
+  const isLast = curIdx === stepKeys.length - 1;
+  const isFirst = curIdx <= 0;
+
+  L.innerHTML = `
+   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+    <div>
+     <h2 style="margin:0">${isNew ? "Add" : "Edit"} ${st.type} destination</h2>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px">
+     <button class="btn sm" id="dest_test_btn">Test Connection</button>
+     <button class="ibtn" onclick="closeM()" style="width:30px;height:30px">✕</button>
+    </div>
+   </div>
+   <div class="dest-tabs" style="margin-bottom:12px">
+    ${tabsFor.map(([k,n]) => `<button aria-selected="${subTab===k}" data-stab="${k}">${n}</button>`).join("")}
+   </div>
+   <div style="min-height:360px">${bodyHtml}</div>
+   <div id="dest_test_result" style="margin-top:10px"></div>
+   <div class="row" style="margin-top:16px;border-top:1px solid var(--line);padding-top:12px">
+    <button class="btn" onclick="closeM()">Cancel</button>
+    <span class="sp1"></span>
+    ${!isFirst ? `<button class="btn" id="dest_back_btn">← Back</button>` : ""}
+    ${!isLast ? `<button class="btn pri" id="dest_next_btn">Next →</button>` : `<button class="btn pri" id="dest_save_btn">Save</button>`}
+   </div>
+  `;
+
+  L.querySelectorAll("[data-stab]").forEach(b => {
+   b.onclick = () => {
+    const targetIdx = stepKeys.indexOf(b.dataset.stab);
+    if(targetIdx > curIdx){
+     const err = validateStep(subTab);
+     if(err) return toast(err);
+    }
+    subTab = b.dataset.stab;
+    render();
+   };
+  });
+  bindDestFormEvents(L, st, cfg, subTab, render);
+
+  L.querySelector("#dest_test_btn").onclick = () => {
+   const resDiv = L.querySelector("#dest_test_result");
+   resDiv.innerHTML = `<div class="card" style="background:var(--accent-soft);border-color:var(--accent);padding:10px"><span class="pill p-acc">Connecting</span> Testing connection...</div>`;
+   setTimeout(() => {
+    resDiv.innerHTML = `<div class="card" style="background:var(--ok-soft);border-color:var(--ok);padding:10px"><span class="pill p-ok">Success</span> <b>Connection verified.</b> Latency 38 ms.</div>`;
+   }, 600);
+  };
+
+  const backBtn = L.querySelector("#dest_back_btn");
+  if(backBtn){
+   backBtn.onclick = () => {
+    if(curIdx > 0){
+     subTab = stepKeys[curIdx - 1];
+     render();
+    }
+   };
+  }
+
+  const nextBtn = L.querySelector("#dest_next_btn");
+  if(nextBtn){
+   nextBtn.onclick = () => {
+    const err = validateStep(subTab);
+    if(err) return toast(err);
+    if(curIdx < stepKeys.length - 1){
+     subTab = stepKeys[curIdx + 1];
+     render();
+    }
+   };
+  }
+
+  const saveBtn = L.querySelector("#dest_save_btn");
+  if(saveBtn){
+   saveBtn.onclick = () => {
+    const err = validateStep(subTab);
+    if(err) return toast(err);
+    if(!st.name.trim()) return toast("Please enter a destination name.");
+    if(isNew){ S.dstList.push(st); toast("Destination added."); }
+    else { S.dstList[destIndex] = st; toast("Destination updated."); }
+    closeM();
+    go();
+   };
+  }
+ };
+
+ modal("", null, "lg");
+ render();
+}
+
+/* ---------- REST API Form Renderer ---------- */
+function renderRestForm(st, cfg, subTab){
+ if(subTab === "settings"){
+  return `
+   <div class="grid c1" style="margin-bottom:12px">
+    <div class="f">
+     <label for="dest_name">Destination Name *</label>
+     <input id="dest_name" type="text" value="${esc(st.name)}" placeholder="e.g., Core ERP Webhook">
+    </div>
+   </div>
+   <div class="card" style="margin-bottom:12px;background:var(--bg)">
+    <h3 style="font-size:13px;margin:0 0 10px">HTTP Endpoint & Format</h3>
+    <div class="grid c2" style="margin-bottom:10px">
+     <div class="f">
+      <label>Payload Format *</label>
+      <div style="display:flex;gap:16px;margin-top:6px">
+       <label class="tog"><input type="radio" name="rest_fmt" value="JSON" ${cfg.format!=="XML"?"checked":""}> JSON</label>
+       <label class="tog"><input type="radio" name="rest_fmt" value="XML" ${cfg.format==="XML"?"checked":""}> XML</label>
+      </div>
+      <span class="note">JSON is standard REST; XML provides SOAP/WSDL or enterprise schema support.</span>
+     </div>
+     <div class="f">
+      <label for="rest_method">HTTP Method</label>
+      <select id="rest_method">
+       ${["POST", "PUT", "PATCH"].map(m=>`<option ${m===cfg.method?"selected":""}>${m}</option>`).join("")}
+      </select>
+     </div>
+    </div>
+    <div class="f" style="margin-bottom:10px">
+     <label for="rest_url">Endpoint URL *</label>
+     <input id="rest_url" class="mono" type="text" value="${esc(cfg.url)}" placeholder="https://api.domain.com/v1/invoices">
+    </div>
+    <div class="grid c2">
+     <div class="f">
+      <label for="rest_auth">Authentication Method</label>
+      <select id="rest_auth">
+       ${["Bearer Token", "API Key (Header)", "Basic Auth", "OAuth 2.0 Client Credentials", "None"].map(a=>`<option ${a===cfg.authType?"selected":""}>${a}</option>`).join("")}
+      </select>
+     </div>
+     <div class="f">
+      <label for="rest_token">Credential Secret</label>
+      <select id="rest_token">
+       <option value="">Choose secret variable...</option>
+       ${S.vars.map(v=>`<option value="env:${v.n}" ${cfg.token===("env:"+v.n)?"selected":""}>env:${esc(v.n)} (${esc(v.d)})</option>`).join("")}
+       <option value="raw" ${cfg.token&&!cfg.token.startsWith("env:")?"selected":""}>Direct Secret Token...</option>
+      </select>
+     </div>
+    </div>
+    <div class="f" style="margin-top:10px">
+     <label for="rest_headers">Custom Headers (JSON)</label>
+     <textarea id="rest_headers" class="mono" rows="3">${esc(cfg.headers || "{}")}</textarea>
+    </div>
+   </div>
+  `;
+ } else if(subTab === "preview"){
+  const payload = buildRestPayload(cfg);
+  return `
+   <div class="bar" style="margin-bottom:8px">
+    <div>
+     <h3 style="margin:0;font-size:14px">Payload Preview & Live Dispatch</h3>
+     <span class="note">Generated outbound ${cfg.format || "JSON"} payload for a sample document.</span>
+    </div>
+    <span class="sp1"></span>
+    <button class="btn pri sm" id="send_rest_sample_btn"><svg class="i" viewBox="0 0 24 24" style="width:14px;height:14px"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg> Send Sample Payload</button>
+   </div>
+   <div class="code-preview" id="rest_payload_box">${esc(payload)}</div>
+   <div id="rest_sample_dispatch_log" style="margin-top:10px"></div>
+  `;
+ }
+ return "";
+}
+
+/* ---------- Database Form Renderer (SQL Server & PostgreSQL) ---------- */
+function renderDbForm(st, cfg, dbType, subTab){
+ const isPg = dbType === "PostgreSQL";
+ const isCreate = cfg.mode === "create";
+
+ if(subTab === "settings"){
+  return `
+   <div class="grid c1" style="margin-bottom:12px">
+    <div class="f">
+     <label for="dest_name">Destination Name *</label>
+     <input id="dest_name" type="text" value="${esc(st.name)}" placeholder="e.g., Finance Warehouse">
+    </div>
+   </div>
+   <div class="card" style="margin-bottom:12px;background:var(--bg)">
+    <div class="f" style="margin-bottom:10px"><label for="db_type">Database type</label>
+     <select id="db_type">${["SQL Server","PostgreSQL"].map(t=>`<option ${t===dbType?"selected":""}>${t}</option>`).join("")}</select></div>
+    <div class="grid c2" style="margin-bottom:10px">
+     <div class="f">
+      <label for="db_server">Server / Host URL *</label>
+      <input id="db_server" class="mono" type="text" value="${esc(cfg.server)}" placeholder="${isPg?'pg-host.internal:5432':'tcp:sql-server.database.windows.net,1433'}">
+     </div>
+     <div class="f">
+      <label for="db_name">Database Name *</label>
+      <input id="db_name" class="mono" type="text" value="${esc(cfg.database)}" placeholder="FinanceDW">
+     </div>
+    </div>
+    <div class="grid c3" style="margin-bottom:10px">
+     <div class="f">
+      <label for="db_auth">Auth Method</label>
+      <select id="db_auth">
+       ${isPg 
+         ? ["Password / Secret", "IAM / Managed Identity", "SSL Client Cert"].map(a=>`<option ${a===cfg.authType?"selected":""}>${a}</option>`).join("")
+         : ["SQL Authentication", "Entra ID / Azure AD", "Windows Integrated"].map(a=>`<option ${a===cfg.authType?"selected":""}>${a}</option>`).join("")}
+      </select>
+     </div>
+     <div class="f">
+      <label for="db_user">Username</label>
+      <input id="db_user" class="mono" type="text" value="${esc(cfg.user)}" placeholder="idp_writer">
+     </div>
+     <div class="f">
+      <label for="db_secret">Secret / Password</label>
+      <select id="db_secret">
+       ${S.vars.map(v=>`<option value="env:${v.n}" ${cfg.secret===("env:"+v.n)?"selected":""}>env:${esc(v.n)}</option>`).join("")}
+       <option value="raw">Custom Secret Ref...</option>
+      </select>
+     </div>
+    </div>
+    </div>
+   </div>
+  `;
+ } else if(subTab === "table"){
+  const colTable = `
+   <div class="tw" style="max-height:280px;overflow:auto"><table>
+    <thead><tr><th>Extracted Field</th><th>Database Column</th><th>Data Type</th><th style="width:60px">PK</th><th style="width:40px"></th></tr></thead>
+    <tbody>${(cfg.colMap || []).map((col, idx) => `<tr>
+     <td><select class="col-src" data-idx="${idx}" style="width:100%;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px">${["invoiceNumber","invoiceDate","dueDate","vendorName","poNumber","currency","netAmount","taxAmount","totalAmount"].map(f => `<option ${f===col.source?"selected":""}>${f}</option>`).join("")}</select></td>
+     <td><input type="text" class="mono col-tgt" data-idx="${idx}" value="${esc(col.target)}" style="width:100%;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:5px"></td>
+     <td><input type="text" class="mono col-type" data-idx="${idx}" value="${esc(col.type)}" style="width:100%;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:5px"></td>
+     <td style="text-align:center"><input type="checkbox" class="col-pk" data-idx="${idx}" ${col.pk?"checked":""} title="Primary Key"></td>
+     <td style="text-align:center"><button class="ibtn del-col" data-idx="${idx}" style="width:26px;height:26px;margin:auto" title="Delete">✕</button></td></tr>`).join("")}</tbody></table></div>`;
+  return `
+   <div class="card" style="margin-bottom:12px;background:var(--bg)">
+    <div style="display:flex;gap:20px;align-items:center">
+     <label class="tog"><input type="radio" name="db_mode" value="create" ${isCreate?"checked":""}> <b>Create New Table</b></label>
+     <label class="tog"><input type="radio" name="db_mode" value="existing" ${!isCreate?"checked":""}> <b>Use Existing Table</b></label>
+    </div>
+    <div class="grid c2" style="margin-top:10px">
+     <div class="f"><label for="db_schema">Schema Name</label><input id="db_schema" class="mono" type="text" value="${esc(cfg.schema)}"></div>
+     <div class="f"><label for="db_table">Table Name *</label><input id="db_table" class="mono" type="text" value="${esc(cfg.table)}"></div>
+    </div>
+   </div>
+   ${isCreate ? `<span class="note">The table is created on first delivery.</span>` : `
+   <div class="bar" style="margin-bottom:8px">
+    <span class="note">Map extracted fields to the columns of the existing table.</span>
+    <span class="sp1"></span>
+    <button class="btn sm" id="btn_run_discovery">Auto Column Discovery</button>
+    <button class="btn sm pri" id="add_col_btn">+ Add Column</button>
+   </div>
+   <div id="discovery_log" style="margin-bottom:8px"></div>
+   ${colTable}`}
+  `;
+ }
+ return "";
+}
+
+/* ---------- SFTP Form Renderer ---------- */
+function renderSftpForm(st, cfg, subTab){
+ if(subTab === "settings"){
+  return `
+   <div class="grid c1" style="margin-bottom:12px">
+    <div class="f">
+     <label for="dest_name">Destination Name *</label>
+     <input id="dest_name" type="text" value="${esc(st.name)}" placeholder="e.g., Enterprise SFTP Gateway">
+    </div>
+   </div>
+   <div class="card" style="margin-bottom:12px;background:var(--bg)">
+    <h3 style="font-size:13px;margin:0 0 10px">SFTP Server & Authentication</h3>
+    <div class="grid c3" style="margin-bottom:10px">
+     <div class="f" style="grid-column: span 2">
+      <label for="sftp_host">SFTP Host / Server *</label>
+      <input id="sftp_host" class="mono" type="text" value="${esc(cfg.host)}" placeholder="sftp.partner.com">
+     </div>
+     <div class="f">
+      <label for="sftp_port">SSH Port</label>
+      <input id="sftp_port" class="mono" type="number" value="${cfg.port || 22}">
+     </div>
+    </div>
+    <div class="grid c3" style="margin-bottom:10px">
+     <div class="f">
+      <label for="sftp_auth">Auth Method</label>
+      <select id="sftp_auth">
+       ${["SSH Key", "Password", "SSH Key + Passphrase"].map(a=>`<option ${a===cfg.authType?"selected":""}>${a}</option>`).join("")}
+      </select>
+     </div>
+     <div class="f">
+      <label for="sftp_user">SSH Username *</label>
+      <input id="sftp_user" class="mono" type="text" value="${esc(cfg.username)}" placeholder="bold_transfer">
+     </div>
+     <div class="f">
+      <label for="sftp_secret">SSH Key / Password Secret</label>
+      <select id="sftp_secret">
+       ${S.vars.map(v=>`<option value="env:${v.n}" ${cfg.keySecret===("env:"+v.n)?"selected":""}>env:${esc(v.n)}</option>`).join("")}
+       <option value="raw">Custom Vault Path...</option>
+      </select>
+     </div>
+    </div>
+    <div class="f">
+     <label for="sftp_dir">Target Remote Directory *</label>
+     <input id="sftp_dir" class="mono" type="text" value="${esc(cfg.destDir)}" placeholder="/outgoing/processed_invoices">
+    </div>
+   </div>
+  `;
+ } else if(subTab === "format"){
+  const fmts = ["JSON", "XML", "CSV", "Excel"];
+  const curFmt = cfg.format || "JSON";
+  const resolvedName = resolveSftpFileName(cfg.namingPattern || "{docType}_{id}_{date:yyyyMMdd_HHmmss}.{ext}", curFmt);
+
+  return `
+   <div class="card" style="margin-bottom:14px;background:var(--bg)">
+    <h3 style="font-size:13px;margin:0 0 10px">File Format Export Selection</h3>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+     ${fmts.map(fmt => `
+      <label class="card" style="padding:10px 14px;cursor:pointer;display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid ${fmt===curFmt?'var(--accent)':'var(--line)'}">
+       <input type="radio" name="sftp_fmt" value="${fmt}" ${fmt===curFmt?"checked":""}>
+       <b>${fmt}</b>
+      </label>
+     `).join("")}
+    </div>
+    <span class="note">Choose the data file format.</span>
+   </div>
+
+   <div class="card" style="margin-bottom:14px;background:var(--bg)">
+    <h3 style="font-size:13px;margin:0 0 10px">File Naming Pattern</h3>
+    <div class="f" style="margin-bottom:10px">
+     <label for="sftp_pattern">File Naming Pattern Expression</label>
+     <input id="sftp_pattern" class="mono" type="text" value="${esc(cfg.namingPattern || '{docType}_{id}_{date:yyyyMMdd_HHmmss}.{ext}')}">
+     <span class="note">Variables: <span class="mono">{docType}</span>, <span class="mono">{id}</span>, <span class="mono">{date:yyyyMMdd_HHmmss}</span>, <span class="mono">{ext}</span>, <span class="mono">{vendor}</span></span>
+    </div>
+    <div style="padding:8px 12px;background:var(--panel2);border-radius:8px;font-size:12.5px">
+     Evaluated Example: <b class="mono" id="evaluated_sftp_name" style="color:var(--accent)">${esc(resolvedName)}</b>
+    </div>
+   </div>
+
+   <div class="card" style="background:var(--bg)">
+    <label class="tog">
+     <input type="checkbox" id="sftp_orig_pdf" ${cfg.includeOriginalPdf?"checked":""}>
+     <b>Send the original PDF along with the data file</b>
+    </label>
+   </div>
+  `;
+ } else if(subTab === "sample"){
+  const curFmt = cfg.format || "JSON";
+  const sampleContent = buildSftpFileContent(cfg);
+  const sampleFileName = resolveSftpFileName(cfg.namingPattern || "{docType}_{id}_{date:yyyyMMdd_HHmmss}.{ext}", curFmt);
+
+  return `
+   <div class="bar" style="margin-bottom:8px">
+    <div>
+     <h3 style="margin:0;font-size:14px">SFTP File Preview & Test Dispatch</h3>
+     <span class="note">Target remote file: <b class="mono" style="color:var(--accent)">${esc(cfg.destDir)}/${esc(sampleFileName)}</b></span>
+    </div>
+    <span class="sp1"></span>
+    <button class="btn pri sm" id="send_sftp_sample_btn"><svg class="i" viewBox="0 0 24 24" style="width:14px;height:14px"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg> Send Sample File</button>
+   </div>
+   <div class="code-preview" id="sftp_sample_box">${esc(sampleContent)}</div>
+   <div id="sftp_sample_dispatch_log" style="margin-top:10px"></div>
+  `;
+ }
+ return "";
+}
+
+/* ---------- Event Binding Helper ---------- */
+function bindDestFormEvents(L, st, cfg, subTab, render){
+ // Basic inputs
+ const bindText = (id, obj, prop) => {
+  const el = L.querySelector("#" + id);
+  if(el) el.oninput = () => { obj[prop] = el.value; };
+ };
+ bindText("dest_name", st, "name");
+ 
+ if(st.type === "REST API"){
+  bindText("rest_url", cfg, "url");
+  const mSel = L.querySelector("#rest_method");
+  if(mSel) mSel.onchange = () => { cfg.method = mSel.value; };
+  const aSel = L.querySelector("#rest_auth");
+  if(aSel) aSel.onchange = () => { cfg.authType = aSel.value; };
+  const tSel = L.querySelector("#rest_token");
+  if(tSel) tSel.onchange = () => { cfg.token = tSel.value; };
+  const hTa = L.querySelector("#rest_headers");
+  if(hTa) hTa.oninput = () => { cfg.headers = hTa.value; };
+
+  L.querySelectorAll("[name=rest_fmt]").forEach(r => {
+   r.onchange = () => { cfg.format = r.value; render(); };
+  });
+
+  // Send sample payload
+  const sendBtn = L.querySelector("#send_rest_sample_btn");
+  if(sendBtn){
+   sendBtn.onclick = () => {
+    const logBox = L.querySelector("#rest_sample_dispatch_log");
+    logBox.innerHTML = `<div class="card" style="background:var(--accent-soft);border-color:var(--accent);padding:10px">
+     <div style="display:flex;align-items:center;gap:8px">
+      <span class="pill p-acc">Sending</span> Dispatching HTTP ${cfg.method || "POST"} to <span class="mono">${esc(cfg.url)}</span>...
+     </div>
+    </div>`;
+    setTimeout(() => {
+     logBox.innerHTML = `<div class="card" style="background:var(--ok-soft);border-color:var(--ok);padding:12px">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+       <span class="pill p-ok">HTTP 200 OK</span> <b>Sample Payload Dispatched & Acknowledged</b>
+      </div>
+      <div class="note mono" style="color:var(--fg)">
+       Response: {"status": "success", "id": "rec_91823908", "processed_records": 1, "schema": "${esc(cfg.schema || "Invoice")}"}<br>
+       Payload size: ${buildRestPayload(cfg).length} bytes · Execution time: 54ms
+      </div>
+     </div>`;
+     toast("Sample payload sent successfully.");
+    }, 600);
+   };
+  }
+ } else if(st.type === "Database"){
+  const dbSel = L.querySelector("#db_type");
+  if(dbSel) dbSel.onchange = () => { Object.assign(cfg, {dbType: dbSel.value}, dbDefaults(dbSel.value)); render(); };
+  bindText("db_server", cfg, "server");
+  bindText("db_name", cfg, "database");
+  bindText("db_user", cfg, "user");
+  bindText("db_schema", cfg, "schema");
+  bindText("db_table", cfg, "table");
+
+  const aSel = L.querySelector("#db_auth");
+  if(aSel) aSel.onchange = () => { cfg.authType = aSel.value; };
+  const sSel = L.querySelector("#db_secret");
+  if(sSel) sSel.onchange = () => { cfg.secret = sSel.value; };
+
+  L.querySelectorAll("[name=db_mode]").forEach(r => {
+   r.onchange = () => {
+    cfg.mode = r.value;
+    render();
+   };
+  });
+
+  const addColBtn = L.querySelector("#add_col_btn");
+  if(addColBtn){
+   addColBtn.onclick = () => {
+    (cfg.colMap = cfg.colMap || []).push({source:"invoiceNumber", target:"col_" + (cfg.colMap.length+1), type:cfg.dbType==="PostgreSQL"?"TEXT":"NVARCHAR(100)", pk:false});
+    render();
+   };
+  }
+
+  L.querySelectorAll(".del-col").forEach(b => {
+   b.onclick = () => {
+    cfg.colMap.splice(+b.dataset.idx, 1);
+    render();
+   };
+  });
+
+  L.querySelectorAll(".col-src").forEach(s => {
+   s.onchange = () => { cfg.colMap[+s.dataset.idx].source = s.value; };
+  });
+  L.querySelectorAll(".col-tgt").forEach(i => {
+   i.oninput = () => { cfg.colMap[+i.dataset.idx].target = i.value; };
+  });
+  L.querySelectorAll(".col-type").forEach(i => {
+   i.oninput = () => { cfg.colMap[+i.dataset.idx].type = i.value; };
+  });
+  L.querySelectorAll(".col-pk").forEach(c => {
+   c.onchange = () => { cfg.colMap[+c.dataset.idx].pk = c.checked; };
+  });
+
+  // Auto discovery action
+  const discAction = () => {
+   const logBox = L.querySelector("#discovery_log");
+   if(logBox){
+    logBox.innerHTML = `<div class="card" style="background:var(--accent-soft);border-color:var(--accent);padding:10px">
+     <div style="display:flex;align-items:center;gap:8px">
+      <span class="pill p-acc">Catalog Query</span> Querying INFORMATION_SCHEMA.COLUMNS on <b>${esc(cfg.database)}.${esc(cfg.schema)}.${esc(cfg.table)}</b>...
+     </div>
+    </div>`;
+   }
+   setTimeout(() => {
+    // Generate discovered columns matching current schema
+    if(cfg.dbType === "PostgreSQL"){
+     cfg.colMap = [
+      {source:"invoiceNumber", target:"invoice_ref", type:"VARCHAR(64)", pk:true},
+      {source:"invoiceDate", target:"issue_date", type:"DATE", pk:false},
+      {source:"vendorName", target:"vendor", type:"TEXT", pk:false},
+      {source:"netAmount", target:"net_val", type:"NUMERIC(14,2)", pk:false},
+      {source:"taxAmount", target:"tax_val", type:"NUMERIC(14,2)", pk:false},
+      {source:"totalAmount", target:"gross_val", type:"NUMERIC(14,2)", pk:false},
+      {source:"currency", target:"curr", type:"VARCHAR(4)", pk:false}
+     ];
+    } else {
+     cfg.colMap = [
+      {source:"invoiceNumber", target:"inv_number", type:"NVARCHAR(50)", pk:true},
+      {source:"invoiceDate", target:"inv_date", type:"DATE", pk:false},
+      {source:"vendorName", target:"vendor_name", type:"NVARCHAR(150)", pk:false},
+      {source:"netAmount", target:"net_amount", type:"DECIMAL(18,2)", pk:false},
+      {source:"taxAmount", target:"tax_amount", type:"DECIMAL(18,2)", pk:false},
+      {source:"totalAmount", target:"total_amount", type:"DECIMAL(18,2)", pk:false},
+      {source:"currency", target:"currency_code", type:"VARCHAR(3)", pk:false}
+     ];
+    }
+    toast("Auto column discovery completed: 7 columns synchronized.");
+    render();
+   }, 500);
+  };
+
+  const btn1 = L.querySelector("#btn_run_discovery");
+  if(btn1) btn1.onclick = discAction;
+  const btn2 = L.querySelector("#btn_trigger_discovery");
+  if(btn2) btn2.onclick = discAction;
+
+ } else if(st.type === "SFTP"){
+  bindText("sftp_host", cfg, "host");
+  const pIn = L.querySelector("#sftp_port");
+  if(pIn) pIn.oninput = () => { cfg.port = +pIn.value || 22; };
+  bindText("sftp_user", cfg, "username");
+  bindText("sftp_dir", cfg, "destDir");
+
+  const aSel = L.querySelector("#sftp_auth");
+  if(aSel) aSel.onchange = () => { cfg.authType = aSel.value; };
+  const sSel = L.querySelector("#sftp_secret");
+  if(sSel) sSel.onchange = () => { cfg.keySecret = sSel.value; };
+
+  L.querySelectorAll("[name=sftp_fmt]").forEach(r => {
+   r.onchange = () => {
+    cfg.format = r.value;
+    render();
+   };
+  });
+
+  const patIn = L.querySelector("#sftp_pattern");
+  if(patIn){
+   patIn.oninput = () => {
+    cfg.namingPattern = patIn.value;
+    const evalSpan = L.querySelector("#evaluated_sftp_name");
+    if(evalSpan) evalSpan.textContent = resolveSftpFileName(cfg.namingPattern, cfg.format || "JSON");
+   };
+  }
+
+  const pdfCb = L.querySelector("#sftp_orig_pdf");
+  if(pdfCb) pdfCb.onchange = () => { cfg.includeOriginalPdf = pdfCb.checked; };
+
+  // Send sample file
+  const sendSftpBtn = L.querySelector("#send_sftp_sample_btn");
+  if(sendSftpBtn){
+   sendSftpBtn.onclick = () => {
+    const logBox = L.querySelector("#sftp_sample_dispatch_log");
+    const fileName = resolveSftpFileName(cfg.namingPattern || "{docType}_{id}_{date:yyyyMMdd_HHmmss}.{ext}", cfg.format || "JSON");
+    logBox.innerHTML = `<div class="card" style="background:var(--accent-soft);border-color:var(--accent);padding:10px">
+     <div style="display:flex;align-items:center;gap:8px">
+      <span class="pill p-acc">Uploading</span> Opening SFTP SSH-2 session to <span class="mono">${esc(cfg.host)}:${cfg.port||22}</span>...
+     </div>
+    </div>`;
+    setTimeout(() => {
+     logBox.innerHTML = `<div class="card" style="background:var(--ok-soft);border-color:var(--ok);padding:12px">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+       <span class="pill p-ok">Delivered</span> <b>Sample File Successfully Transferred via SFTP</b>
+      </div>
+      <div class="note mono" style="color:var(--fg)">
+       Remote Path: ${esc(cfg.destDir)}/${esc(fileName)}<br>
+       Format: ${cfg.format || "JSON"} (${buildSftpFileContent(cfg).length} bytes transferred)<br>
+       ${cfg.includeOriginalPdf ? `Original PDF Attached: ${esc(cfg.destDir)}/${resolveSftpFileName(cfg.namingPattern || "{docType}_{id}_{date:yyyyMMdd_HHmmss}.{ext}", "Original PDF")} (148,290 bytes)<br>` : ""}
+       SSH Host Fingerprint Verified: SHA256:7mP4Zk2y9wNqLx1V...<br>
+       Transfer status: 226 Transfer complete. Closing data connection.
+      </div>
+     </div>`;
+     toast("SFTP sample file delivered successfully.");
+    }, 600);
+   };
+  }
+ }
+}
+
+/* ================= Register Actions on ACT ================= */
+Object.assign(ACT, {
+ newDest(t){ openDestConfigModal(null, t.dataset.t); },
+ editDest(t){ openDestConfigModal(+t.dataset.i); },
+ pauseDest(t){
+  const d = S.dstList[+t.dataset.i];
+  d.paused = !d.paused;
+  go();
+  toast(d.paused ? d.name + " paused. Documents are held until you resume." : d.name + " resumed.");
+ },
+ delDest(t){
+  const idx = +t.dataset.i;
+  const d = S.dstList[idx];
+  modal(`<h2>Delete ${esc(d.name)}?</h2>
+   <p>Documents will no longer be delivered to this destination. This action cannot be undone.</p>
+   <div class="row">
+    <button class="btn" onclick="closeM()">Cancel</button>
+    <button class="btn bad" id="confirm_del_dest">Delete</button>
+   </div>`, L => {
+   L.querySelector("#confirm_del_dest").onclick = () => {
+    S.dstList.splice(idx, 1);
+    closeM();
+    go();
+    toast("Destination deleted.");
+   };
+  });
+ }
+});
+
+ACT.goAdminSchemas=()=>{S.view="admin";S.tab.adm="schemas";go()};
+go();
+</script>

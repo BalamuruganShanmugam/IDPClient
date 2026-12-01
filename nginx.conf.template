@@ -1,0 +1,47 @@
+# Rendered by the nginx image at start-up (envsubst): ${BOLDIDP_API_UPSTREAM}, ${BOLDIDP_MAX_UPLOAD_SIZE}.
+server {
+    listen 80;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    client_max_body_size ${BOLDIDP_MAX_UPLOAD_SIZE};
+
+    # API, health and API docs go to the server container.
+    location /api/ {
+        proxy_pass ${BOLDIDP_API_UPSTREAM};
+        proxy_http_version 1.1;
+        # Preserve upstream SNI / Host header required by cloud endpoints (Azure App Service)
+        proxy_ssl_server_name on;
+        proxy_set_header Host $proxy_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+        proxy_request_buffering off;
+    }
+
+    location /health/ {
+        proxy_pass ${BOLDIDP_API_UPSTREAM};
+    }
+
+    location /swagger {
+        proxy_pass ${BOLDIDP_API_UPSTREAM};
+        # Preserve upstream SNI / Host header required by cloud endpoints (Azure App Service)
+        proxy_ssl_server_name on;
+        proxy_set_header Host $proxy_host;
+    }
+
+    # Hashed build assets can be cached for a long time.
+    location /assets/ {
+        try_files $uri =404;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+    }
+
+    # Single-page app: unknown paths load index.html.
+    location / {
+        try_files $uri $uri/ /index.html;
+        add_header Cache-Control "no-cache";
+    }
+}

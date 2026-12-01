@@ -1,0 +1,21 @@
+lockVersion: "1.1"
+project: "bold-idp"
+profile: "js-react"
+overlay:
+  - "syncfusion"
+lockedAt: 2026-11-26T13:23:34.759Z
+
+governanceVersion: "measured@2026-11-26T13:23:34.759Z"
+architectureVersion: "generated-index@2026-11-26T13:23:34.759Z"
+ownershipVersion: validated
+specificationVersion: validated
+roadmapVersion: validated
+
+ratchetFloors:
+  enabled: true
+  notes: Ratchet floors are established from the live validation run and are enabled after all gates pass.
+
+evidence:
+  lastSuccessfulCommit: null
+  lastSuccessfulRun: 2026-11-26T13:23:34.759Z
+  lastValidationRun: 2026-11-26T13:23:34.759Z

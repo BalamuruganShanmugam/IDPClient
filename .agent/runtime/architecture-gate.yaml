@@ -1,0 +1,16 @@
+name: architecture-gate
+enabled: true
+purpose: Validate architecture boundaries and repository scope.
+inputs:
+  - feature request
+  - architecture principles
+  - module ownership
+passCriteria:
+  - client-only scope preserved
+  - no cross-boundary server responsibility introduced
+  - no review/repository overlap introduced
+runner:
+  command: "node .agent/runtime/runtime-enforcer.mjs validate architecture"
+  scope: "architecture"
+  output: ".agent/runtime/gate-summary.json"
+  evidence: ".agent/runtime/EVIDENCE-MANIFEST.yaml"

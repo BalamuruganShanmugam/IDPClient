@@ -1,0 +1,16 @@
+name: dependency-gate
+enabled: true
+purpose: Validate required specification and module dependencies.
+inputs:
+  - feature request
+  - roadmap
+  - specification dependency map
+passCriteria:
+  - required dependencies are known
+  - required dependencies are satisfied
+  - no unresolved prerequisite blocks remain
+runner:
+  command: "node .agent/runtime/runtime-enforcer.mjs validate dependency"
+  scope: "dependency"
+  output: ".agent/runtime/gate-summary.json"
+  evidence: ".agent/runtime/EVIDENCE-MANIFEST.yaml"

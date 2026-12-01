@@ -1,0 +1,24 @@
+# Focus scopes — narrow agent reads to one slice of the source tree.
+#   python .agent/tools/ctx.py focus <scope>
+app:
+  - src/app/**/*.tsx
+  - src/app/**/*.ts
+  - src/main.tsx
+features:
+  - src/features/**/*.tsx
+  - src/features/**/*.ts
+services:
+  - src/services/**/*.ts
+shared:
+  - src/shared/**/*.ts
+store:
+  - src/store/**/*.ts
+hooks:
+  - src/hooks/**/*.ts
+models:
+  - src/models/**/*.ts
+modules:
+  - src/modules/**/*.ts
+tests:
+  - src/**/*.test.ts
+  - src/**/*.test.tsx

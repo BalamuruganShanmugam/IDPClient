@@ -1,0 +1,47 @@
+/* S-009C email sources. Reuses .review-dialog, .pill, .tw and .schema-editor__banner from global.css. */
+.email-sources__banner { margin: 0 0 14px; }
+.email-sources__summary { margin: 0 0 8px; }
+.email-sources__note { margin-top: 8px; }
+.email-sources__heading { margin: 22px 0 10px; font-size: 1.05rem; }
+.email-sources__actions { white-space: nowrap; }
+.email-sources__actions button + button { margin-left: 6px; }
+.email-sources__detail { white-space: normal; min-width: 240px; }
+
+.email-source-dialog { width: 720px; }
+.email-source-form > label,
+.email-source-form__section > label,
+.email-source-form__signin > label { display: block; margin: 12px 0 4px; font-weight: 600; font-size: .85rem; }
+.email-source-form__input { width: 100%; padding: 8px 10px; border: 1px solid var(--border, #d0d5dd); border-radius: 8px; font: inherit; background: #fff; }
+.email-source-form__input[aria-invalid="true"] { border-color: var(--danger, #b42318); }
+.email-source-form__section { margin-top: 16px; padding: 12px 14px; border: 1px solid var(--border, #d8e1f0); border-radius: 10px; }
+.email-source-form__section h3 { margin: 0 0 4px; font-size: .95rem; }
+.email-source-form__section .muted { margin: 4px 0 0; font-size: .8rem; }
+.email-source-form__types { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; border: 0; padding: 0; margin: 0 0 4px; }
+.email-source-form__types legend { font-weight: 600; font-size: .85rem; margin-bottom: 6px; }
+.email-source-form__type { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border, #d8e1f0); border-radius: 10px; cursor: pointer; }
+.email-source-form__type--active { border-color: var(--primary, #0565ff); background: #e7f0ff; }
+.email-source-form__type small { display: block; color: var(--text-muted, #64748b); font-size: .78rem; }
+.email-source-form__row { display: flex; gap: 8px; align-items: center; }
+.email-source-form__row .email-source-form__input { flex: 1; }
+.email-source-form__account { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.email-source-form__account .secondary-button { margin-left: auto; }
+.email-source-form__check { display: flex; gap: 8px; align-items: center; margin-top: 10px; font-weight: 400; }
+.email-source-form__checks { margin: 6px 0 0; padding-left: 4px; list-style: none; }
+.email-source__proposed { margin-left: 6px; font-size: .7rem; vertical-align: middle; }
+@media (max-width: 760px) { .email-source-dialog { width: 100%; } .email-source-form__row { flex-wrap: wrap; } }
+.email-source-form__label { margin: 12px 0 4px; font-weight: 600; font-size: .85rem; }
+.email-source-form__signin .schema-editor__banner { margin: 8px 0 0; font-size: .82rem; }
+
+/* S-009C v1.2 IMAP: provider choice and the fixed server settings. */
+.email-source-form__imap { margin: 4px 0 8px; }
+.email-source-form__seg { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--border, #d0d5dd); border-radius: 9px; background: #f5f7fa; }
+.email-source-form__seg-option { display: inline-flex; align-items: center; padding: 6px 14px; border-radius: 6px; font-size: .85rem; cursor: pointer; color: var(--text-muted, #64748b); }
+.email-source-form__seg-option input { position: absolute; opacity: 0; pointer-events: none; }
+.email-source-form__seg-option--active { background: #fff; color: inherit; font-weight: 600; box-shadow: 0 0 0 1px var(--border, #d0d5dd); }
+.email-source-form__seg-option:has(input:focus-visible) { outline: 2px solid var(--primary, #0565ff); outline-offset: 2px; }
+.email-source-form__seg-option:has(input:disabled) { cursor: default; }
+.email-source-form__server { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px; margin: 10px 0 0; }
+.email-source-form__server div { padding: 8px 10px; border: 1px dashed var(--border, #d0d5dd); border-radius: 8px; background: #f8fafc; }
+.email-source-form__server dt { font-size: .72rem; color: var(--text-muted, #64748b); }
+.email-source-form__server dd { margin: 2px 0 0; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: .82rem; overflow-wrap: anywhere; }
+@media (max-width: 760px) { .email-source-form__server { grid-template-columns: 1fr; } }

@@ -1,0 +1,251 @@
+.onedrive-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.onedrive-dialog {
+  width: min(760px, 100%);
+  min-height: 360px;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.15);
+  overflow: hidden;
+  animation: onedrive-dialog-in 0.25s ease-out;
+}
+
+.onedrive-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px;
+  background: linear-gradient(135deg, #0078d4 0%, #1084d8 100%);
+  color: #ffffff;
+}
+
+.onedrive-dialog-header h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.onedrive-dialog-close {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #ffffff;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.onedrive-dialog-close:hover,
+.onedrive-dialog-close:focus {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.onedrive-dialog-body {
+  padding: 20px;
+}
+
+.onedrive-dialog-subtitle,
+.onedrive-hint {
+  margin: 8px 0 0;
+  color: #6b7280;
+  font-size: 12px;
+}
+
+.onedrive-dialog-subtitle {
+  margin: 0 0 16px;
+  font-size: 14px;
+}
+
+.onedrive-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.onedrive-section {
+  display: flex;
+  flex-direction: column;
+}
+
+.onedrive-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.onedrive-checkbox-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+
+.onedrive-toggle-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-weight: 500;
+}
+
+.onedrive-summary-card {
+  padding: 14px 16px;
+  border: 1px solid #dbeafe;
+  border-radius: 10px;
+  background: #eff6ff;
+}
+
+.onedrive-summary-card strong {
+  display: block;
+  margin-bottom: 4px;
+  color: #1d4ed8;
+}
+
+.onedrive-summary-card p {
+  margin: 0;
+  color: #475569;
+  font-size: 13px;
+}
+
+.onedrive-form label {
+  display: block;
+  margin-bottom: 8px;
+  color: #1f2937;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.onedrive-form input,
+.onedrive-form select {
+  width: 100%;
+  padding: 12px 16px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.onedrive-form input:focus,
+.onedrive-form select:focus {
+  outline: none;
+  border-color: #0078d4;
+  box-shadow: 0 0 0 3px rgba(0, 120, 212, 0.1);
+}
+
+.onedrive-actions {
+  display: flex;
+  gap: 12px;
+  padding-top: 8px;
+}
+
+.onedrive-actions button {
+  flex: 1;
+  padding: 10px 16px;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.onedrive-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.onedrive-btn-secondary {
+  border: 1px solid #d1d5db;
+  background: #ffffff;
+  color: #374151;
+}
+
+.onedrive-btn-primary,
+.onedrive-btn-success {
+  border: 0;
+  color: #ffffff;
+}
+
+.onedrive-btn-primary {
+  background: #2563eb;
+}
+
+.onedrive-btn-success {
+  background: #16a34a;
+}
+
+.onedrive-alert {
+  margin-bottom: 16px;
+  padding: 16px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.onedrive-alert-error {
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.onedrive-alert-success {
+  border: 1px solid #bbf7d0;
+  background: #f0fdf4;
+  color: #15803d;
+}
+
+.onedrive-signed-in {
+  padding: 16px;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  background: #eff6ff;
+}
+
+.onedrive-signed-in p {
+  margin: 0 0 4px;
+  color: #2563eb;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.onedrive-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 48px 0;
+  text-align: center;
+}
+
+.onedrive-spinner {
+  width: 48px;
+  height: 48px;
+  margin-bottom: 16px;
+  border: 4px solid #dbeafe;
+  border-top-color: #2563eb;
+  border-radius: 50%;
+  animation: onedrive-spin 0.8s linear infinite;
+}
+
+@keyframes onedrive-dialog-in {
+  from {
+    transform: translateY(-16px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes onedrive-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

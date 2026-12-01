@@ -1,0 +1,389 @@
+{
+  "version": 1,
+  "skills": {
+    "syncfusion-react-3d-chart": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-3d-chart/SKILL.md",
+      "computedHash": "325fdc5fe4df18b227a2b7d0bc90bda3e382e543d833a3c6893c030133d97dfb"
+    },
+    "syncfusion-react-3d-circular-chart": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-3d-circular-chart/SKILL.md",
+      "computedHash": "28fa256785f45eb4e977395d79727255c502bb2859093120ade4b5a5cfd7d2dd"
+    },
+    "syncfusion-react-accordion": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-accordion/SKILL.md",
+      "computedHash": "92f9c6f137145a8c4d21a0ff53a83d1ed6644e40eee864788058240aea386baf"
+    },
+    "syncfusion-react-accumulation-chart": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-accumulation-chart/SKILL.md",
+      "computedHash": "0457fbfcf82c5acd5be2cf94bbe7d1bfe4976450f39e3edc28139333264603b4"
+    },
+    "syncfusion-react-ai-assistview": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-ai-assistview/SKILL.md",
+      "computedHash": "6c5edf7a3969aa7b155235615f3cdde1bf514c565109c99de222c3bb0353d0db"
+    },
+    "syncfusion-react-appbar": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-appbar/SKILL.md",
+      "computedHash": "ce2f973164828a9e0af0f80c7d6ced55faf98f4d4d0021fe87211308f3ce0f45"
+    },
+    "syncfusion-react-barcode": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-barcode/SKILL.md",
+      "computedHash": "fa2b800b521ac11f3875c95a5950a0db25761c23a11399e06f74d3e9be744967"
+    },
+    "syncfusion-react-blockeditor": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-blockeditor/SKILL.md",
+      "computedHash": "ae7d61bf1363a9f4494a528364fff877faa0121c0156b38e94c6916f2734a0dc"
+    },
+    "syncfusion-react-breadcrumb": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-breadcrumb/SKILL.md",
+      "computedHash": "24900b7c0f9c5311abd232e2b822131c9c0a7eb3e7cc8b5f2ad045c099dc2721"
+    },
+    "syncfusion-react-bullet-chart": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-bullet-chart/SKILL.md",
+      "computedHash": "e146d0229e291ba08ae3a8797f0230de5164e7a6f3151171352cbadbfd33be25"
+    },
+    "syncfusion-react-buttons": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-buttons/SKILL.md",
+      "computedHash": "c1185c00875824f872156aabbbc84b5a4b01881eb6ba76c04ddba09adc8b9170"
+    },
+    "syncfusion-react-calendars": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-calendars/SKILL.md",
+      "computedHash": "a45d8e550b1628230d44253174bec05866de04521eef54b18c371f15bc40e701"
+    },
+    "syncfusion-react-cards": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-cards/SKILL.md",
+      "computedHash": "240720339071f93fbfbbdb54eaf07a661ea9d01cf59f8ef1f90b1f8e2a5de080"
+    },
+    "syncfusion-react-carousel": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-carousel/SKILL.md",
+      "computedHash": "f4bb5f919ac49b8c6378550c03e0e32b8487265e06927b9dc520992fb57324f8"
+    },
+    "syncfusion-react-charts": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-charts/SKILL.md",
+      "computedHash": "92c5ad16aab17efb6624c3c80f903fd3297d77e871b912548c3ba5a29eed290f"
+    },
+    "syncfusion-react-chat-ui": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-chat-ui/SKILL.md",
+      "computedHash": "ecad45e800e8fa77823950e9a9df48abcfb45dbcf57c4abd3c826de6a68e67cb"
+    },
+    "syncfusion-react-circular-gauge": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-circular-gauge/SKILL.md",
+      "computedHash": "20c5fa1f2985e19a28c7273f6649746b7d90884038584ca3d6ad5a0045218db5"
+    },
+    "syncfusion-react-common": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-common/SKILL.md",
+      "computedHash": "3fd5fe85cc931fe5bfe78200487bb31467c9bf494d954e1ef5169ea40e596239"
+    },
+    "syncfusion-react-context-menu": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-context-menu/SKILL.md",
+      "computedHash": "1c63bed5685b87799155e22a1e1d9ed466a38af4ec129a1d1140b4252a45c9f3"
+    },
+    "syncfusion-react-dashboard-layout": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-dashboard-layout/SKILL.md",
+      "computedHash": "81a83d61efce53d1cc59c474c3ed7e285954e6fe941df82ea625d76679339e9f"
+    },
+    "syncfusion-react-data-manager": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-data-manager/SKILL.md",
+      "computedHash": "05f86b8eb13bae30ebdcf0186ab8c248c039a0a5156ad4a874d656f8ac970df5"
+    },
+    "syncfusion-react-diagram": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-diagram/SKILL.md",
+      "computedHash": "0f7be4dd68c444c78a9b2f5e58aa949133d24e1dabb125c584179bcd8c02f14c"
+    },
+    "syncfusion-react-dropdown-tree": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-dropdown-tree/SKILL.md",
+      "computedHash": "f7099aaed07e8668ab047c53323c5d48a618c39d4e4a1b85598be5fb3b4d3b56"
+    },
+    "syncfusion-react-dropdowns": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-dropdowns/SKILL.md",
+      "computedHash": "5568621b9090cc21e15105d747dfc639073f987c84182108d8761accdd7ecbb2"
+    },
+    "syncfusion-react-file-manager": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-file-manager/SKILL.md",
+      "computedHash": "70a11c2788bb47e7fe67572759f744bc38fe08da07e1cd41ca1ee6e9854bd666"
+    },
+    "syncfusion-react-form-builder": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-form-builder/SKILL.md",
+      "computedHash": "24a1942111b7c98eb6e25b47b22c3cdb16b95ff015fef8eb425de4e9b4494ba2"
+    },
+    "syncfusion-react-form-renderer": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-form-renderer/SKILL.md",
+      "computedHash": "2896be7bef9e085b8cb18ac5cec294548d66fe7ae3c6cc475aaad657f2401a74"
+    },
+    "syncfusion-react-gantt-chart": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-gantt-chart/SKILL.md",
+      "computedHash": "702866b7ae912e2a38cd7e83c4ce9b404c95e59fd45fdbb45fab529a8290c3ec"
+    },
+    "syncfusion-react-grid": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-grid/SKILL.md",
+      "computedHash": "6fb957762381ac3b2f51546a734ef4db90eee8207ae42a2b937517af0ec72ec0"
+    },
+    "syncfusion-react-heatmap": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-heatmap/SKILL.md",
+      "computedHash": "311b0e5c279c0c92a3b75a9056c948843f9ca1b346a2bfea8c2714dbdb3bd4fc"
+    },
+    "syncfusion-react-image-editor": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-image-editor/SKILL.md",
+      "computedHash": "ce6c685b5db222751d822586696a0a8deb1d8cc803008d00662308ce3447d58f"
+    },
+    "syncfusion-react-inline-ai-assist": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-inline-ai-assist/SKILL.md",
+      "computedHash": "b528da5b288ca0372a56e2bb4dc8e64929d9ad73215424632f21cf3d589cd732"
+    },
+    "syncfusion-react-inputs": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-inputs/SKILL.md",
+      "computedHash": "35e1588362b9dd5a0a65e3136ce91d70915d66f215d2de22d3fd9c2c68f66868"
+    },
+    "syncfusion-react-kanban": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-kanban/SKILL.md",
+      "computedHash": "f64981c3f0828bbfe6dd3b5851a4556347618c596d67bd204ccd8c7d4f0244f0"
+    },
+    "syncfusion-react-license": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-license/SKILL.md",
+      "computedHash": "0489a190f63580f416637b684665f11858506a479e2d82e617382d81dfff273a"
+    },
+    "syncfusion-react-linear-gauge": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-linear-gauge/SKILL.md",
+      "computedHash": "825b5f3a6b3ef0cf741449cb22ab65a7f62ffa10c0fe043384178b3461117882"
+    },
+    "syncfusion-react-listview": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-listview/SKILL.md",
+      "computedHash": "48cbc437ec1d7903c51424deea7077cf579e7b4adb23cb06407e213f4a67cb71"
+    },
+    "syncfusion-react-maps": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-maps/SKILL.md",
+      "computedHash": "1f764e6a9f431d09266220cb2aab0f2f1083f05ac33209c40da467323753aa06"
+    },
+    "syncfusion-react-markdown-converter": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-markdown-converter/SKILL.md",
+      "computedHash": "8cc060813480ec314133514c3d4e63418de6e2f96f703f65b698452be580ed65"
+    },
+    "syncfusion-react-menu": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-menu/SKILL.md",
+      "computedHash": "00a6ba64a98a23c8103c2955195e4ccf34084dbfdf1c889909da21a371eac358"
+    },
+    "syncfusion-react-notifications": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-notifications/SKILL.md",
+      "computedHash": "b1159b22d9ca09b4a2eed94b21410b8df310b55ab0385e764770e5058e0b25d4"
+    },
+    "syncfusion-react-pivot-table": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-pivot-table/SKILL.md",
+      "computedHash": "35584193642f44d989edad2f7919269cea0169f3205138a1709a4435fdcc9618"
+    },
+    "syncfusion-react-popups": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-popups/SKILL.md",
+      "computedHash": "18506236e6a9845ff076479909f400177a4ab79f24c1fad9a86935cdfc3abb8b"
+    },
+    "syncfusion-react-progress-bar": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-progress-bar/SKILL.md",
+      "computedHash": "8d0ee2f3e44ad3bc6f491da65290e5700ededb6b88f0c0be18b7f31516581786"
+    },
+    "syncfusion-react-query-builder": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-query-builder/SKILL.md",
+      "computedHash": "44abdd08263c07537c3f7a78476a1b33803613e461856777d997ff1bc7516ed4"
+    },
+    "syncfusion-react-range-navigator": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-range-navigator/SKILL.md",
+      "computedHash": "2570822102f4fa6b3d24241fe4c52d8aee8868010a1f245fb8e96837e53f7ae8"
+    },
+    "syncfusion-react-ribbon": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-ribbon/SKILL.md",
+      "computedHash": "06bb5e8ca28b922fe4acf6e38d880a49d316bdeb7d15061a0ce5e2814dadad0d"
+    },
+    "syncfusion-react-rich-text-editor": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-rich-text-editor/SKILL.md",
+      "computedHash": "0a8d60fa84a18d3764137d7e62433228557a15a75b12eabb51d5eb2dabbfa091"
+    },
+    "syncfusion-react-sankey": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-sankey/SKILL.md",
+      "computedHash": "4c81714b5ca5820a88db454dc8054059dfba0f69fef2a7c49623a3f7d76d6f7d"
+    },
+    "syncfusion-react-scheduler": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-scheduler/SKILL.md",
+      "computedHash": "da1e7fe60a8982154d14665e5a2fecca42a092be33bcb8c3a46cae388cfd05fa"
+    },
+    "syncfusion-react-sidebar": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-sidebar/SKILL.md",
+      "computedHash": "812c8b1c9eba251dde1503ab21a7eb1725165edaa8b6b3046d88821a6dd435dd"
+    },
+    "syncfusion-react-smithchart": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-smithchart/SKILL.md",
+      "computedHash": "330ad9f948839c423b1e933f8667a3011f9dacf5edf27c60457270bc9c984611"
+    },
+    "syncfusion-react-sparkline": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-sparkline/SKILL.md",
+      "computedHash": "2a21f6423a086d582d37ba99b50b19beb2f14755c521104ab047ce7dd0464aab"
+    },
+    "syncfusion-react-speech-to-text": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-speech-to-text/SKILL.md",
+      "computedHash": "711a67b7888345b6607ac1e280867b3f6a87a6fcdbb868b919d83c0327883d49"
+    },
+    "syncfusion-react-splitter": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-splitter/SKILL.md",
+      "computedHash": "1306e087893eb85a212c042d3c001b42e2c6208b46dcc57c2ebc00951bf348e7"
+    },
+    "syncfusion-react-stepper": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-stepper/SKILL.md",
+      "computedHash": "b83740aa284757595151578dbff9769d1f7d21f1c2540a56cdeeffbbc379f08a"
+    },
+    "syncfusion-react-stock-chart": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-stock-chart/SKILL.md",
+      "computedHash": "5164c01390b391f18e5e670fd11a7d5f06acd2f1e8ccd6b7f2b2fb3c72df7cee"
+    },
+    "syncfusion-react-tabs": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-tabs/SKILL.md",
+      "computedHash": "15f869e826e4c31ba47e5510f1b4e81f88b56ce0655e84248dda8bad405ff391"
+    },
+    "syncfusion-react-themes": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-themes/SKILL.md",
+      "computedHash": "f3a9adc559b6e3b943d69ca1bbc3fd22b2243d3d633c15c42001edb72c6c1d0a"
+    },
+    "syncfusion-react-timeline": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-timeline/SKILL.md",
+      "computedHash": "9c5ee72307e9c9167928e587bd2c08ff8e4aeda1894daac3c6d2adc4d8e95da0"
+    },
+    "syncfusion-react-toolbar": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-toolbar/SKILL.md",
+      "computedHash": "6184d2fefe6058eb78906b0141d38b9a4d88bb1fbc6c42daa93a0a478d98094e"
+    },
+    "syncfusion-react-treegrid": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-treegrid/SKILL.md",
+      "computedHash": "591bf500177a9fcbcd66b1d158126ae8f810526712c26993eb1c384bd27de7a8"
+    },
+    "syncfusion-react-treemaps": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-treemaps/SKILL.md",
+      "computedHash": "3983ce7f2a5f82ad84caa1efde3f4ffb9d7e6727de785a1f16d70d07788bbb77"
+    },
+    "syncfusion-react-treeview": {
+      "source": "syncfusion/react-ui-components-skills",
+      "sourceType": "github",
+      "skillPath": "skills/syncfusion-react-treeview/SKILL.md",
+      "computedHash": "eca128459bfae9b5897fdcb1294ae0c9eafd47b631f225eb49122ed9436924cb"
+    }
+  }
+}

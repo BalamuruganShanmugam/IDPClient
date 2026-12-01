@@ -1,0 +1,117 @@
+version: 1.0
+
+harness:
+
+  mode: autonomous
+
+  environment: development
+
+  stop_on_failure: true
+
+  governance_required: true
+
+  control_plane_required: true
+
+  runtime_validation_required: true
+
+task_loop:
+
+  enabled: true
+
+  sequential_execution: true
+
+  review_required_per_task: true
+
+  testing_required_per_task: true
+
+  evidence_required_per_task: true
+
+resume:
+
+  enabled: true
+
+  persist_state: true
+
+  state_file: .agent/runtime/WORKFLOW-STATE.yaml
+
+  runtime_file: .agent/runtime/RUNTIME-STATE.yaml
+
+evidence:
+
+  required: true
+
+  implementation: true
+
+  testing: true
+
+  review: true
+
+  compliance: true
+
+compliance:
+
+  required: true
+
+  ownership_validation: true
+
+  dependency_validation: true
+
+  architecture_validation: true
+
+  runtime_validation: true
+
+runtime_gates:
+
+  ownership_gate: true
+
+  dependency_gate: true
+
+  roadmap_gate: true
+
+  architecture_gate: true
+
+frontend:
+
+  syncfusion_first: true
+
+  reuse_first: true
+
+  accessibility_required: true
+
+  responsive_validation_required: true
+
+backend:
+
+  cqrs_required: true
+
+  efcore_validation_required: true
+
+  openapi_validation_required: true
+
+  event_driven_validation_required: true
+
+workflows:
+
+  feature:
+    enabled: true
+
+  bugfix:
+    enabled: true
+
+  specification:
+    enabled: true
+
+  validation:
+    enabled: true
+
+orchestrator:
+
+  auto_route_agents: true
+
+  auto_select_workflow: true
+
+  auto_resume: true
+
+  enforce_task_loop: true
+
+  generate_final_report: true

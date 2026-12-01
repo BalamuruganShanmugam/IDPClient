@@ -1,0 +1,27 @@
+{
+	"spec": [
+		"./spec/**/*.spec.js"
+	],
+	"styles": [
+		"./styles/**/*.scss"
+	],
+	"sasslint": [
+		"./styles/**/*.scss"
+	],
+	"typedoc": [
+		"./src/**/*.ts"
+	],
+	"eslint": [
+		"./src/**/*.ts",
+		"!./src/**/*-model.d.ts"
+	],
+	"dedupe": [
+		"./src/**/*.ts",
+		"!./src/**/*.d.ts "
+	],
+	"styleDependency": "none",
+	"components": [
+		"bold idp"
+	],
+	"releasedVersion": "v17.2.48"
+}

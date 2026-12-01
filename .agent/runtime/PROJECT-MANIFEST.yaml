@@ -1,0 +1,53 @@
+project:
+  name: bold-idp
+  repositoryType: frontend-client
+  stack: react-vite-typescript
+
+modules:
+  - Governance
+  - Authentication
+  - SSO
+  - User Management
+  - RBAC
+  - Tenant Management
+  - Organization Management
+  - Audit & Compliance
+  - Notification Framework
+  - Administration Portal
+  - Configuration Center
+  - Documents
+  - Processing
+  - Review
+  - Validation
+  - Schema Management
+  - Review Workflow
+  - Decision Engine
+  - Integrations
+  - Analytics
+  - Monitoring
+
+specifications:
+  - .agent/governance/ARCHITECTURE-INDEX.md
+  - .agent/governance/MODULE-OWNERSHIP.md
+  - .agent/governance/SPECIFICATION-OWNERSHIP.md
+  - .agent/governance/HARNESS-GUIDELINES.md
+  - .agent/governance/IMPLEMENTATION-ROADMAP.md
+  - openspec/vision/Product-Vision.md
+  - openspec/phase0/Phase-0-Platform-Foundation.md
+  - openspec/phase1/Phase-1-Core-IDP.md
+  - openspec/architecture/Architecture-Principles.md
+  - openspec/architecture/Api-Integration-Map.md
+
+governanceFiles:
+  - .agent/harness.yaml
+  - .agent/project-context.md
+  - .agent/PROJECT-STATE.md
+  - .agent/DECISIONS-REQUIRED.md
+
+controlPlaneFiles:
+  - .agent/control-plane/IMPLEMENTATION-GATE.md
+  - .agent/control-plane/OWNERSHIP-VALIDATOR.md
+  - .agent/control-plane/ROADMAP-VALIDATOR.md
+  - .agent/control-plane/DEPENDENCY-VALIDATOR.md
+  - .agent/control-plane/ARCHITECTURE-BOUNDARY-VALIDATOR.md
+  - .agent/control-plane/IMPLEMENTATION-CHECKLIST.md
