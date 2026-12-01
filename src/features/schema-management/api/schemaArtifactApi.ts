@@ -16,7 +16,11 @@ export const artifactFiles: Array<{ kind: ArtifactKind; label: string; display: 
   { kind: 'mapping', label: 'mappings', display: 'Export Mapping', node: 'mapping' },
 ];
 
-export type SchemaFieldRecord = { name: string; type: string; required?: boolean; hint?: string; pattern?: string; allowedValues?: string[]; [extra: string]: unknown };
+/**
+ * One schema field. `children` holds a table's columns or a group's fields, and `multipleItems` is ABBYY's
+ * "Allow multiple items" (FR-7D.1). Both are optional so packages saved before them still load.
+ */
+export type SchemaFieldRecord = { name: string; type: string; required?: boolean; hint?: string; pattern?: string; allowedValues?: string[]; multipleItems?: boolean; children?: SchemaFieldRecord[]; [extra: string]: unknown };
 export type SchemaArtifactContent = { fields: SchemaFieldRecord[]; [extra: string]: unknown };
 
 export type PackageDetails = { package: SchemaPackageDto; etag: string | null };

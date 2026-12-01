@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { ButtonComponent, CheckBoxComponent } from '@syncfusion/ej2-react-buttons';
 import { DropDownListComponent } from '@syncfusion/ej2-react-dropdowns';
 import { TextBoxComponent } from '@syncfusion/ej2-react-inputs';
@@ -13,10 +13,18 @@ import { generateDisplayName } from './fieldDefaults';
 import { SchemaRulesSection } from './components/SchemaRulesSection';
 import { ExportMappingPanel, validateExportMapping, withExportDefaults } from './components/MappingEntriesPanel';
 import { AddFieldDialog } from './components/AddFieldDialog';
-import { EMPTY_FIELD_FORM, defaultFieldName, fieldTypeOptions, hasSupportedFieldType, isValidFieldName, normalizeField, normalizeFieldType, toDescription, toHint, type FieldFormState, type SchemaFieldRow } from './schemaFieldModel';
+import { EMPTY_FIELD_FORM, FIELD_TYPE_LABELS, canAllowMultipleItems, childFieldsFromForm, defaultChildrenFor, defaultFieldName, fieldTypeOptions, isContainerType, isValidFieldName, normalizeField, normalizeFieldType, toDescription, toHint, validateSchemaFields, withDisplayOrder, type FieldContext, type FieldFormState } from './schemaFieldModel';
+import { addField as addFieldAt, fieldKey, getField, moveField, namePath, removeField as removeFieldAt, siblingsOf, updateField as updateFieldAt, type FieldPath } from './schemaFieldTree';
 
 type Banner = { tone: 'error' | 'success' | 'warning'; text: string } | null;
 type Mode = 'visual' | 'json';
+/** Where the Add Field dialog puts the new field: the top level, a group, or a table (as a column). */
+type AddTarget = { parentPath: FieldPath | null; context: FieldContext; parentName: string };
+const TOP_TARGET: AddTarget = { parentPath: null, context: 'top', parentName: '' };
+
+function contextFor(parentType: string | null): FieldContext {
+  return parentType === 'table' ? 'column' : parentType === 'object' ? 'group' : 'top';
+}
 
 
 function describeError(error: unknown, label: string): string {
@@ -40,8 +48,9 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
   const [showAddField, setShowAddField] = useState(false);
   const [newField, setNewField] = useState<FieldFormState>(EMPTY_FIELD_FORM);
   const [typeOverridden, setTypeOverridden] = useState(false);
-  const [schemaRowIds, setSchemaRowIds] = useState<string[]>([]);
-  const rowIdSeed = useRef(0);
+  const [addTarget, setAddTarget] = useState<AddTarget>(TOP_TARGET);
+  // Tables and groups start expanded so their columns are visible; this holds the ones the person collapsed.
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const [content, setContent] = useState<SchemaArtifactContent | Record<string, unknown> | null>(null);
   const [jsonText, setJsonText] = useState('');
   const [mode, setMode] = useState<Mode>('visual');
@@ -120,32 +129,11 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
 
   useEffect(() => { if (pkg) void loadArtifact(kind); }, [pkg, kind, loadArtifact]);
 
-  useEffect(() => {
-    if (kind !== 'schema' || !content || !Array.isArray((content as SchemaArtifactContent).fields)) {
-      if (schemaRowIds.length > 0) setSchemaRowIds([]);
-      return;
-    }
-    const schemaFields = (content as SchemaArtifactContent).fields;
-    setSchemaRowIds((current) => {
-      if (current.length === schemaFields.length) return current;
-      if (current.length > schemaFields.length) return current.slice(0, schemaFields.length);
-      const next = [...current];
-      for (let index = current.length; index < schemaFields.length; index += 1) {
-        rowIdSeed.current += 1;
-        next.push(`field-${rowIdSeed.current}`);
-      }
-      return next;
-    });
-  }, [kind, content, schemaRowIds.length]);
-
-  const fields: SchemaFieldRow[] = useMemo(() => {
-    if (kind === 'schema' && content && Array.isArray((content as SchemaArtifactContent).fields)) {
-      const schemaFields = (content as SchemaArtifactContent).fields;
-      if (schemaRowIds.length !== schemaFields.length) return [];
-      return schemaFields.map((field, index) => ({ ...normalizeField(field), __rowId: schemaRowIds[index] }));
-    }
+  // Raw nested fields of schema.json. Rows render from these, so a row's key follows its field object (schemaFieldTree).
+  const fields: SchemaFieldRecord[] = useMemo(() => {
+    if (kind === 'schema' && content && Array.isArray((content as SchemaArtifactContent).fields)) return (content as SchemaArtifactContent).fields;
     return [];
-  }, [kind, content, schemaRowIds]);
+  }, [kind, content]);
 
   // The editor holds one file at a time and asks before discarding edits when switching, so the schema a mapping is
   // checked against is the package's current schema.json.
@@ -154,32 +142,58 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
     return Array.isArray(list) ? list.filter((field) => String(field.name ?? '').trim()).map((field) => ({ name: String(field.name).trim(), displayName: typeof field.displayName === 'string' ? field.displayName : undefined, type: field.type, required: field.required })) : [];
   }, [pkg]);
 
-  function updateField(rowId: string, patch: Partial<SchemaFieldRecord>) {
+  function setFields(next: SchemaFieldRecord[]) {
     if (!content) return;
-    const rowIndex = fields.findIndex((field) => field.__rowId === rowId);
-    if (rowIndex < 0) return;
-    const nextFields = fields.map((field, index) => (index === rowIndex ? normalizeField({ ...field, ...patch }) : field));
-    setContent({ ...(content as SchemaArtifactContent), fields: nextFields.map(({ __rowId: _rowId, ...field }) => field) });
+    setContent({ ...(content as SchemaArtifactContent), fields: next });
   }
 
-  function removeField(rowId: string) {
-    if (!content) return;
-    const rowIndex = fields.findIndex((field) => field.__rowId === rowId);
-    if (rowIndex < 0) return;
-    const nextFields = fields.filter((_, index) => index !== rowIndex);
-    setContent({ ...(content as SchemaArtifactContent), fields: nextFields.map(({ __rowId: _rowId, ...field }) => field) });
-    setSchemaRowIds((current) => current.filter((id) => id !== rowId));
+  function updateField(path: FieldPath, patch: Partial<SchemaFieldRecord>) {
+    const existing = getField(fields, path);
+    if (!existing) return;
+    const oldType = normalizeFieldType(existing.type);
+    const newType = patch.type === undefined ? oldType : normalizeFieldType(patch.type);
+    const oldChildren = Array.isArray(existing.children) ? existing.children : [];
+    if (newType !== oldType && !isContainerType(newType) && oldChildren.length > 0) {
+      const noun = oldType === 'table' ? 'column' : 'field';
+      const ok = window.confirm(`Changing ${namePath(fields, path)} to ${FIELD_TYPE_LABELS[newType]} removes its ${oldChildren.length} ${noun}${oldChildren.length === 1 ? '' : 's'}. Continue?`);
+      if (!ok) return;
+    }
+    setFields(updateFieldAt(fields, path, (field) => {
+      const next = normalizeField({ ...field, ...patch });
+      if (isContainerType(newType)) {
+        // Keep the same child objects (and so their row keys) unless the type change means they must be rebuilt.
+        if (newType === oldType && oldChildren.length > 0) next.children = oldChildren;
+        else if (oldChildren.length === 0) next.children = childFieldsFromForm(defaultChildrenFor(newType, String(field.name ?? '')));
+      }
+      return next;
+    }));
   }
 
-  function openAddField() {
-    setTypeOverridden(false);
-    setNewField({ ...EMPTY_FIELD_FORM, name: defaultFieldName(fields) });
+  function removeField(path: FieldPath) {
+    setFields(removeFieldAt(fields, path));
+  }
+
+  function toggleCollapsed(field: SchemaFieldRecord) {
+    const key = fieldKey(field);
+    setCollapsed((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      return next;
+    });
+  }
+
+  function openAddField(target: AddTarget = TOP_TARGET) {
+    const siblings = target.parentPath ? (getField(fields, target.parentPath)?.children ?? []) : fields;
+    setAddTarget(target);
+    setTypeOverridden(target.context === 'column');
+    setNewField({ ...EMPTY_FIELD_FORM, name: target.context === 'column' ? `Column${siblings.length + 1}` : defaultFieldName(siblings) });
     setShowAddField(true);
   }
 
   function closeAddField() {
     setShowAddField(false);
     setTypeOverridden(false);
+    setAddTarget(TOP_TARGET);
     setNewField(EMPTY_FIELD_FORM);
   }
 
@@ -187,6 +201,7 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
     if (!content) return;
     const fieldName = newField.name.trim();
     const displayName = newField.displayName.trim() || generateDisplayName(fieldName);
+    const siblings = addTarget.parentPath ? (getField(fields, addTarget.parentPath)?.children ?? []) : fields;
     if (!fieldName) {
       setBanner({ tone: 'error', text: 'Field Name is required.' });
       return;
@@ -199,28 +214,42 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
       setBanner({ tone: 'error', text: 'Field Name must start with a letter or underscore and use only letters, numbers, and underscores.' });
       return;
     }
-    if (fields.some((field) => field.name === fieldName)) {
-      setBanner({ tone: 'error', text: 'Field names must be unique.' });
+    if (siblings.some((field) => String(field.name ?? '').toLowerCase() === fieldName.toLowerCase())) {
+      setBanner({ tone: 'error', text: addTarget.parentPath ? `${addTarget.parentName} already has a field named ${fieldName}.` : 'Field names must be unique.' });
       return;
+    }
+    const type = normalizeFieldType(newField.type);
+    const container = isContainerType(type);
+    if (container) {
+      const noun = type === 'table' ? 'column' : 'field';
+      const names = newField.children.map((row) => row.name.trim());
+      if (names.length === 0) { setBanner({ tone: 'error', text: `Add at least one ${noun} to ${fieldName}.` }); return; }
+      if (names.some((name) => !isValidFieldName(name))) { setBanner({ tone: 'error', text: `Every ${noun} of ${fieldName} needs a name that starts with a letter or underscore and uses only letters, numbers, and underscores.` }); return; }
+      if (new Set(names.map((name) => name.toLowerCase())).size !== names.length) { setBanner({ tone: 'error', text: `${fieldName} has two ${noun}s with the same name.` }); return; }
     }
     const nextField = normalizeField({
       name: fieldName,
       displayName,
-      type: newField.type,
+      type,
       required: newField.required,
       description: toDescription(newField.description),
       hint: toDescription(newField.description),
       pattern: '',
       allowedValues: [],
+      ...(newField.multipleItems && canAllowMultipleItems(type, addTarget.context) ? { multipleItems: true } : {}),
+      ...(container ? { children: childFieldsFromForm(newField.children) } : {}),
     });
-    if (fields.some((field) => String(field.displayName ?? '').trim().toLowerCase() === displayName.toLowerCase())) {
+    if (siblings.some((field) => String(field.displayName ?? '').trim().toLowerCase() === displayName.toLowerCase())) {
       setBanner({ tone: 'warning', text: `Another field already uses the Display Name "${displayName}". The field was added.` });
     } else {
       setBanner(null);
     }
-    setContent({ ...(content as SchemaArtifactContent), fields: [...fields.map(({ __rowId: _rowId, ...field }) => field), nextField] });
-    rowIdSeed.current += 1;
-    setSchemaRowIds((current) => [...current, `field-${rowIdSeed.current}`]);
+    if (addTarget.parentPath) {
+      // Show the new column or field: expand the table or group it was added to.
+      const parent = getField(fields, addTarget.parentPath);
+      if (parent) setCollapsed((current) => { const next = new Set(current); next.delete(fieldKey(parent)); return next; });
+    }
+    setFields(addFieldAt(fields, addTarget.parentPath, nextField));
     closeAddField();
   }
 
@@ -257,12 +286,9 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
     }
     if (kind === 'schema') {
       const schemaFields = ((payload as SchemaArtifactContent).fields ?? []);
-      const names = schemaFields.map((field) => field.name?.trim());
-      if (names.some((name) => !name)) { setBanner({ tone: 'error', text: 'Every field needs a name.' }); return; }
-      if (names.some((name) => !isValidFieldName(String(name)))) { setBanner({ tone: 'error', text: 'Field names must start with a letter or underscore and use only letters, numbers, and underscores.' }); return; }
-      if (new Set(names).size !== names.length) { setBanner({ tone: 'error', text: 'Field names must be unique.' }); return; }
-      if (schemaFields.some((field) => !hasSupportedFieldType(field.type))) { setBanner({ tone: 'error', text: 'Every field must use a supported field type.' }); return; }
-      payload = { ...(payload as SchemaArtifactContent), fields: schemaFields.map((field) => normalizeField(field)) };
+      const problems = validateSchemaFields(schemaFields);
+      if (problems.length > 0) { setBanner({ tone: 'error', text: problems.join(' ') }); return; }
+      payload = { ...(payload as SchemaArtifactContent), fields: withDisplayOrder(schemaFields.map((field) => normalizeField(field))) };
     }
     if (kind === 'classifier') {
       const { summary } = validateClassifier(payload, classifierSchemaFields);
@@ -314,6 +340,112 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
 
   const folderLabel = getPackageFolderLabel(pkg);
   const saveHint = canSave ? '' : 'You do not have permission to change this package.';
+
+  /**
+   * One row per field, with a table's columns or a group's fields indented beneath it (FR-7D.1, ABBYY Vantage data form).
+   * Top-level rows are labelled by name and nested rows by dotted path, such as "LineItems.Quantity".
+   */
+  function renderRows(list: SchemaFieldRecord[], parentPath: FieldPath, depth: number, parentType: string | null): JSX.Element[] {
+    const context = contextFor(parentType);
+    return list.map((field, index) => {
+      const path = [...parentPath, index];
+      const label = path.length === 1 ? String(field.name || 'new field') : namePath(fields, path);
+      const type = normalizeFieldType(field.type);
+      const container = isContainerType(type);
+      const children = Array.isArray(field.children) ? field.children : [];
+      const key = fieldKey(field);
+      const expanded = container && !collapsed.has(key);
+      const multipleAllowed = canAllowMultipleItems(type, context);
+      const childNoun = type === 'table' ? 'column' : 'field';
+      const siblingCount = siblingsOf(fields, path).length;
+      const displayName = String(field.displayName ?? '').trim() || generateDisplayName(String(field.name ?? ''));
+      return (
+        <Fragment key={key}>
+          <tr data-depth={depth} className={depth > 0 ? 'schema-editor__child-row' : undefined} style={{ borderBottom: '1px solid #e5e7eb', background: depth > 0 ? 'rgba(127, 127, 127, 0.05)' : undefined }}>
+            <td className="e-rowcell">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, paddingLeft: depth * 24 }}>
+                {container ? (
+                  <button type="button" className="schema-editor__toggle-row" aria-expanded={expanded} aria-label={`${expanded ? 'Collapse' : 'Expand'} ${label}`} onClick={() => toggleCollapsed(field)} style={{ border: 'none', background: 'none', cursor: 'pointer', width: 20 }}>
+                    {expanded ? '▾' : '▸'}
+                  </button>
+                ) : <span aria-hidden="true" style={{ width: depth > 0 ? 20 : 0 }} />}
+                <TextBoxComponent
+                  value={String(field.name ?? '')}
+                  readonly={false}
+                  cssClass="mono w-full font-medium"
+                  htmlAttributes={{ 'aria-label': `Name of ${label}` }}
+                  change={(args: { value?: string }) => updateField(path, { name: args.value ?? '' })}
+                />
+              </div>
+            </td>
+            <td className="e-rowcell">
+              <TextBoxComponent
+                value={displayName}
+                readonly={false}
+                cssClass="w-full"
+                htmlAttributes={{ 'aria-label': `Display Name of ${label}` }}
+                change={(args: { value?: string }) => updateField(path, { displayName: args.value ?? '' })}
+              />
+            </td>
+            <td className="e-rowcell">
+              <DropDownListComponent
+                dataSource={fieldTypeOptions(context, field.type)}
+                fields={{ text: 'label', value: 'value' }}
+                value={type}
+                readonly={false}
+                htmlAttributes={{ 'aria-label': `Type of ${label}` }}
+                change={(args: { value?: string | number | boolean | null }) => updateField(path, { type: String(args.value ?? 'string') })}
+                cssClass="w-full"
+              />
+              {container && <div className="note" style={{ fontSize: 12, marginTop: 4 }}>{children.length} {childNoun}{children.length === 1 ? '' : 's'}</div>}
+            </td>
+            <td className="e-rowcell" style={{ textAlign: 'center' }} title={multipleAllowed ? '' : context === 'column' ? 'Each cell of a column holds one value.' : 'Table rows always repeat.'}>
+              <CheckBoxComponent
+                checked={Boolean(field.multipleItems) && multipleAllowed}
+                disabled={!multipleAllowed}
+                aria-label={`${label} allows multiple items`}
+                change={(args: { checked?: boolean }) => updateField(path, { multipleItems: Boolean(args.checked) })}
+              />
+            </td>
+            <td className="e-rowcell" style={{ textAlign: 'center' }}>
+              <CheckBoxComponent
+                checked={Boolean(field.required)}
+                disabled={false}
+                aria-label={`${label} required`}
+                change={(args: { checked?: boolean }) => updateField(path, { required: Boolean(args.checked) })}
+              />
+            </td>
+            <td className="e-rowcell">
+              <TextBoxComponent
+                value={toHint(field)}
+                placeholder="Enter description..."
+                readonly={false}
+                cssClass="w-full"
+                htmlAttributes={{ 'aria-label': `Description for ${label}` }}
+                change={(args: { value?: string }) => updateField(path, { hint: args.value ?? '', description: args.value ?? '' })}
+              />
+            </td>
+            <td className="e-rowcell" style={{ whiteSpace: 'nowrap' }}>
+              <span style={{ display: 'inline-flex', gap: 4, flexWrap: 'wrap', justifyContent: 'center' }}>
+                <ButtonComponent type="button" cssClass="e-flat" disabled={index === 0} onClick={() => setFields(moveField(fields, path, -1))} aria-label={`Move ${label} up`}>↑</ButtonComponent>
+                <ButtonComponent type="button" cssClass="e-flat" disabled={index === siblingCount - 1} onClick={() => setFields(moveField(fields, path, 1))} aria-label={`Move ${label} down`}>↓</ButtonComponent>
+                {container && (
+                  <ButtonComponent
+                    type="button"
+                    cssClass="e-outline"
+                    onClick={() => openAddField({ parentPath: path, context: type === 'table' ? 'column' : 'group', parentName: label })}
+                    aria-label={`Add ${childNoun} to ${label}`}
+                  >{type === 'table' ? 'Add column' : 'Add field'}</ButtonComponent>
+                )}
+                <ButtonComponent type="button" cssClass="e-outline" onClick={() => removeField(path)} aria-label={`Delete ${label}`}>Delete</ButtonComponent>
+              </span>
+            </td>
+          </tr>
+          {expanded && renderRows(children, path, depth + 1, type)}
+        </Fragment>
+      );
+    });
+  }
 
   return (
     <section aria-label="Schema editor" className="schema-editor">
@@ -371,82 +503,22 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
             fields.length === 0 ? (
               <section className="schema-editor__empty" aria-label="Schema fields empty state">
                 <p>No Fields Configured</p>
-                <ButtonComponent type="button" cssClass="e-primary" onClick={openAddField}>Add Field</ButtonComponent>
+                <ButtonComponent type="button" cssClass="e-primary" onClick={() => openAddField()}>Add Field</ButtonComponent>
               </section>
             ) : (
               <>
                 <table role="grid" className="schema-editor__grid e-grid" style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <thead>
                     <tr>
-                      {['Field Name', 'Display Name', 'Field Type', 'Required', 'Description', 'Actions'].map((header) => (
+                      {['Field Name', 'Display Name', 'Field Type', 'Multiple Items', 'Required', 'Description', 'Actions'].map((header) => (
                         <th key={header} scope="col" style={{ textAlign: 'left', padding: '8px 16px', borderBottom: '1px solid #e5e7eb' }}>{header}</th>
                       ))}
                     </tr>
                   </thead>
-                  <tbody>
-                    {fields.map((field) => (
-                      <tr key={field.__rowId} style={{ borderBottom: '1px solid #e5e7eb' }}>
-                        <td className="e-rowcell">
-                          <TextBoxComponent
-                            value={String(field.name ?? '')}
-                            readonly={false}
-                            cssClass="mono w-full font-medium"
-                            htmlAttributes={{ 'aria-label': `Name of ${field.name || 'new field'}` }}
-                            change={(args: { value?: string }) => updateField(field.__rowId, { name: args.value ?? '' })}
-                          />
-                        </td>
-                        <td className="e-rowcell">
-                          <TextBoxComponent
-                            value={String(field.displayName ?? '')}
-                            readonly={false}
-                            cssClass="w-full"
-                            htmlAttributes={{ 'aria-label': `Display Name of ${field.name || 'new field'}` }}
-                            change={(args: { value?: string }) => updateField(field.__rowId, { displayName: args.value ?? '' })}
-                          />
-                        </td>
-                        <td className="e-rowcell">
-                          <DropDownListComponent
-                            dataSource={fieldTypeOptions()}
-                            fields={{ text: 'label', value: 'value' }}
-                            value={normalizeFieldType(field.type)}
-                            readonly={false}
-                            htmlAttributes={{ 'aria-label': `Type of ${field.name}` }}
-                            change={(args: { value?: string | number | boolean | null }) => updateField(field.__rowId, { type: String(args.value ?? 'string') })}
-                            cssClass="w-full"
-                          />
-                        </td>
-                        <td className="e-rowcell" style={{ textAlign: 'center' }}>
-                          <CheckBoxComponent
-                            checked={Boolean(field.required)}
-                            disabled={false}
-                            aria-label={`${field.name} required`}
-                            change={(args: { checked?: boolean }) => updateField(field.__rowId, { required: Boolean(args.checked) })}
-                          />
-                        </td>
-                        <td className="e-rowcell">
-                          <TextBoxComponent
-                            value={toHint(field)}
-                            placeholder="Enter description..."
-                            readonly={false}
-                            cssClass="w-full"
-                            htmlAttributes={{ 'aria-label': `Description for ${field.name}` }}
-                            change={(args: { value?: string }) => updateField(field.__rowId, { hint: args.value ?? '', description: args.value ?? '' })}
-                          />
-                        </td>
-                        <td className="e-rowcell" style={{ textAlign: 'center' }}>
-                          <ButtonComponent
-                            type="button"
-                            cssClass="e-outline"
-                            onClick={() => removeField(field.__rowId)}
-                            aria-label={`Delete ${field.name}`}
-                          >Delete</ButtonComponent>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
+                  <tbody>{renderRows(fields, [], 0, null)}</tbody>
                 </table>
                 <div className="schema-editor__panel-actions" style={{ marginTop: 12 }}>
-                  <ButtonComponent type="button" cssClass="e-primary" onClick={openAddField}>Add Field</ButtonComponent>
+                  <ButtonComponent type="button" cssClass="e-primary" onClick={() => openAddField()}>Add Field</ButtonComponent>
                 </div>
               </>
             )
@@ -476,7 +548,7 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
       </div>
 
       {showAddField && (
-        <AddFieldDialog newField={newField} setNewField={setNewField} typeOverridden={typeOverridden} setTypeOverridden={setTypeOverridden} onAdd={addField} onCancel={closeAddField} />
+        <AddFieldDialog newField={newField} setNewField={setNewField} typeOverridden={typeOverridden} setTypeOverridden={setTypeOverridden} onAdd={addField} onCancel={closeAddField} context={addTarget.context} parentName={addTarget.parentName} />
       )}
 
       {confirmDiscard && (

@@ -72,6 +72,18 @@ Governance clarification: system packages remain platform-owned and are governed
 - F1 Schema Catalog, Package Workspace, designers, creation, import, export, enable and disable, as in client-specification sections 5 to 13.
 - **Acceptance:** none now. Each item is BLOCKED until its server dependency exists (Dependencies). The client must not assume a package registry, persistence or CRUD API.
 
+## R5 Tables, Groups and Multiple Items in the Schema Editor
+Follows server FR-7D.1 and the ABBYY Vantage field model.
+- F1 The schema grid is a tree. A Table row lists its columns, and a Group row its fields, as indented rows beneath it; columns never appear as top-level rows. Tables and groups start expanded and can be collapsed and expanded.
+- F2 The grid has a "Multiple Items" column ("Allow multiple items"). It is enabled for simple fields and groups and disabled, with an explanation, for tables and table columns.
+- F3 Column type choices are simple types only (String, Number, Currency, Date, Boolean, Address). Top-level fields and group members can also be Table or Group. `object` is labelled "Group"; `array` is labelled "Array (legacy)" and offered only on a field that already uses it.
+- F4 Each Table row has "Add column" and each Group row "Add field"; every row has move up, move down and Delete. Nested rows are labelled by dotted path, for example `Name of LineItems.Quantity`.
+- F5 The Add Field dialog has "Allow multiple items" where allowed, and a Columns (table) or Fields (group) list when the type is Table or Group. A new table starts with columns suggested by its name (line items, transactions) or one `Column1`. Names typed for a column never turn it into a table.
+- F6 Changing a Table or Group to a simple type asks for confirmation before its columns or fields are removed. Changing a field to Table or Group gives it a starting column or field.
+- F7 Before save the client checks the FR-7D.1 rules and shows every problem with its dotted path; the server repeats the checks. Display order is renumbered by position at every level on save.
+- F8 The API translator converts `type`/`hint` to `dataType`/`hints` at every level and back.
+- **Acceptance:** `SchemaTableColumns.test.tsx` and `schemaFieldStructure.test.ts` pass, and the existing schema editor tests pass with the new "Multiple Items" header.
+
 # Server Requirements (Client Assumptions Only)
 
 - **SR-1** Metadata fields on Repository, Review Queue and Review Workspace, and Viewer DTOs are as in S005R FR-12 (additive, camelCase). Confidence is 0.0 to 1.0.
@@ -130,3 +142,9 @@ None yet.
 | R2 | 15.2, 15.3, 15.4 |
 | R3 | 2, 19 |
 | R4, Dependencies | 1.5, 23 |
+
+# Implementation Log
+
+| Task | Date | Change | Gates |
+|---|---|---|---|
+| IDP-1001 | 2026-12-01 | R5: tree grid with nested table columns and group fields, Multiple Items column, Add column / Add field, move up/down, Add Field dialog with Allow multiple items and Columns/Fields list, nested validation and translation, tests | See PR |

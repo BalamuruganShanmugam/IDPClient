@@ -10,28 +10,35 @@ const TRANSFORM_FROM_SERVER = Object.fromEntries(Object.entries(TRANSFORM_TO_SER
 
 const isRec = (v: unknown): v is Rec => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 
+// Columns of a table and fields of a group (`children`) are translated the same way as top-level fields.
+function fieldToServer(raw: unknown): Rec {
+  const { type, hint, description, __rowId, children, ...rest } = raw as Rec;
+  const text = typeof hint === 'string' && hint ? hint : typeof description === 'string' ? description : '';
+  const out: Rec = { ...rest, dataType: rest.dataType ?? type };
+  if (text) out.hints = [text];
+  if (Array.isArray(children)) out.children = children.map(fieldToServer);
+  return out;
+}
+
+function fieldFromServer(raw: unknown): Rec {
+  const { dataType, hints, children, ...rest } = raw as Rec;
+  const hint = Array.isArray(hints) && typeof hints[0] === 'string' ? hints[0] : (rest.hint as string | undefined);
+  const out: Rec = { ...rest, type: rest.type ?? dataType };
+  if (hint) { out.hint = hint; out.description = hint; }
+  // The server always sends `children`; an empty list on a simple field is noise in the editor and the JSON view.
+  if (Array.isArray(children) && children.length > 0) out.children = children.map(fieldFromServer);
+  if (out.multipleItems === false) delete out.multipleItems;
+  return out;
+}
+
 export function schemaToServer(content: unknown): unknown {
   if (!isRec(content) || !Array.isArray(content.fields)) return content;
-  const fields = content.fields.map((raw) => {
-    const { type, hint, description, __rowId, ...rest } = raw as Rec;
-    const text = typeof hint === 'string' && hint ? hint : typeof description === 'string' ? description : '';
-    const out: Rec = { ...rest, dataType: rest.dataType ?? type };
-    if (text) out.hints = [text];
-    return out;
-  });
-  return { ...content, fields };
+  return { ...content, fields: content.fields.map(fieldToServer) };
 }
 
 export function schemaFromServer(content: Rec | undefined): Rec | undefined {
   if (!content || !Array.isArray(content.fields)) return content;
-  const fields = content.fields.map((raw) => {
-    const { dataType, hints, ...rest } = raw as Rec;
-    const hint = Array.isArray(hints) && typeof hints[0] === 'string' ? hints[0] : (rest.hint as string | undefined);
-    const out: Rec = { ...rest, type: rest.type ?? dataType };
-    if (hint) { out.hint = hint; out.description = hint; }
-    return out;
-  });
-  return { ...content, fields };
+  return { ...content, fields: content.fields.map(fieldFromServer) };
 }
 
 function mapTransforms(content: unknown, table: Record<string, string>): unknown {

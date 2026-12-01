@@ -58,7 +58,7 @@ describe('SchemaPackageEditor', () => {
     const tree = screen.getByRole('navigation', { name: 'Package files' });
     for (const file of ['Schema', 'Classifier', 'Validation', 'Export Mapping']) expect(within(tree).getByRole('button', { name: file })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Fields and rules' })).toBeInTheDocument();
-    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Field Name', 'Display Name', 'Field Type', 'Required', 'Description', 'Actions']);
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Field Name', 'Display Name', 'Field Type', 'Multiple Items', 'Required', 'Description', 'Actions']);
   });
 
   it('loads schema content from package details endpoint only', async () => {
