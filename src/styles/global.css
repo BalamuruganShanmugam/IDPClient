@@ -3661,30 +3661,16 @@ textarea {
 .upload-batch-summary { display: grid; gap: 10px; padding: 12px 14px; margin-bottom: 16px; border-radius: 10px; background: #f4f7fb; border: 1px solid #d8e1f0; }
 .upload-batch-summary .row { display: flex; gap: 8px; }
 
-/* Review data form (ABBYY Vantage Manual Review style, S005R FR-7D.1): tables, groups, multiple-items fields, rule errors. */
+/* Review data form (S005R FR-7D.1, IDP-1004): schema fields, table cells as flat cards with their row, groups, rule errors. */
+.review-form__rows { display: flex; flex-direction: column; gap: 8px; }
 .review-form { display: flex; flex-direction: column; gap: 10px; }
-.review-form__group, .review-form__table { border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
+.review-form__group { border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
 .review-form__children { display: flex; flex-direction: column; gap: 8px; padding: 0 8px 8px; }
-.review-form__table-head { display: flex; align-items: center; gap: 8px; padding-right: 8px; }
 .review-form__toggle { flex: 1; display: flex; align-items: baseline; gap: 4px; width: 100%; padding: 8px; border: 0; background: none; text-align: left; font: inherit; cursor: pointer; color: inherit; }
-.review-form__toggle:focus-visible, .review-form__grid input:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.review-form__toggle:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .review-form__name { font-weight: 600; }
 .review-form__toggle--error .review-form__name, .review-form__error-flag { color: var(--danger, #c62828); }
 .review-form__required { color: var(--danger, #c62828); }
-.review-form__menu { position: relative; }
-.review-form__menu-panel { position: absolute; right: 0; z-index: 5; display: flex; flex-direction: column; gap: 4px; min-width: 200px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
-.review-form__grid-wrap { overflow-x: auto; padding: 0 8px 8px; }
-.review-form__grid { width: 100%; border-collapse: collapse; font-size: 13px; }
-.review-form__grid th, .review-form__grid td { border: 1px solid var(--border); padding: 0; text-align: left; }
-.review-form__grid th { padding: 4px 6px; font-weight: 600; color: var(--muted); }
-.review-form__grid input { width: 100%; min-width: 80px; padding: 4px 6px; border: 0; background: transparent; font: inherit; color: inherit; }
-.review-form__cell--low { background: rgba(198, 40, 40, 0.06); }
-.review-form__cell--medium { background: rgba(245, 166, 35, 0.08); }
-.review-form__cell--error { box-shadow: inset 0 0 0 2px var(--danger, #c62828); }
-.review-form__cell--selected { box-shadow: inset 0 0 0 2px var(--brand); }
-.review-form__cell--dirty input { font-style: italic; }
-.review-form__cell--empty { padding: 4px 6px; color: var(--muted); }
-.review-form__empty { padding: 0 8px 8px; margin: 0; }
 .extraction-card--rule-error { border-color: var(--danger, #c62828); }
 .extraction-card__rule-message { display: block; }
 .extraction-card__context { display: block; font-size: 12px; }

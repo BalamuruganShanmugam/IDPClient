@@ -100,12 +100,12 @@ The Review module is the Human Validation Center. Reviewers work four queues (Ne
 
 # R-ABBYY Structured Data Form (IDP-1003)
 Follows ABBYY Vantage Manual Review on the S005R FR-7D.1 schema, using the workspace `structure` and the fields' `schemaPath`, `rowIndex` and `required` (server FR-7D.2).
-- F1 With a structure, the Extraction panel shows a data form in schema order: simple fields as cards, multiple-items fields as value lists, groups as collapsible sections, tables as grids (one row per table row; a repeating group's simple members as a grid, one row per item). Fields that match no schema field are listed under "Other fields". Search or a filter other than All Fields shows the flat list, with the table and row of each placed field.
-- F2 Tables start collapsed when no cell needs checking (no low-confidence or unreviewed value, no rule error, no empty required cell) and open on click, with Space, or when one of their cells is selected (from the form, the error list or the document image).
-- F3 Empty columns are hidden when some columns have values and others do not, except a column holding an error. The Columns menu shows or hides each column and has "Always show all columns".
+- F1 With a structure, the Extraction panel shows only schema fields (server FR-7D.3), in schema order: simple fields as cards, multiple-items fields as value lists, groups as collapsible sections. A field that was not extracted is shown only when the schema marks it required ("Not extracted. This field is required."); a group with nothing to show is hidden. Fields that match no schema field are not shown, searched or counted. Search or a filter other than All Fields shows the flat list of schema fields, with the table and row of each table cell.
+- F2 Tables are not shown as grids: each table cell is a card in row order, labelled with its table and row ("Line Items · Row 2 · Amount"); a repeating group's members likewise ("Accounts · Item 2 · Account Number"). No column menu.
+- F3 The document viewer highlights only the fields the pane shows.
 - F4 Required fields and columns carry `*`. An empty required field, a rule error or a draft error marks the field red; a group's name turns red with "Has errors" when anything inside it does.
 - F5 Rule errors from `validation.issues` are listed under the form; each entry selects and focuses its field. Each field also shows its rule messages.
-- F6 "Next error" moves through format errors (fields still needing review) first and rule errors second, in form order, wrapping around, and focuses the field. Arrow keys move between table cells; Tab and Shift+Tab move between elements.
+- F6 "Next error" moves through format errors (fields still needing review) first and rule errors second, in form order, wrapping around, and focuses the field. Tab and Shift+Tab move between elements.
 - Not included: adding or deleting table rows (drafts can only change existing fields), drawing field regions, per-character confidence, changing the document type.
 - **Acceptance:** `test/components/structuredReviewForm.test.tsx` passes and the existing review-workspace tests pass.
 
@@ -184,3 +184,4 @@ Every requirement, constraint and decision above is cited from an approved sourc
 | Task | Date | Change | Gates |
 |---|---|---|---|
 | IDP-1003 | 2026-12-01 | R-ABBYY structured data form: tables, groups, multiple-items fields, column hiding and menu, required markers, rule-error list, Next error, arrow-key grid navigation | See PR |
+| IDP-1004 | 2026-12-01 | Review pane: schema fields only, unextracted optional fields hidden, table cells as flat cards with table and row, no grid or column menu, viewer highlights only shown fields | See PR |

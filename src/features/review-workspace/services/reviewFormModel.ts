@@ -1,5 +1,5 @@
-// Data form model for the review workspace, following ABBYY Vantage Manual Review: the schema's tables are grids, groups are
-// sections, multiple-items fields are value lists, and every field keeps its place in the schema (S005R FR-7D.1).
+// Data form model for the review workspace (S005R FR-7D.1, IDP-1004): fields in schema order, table cells as flat cards labelled
+// with their row, groups as sections, multiple-items fields as value lists. Only schema fields are shown (FR-7D.3).
 import type { ReviewSchemaNode, ReviewValidationIssue } from '../types/review';
 import type { ReviewFieldCard } from '../components/ExtractionReviewPanel';
 import { toFieldReviewStatus } from '../fieldReview/fieldReview';
@@ -9,8 +9,8 @@ export type TableRow = { rowIndex: number; cells: Record<string, ReviewFieldCard
 export type FormNode =
   | { kind: 'field'; node: ReviewSchemaNode; field: ReviewFieldCard | null }
   | { kind: 'multiple'; node: ReviewSchemaNode; items: ReviewFieldCard[] }
-  /** A table, or the simple members of a repeating group (one row per group item). */
-  | { kind: 'table'; node: ReviewSchemaNode; columns: ReviewSchemaNode[]; rows: TableRow[] }
+  /** A table, or the simple members of a repeating group (one row per group item); shown as flat cards labelled with the row. */
+  | { kind: 'table'; node: ReviewSchemaNode; columns: ReviewSchemaNode[]; rows: TableRow[]; tableTitle: string; rowNoun: 'Row' | 'Item' }
   | { kind: 'group'; node: ReviewSchemaNode; children: FormNode[] };
 
 export type FormModel = { nodes: FormNode[]; unplaced: ReviewFieldCard[] };
@@ -42,13 +42,13 @@ export function buildFormModel(structure: ReviewSchemaNode[], fields: ReviewFiel
   }
 
   const toNode = (node: ReviewSchemaNode): FormNode => {
-    if (node.kind === 'table') return { kind: 'table', node, columns: node.children, rows: rowsOf(node.children, placed) };
+    if (node.kind === 'table') return { kind: 'table', node, columns: node.children, rows: rowsOf(node.children, placed), tableTitle: node.displayName || node.name, rowNoun: 'Row' };
     if (node.kind === 'multiple') return { kind: 'multiple', node, items: [...(placed.get(node.path) ?? [])].sort(byRow) };
     if (node.kind === 'group') {
       const simple = node.children.filter((c) => c.kind === 'field');
       const nested = node.children.filter((c) => c.kind !== 'field').map(toNode);
       const children: FormNode[] = node.multipleItems
-        ? [...(simple.length > 0 ? [{ kind: 'table' as const, node: { ...node, children: simple }, columns: simple, rows: rowsOf(simple, placed) }] : []), ...nested]
+        ? [...(simple.length > 0 ? [{ kind: 'table' as const, node: { ...node, children: simple }, columns: simple, rows: rowsOf(simple, placed), tableTitle: node.displayName || node.name, rowNoun: 'Item' as const }] : []), ...nested]
         : [...simple.map(toNode), ...nested];
       return { kind: 'group', node, children };
     }
@@ -61,7 +61,28 @@ export function buildFormModel(structure: ReviewSchemaNode[], fields: ReviewFiel
   return { nodes, unplaced };
 }
 
-/** Every field card in data-form order: the order an operator moves through the form. */
+/** "Line Items · Row 2 · Amount": where a table cell sits, since the review pane shows no grid. */
+export function rowLabel(tableTitle: string, rowNoun: string, rowIndex: number, column: string): string {
+  return `${tableTitle} · ${rowNoun} ${rowIndex} · ${column}`;
+}
+
+/** Whether the data form shows the node: a field that was not extracted only when required, and a section only when it shows something. */
+export function isNodeShown(node: FormNode): boolean {
+  if (node.kind === 'field') return Boolean(node.field) || node.node.required;
+  if (node.kind === 'multiple') return node.items.length > 0 || node.node.required;
+  if (node.kind === 'table') return node.rows.length > 0;
+  return node.children.some(isNodeShown);
+}
+
+/**
+ * The fields the review pane and the document highlights use: with a schema structure, only fields placed on it (FR-7D.3).
+ * The server already sends only these; this keeps an older server's extra fields off the screen too.
+ */
+export function reviewableFields<T extends { schemaPath?: string | null }>(fields: T[], structure: ReviewSchemaNode[]): T[] {
+  return structure.length > 0 ? fields.filter((f) => Boolean(f.schemaPath)) : fields;
+}
+
+/** Every shown field card in data-form order: the order an operator moves through the form. */
 export function formOrder(model: FormModel): ReviewFieldCard[] {
   const out: ReviewFieldCard[] = [];
   const visit = (node: FormNode) => {
@@ -71,7 +92,6 @@ export function formOrder(model: FormModel): ReviewFieldCard[] {
     else node.children.forEach(visit);
   };
   model.nodes.forEach(visit);
-  out.push(...model.unplaced);
   return out;
 }
 
@@ -110,26 +130,7 @@ export function nextError(sequence: ReviewFieldCard[], selectedFieldId?: string 
 
 const hasValue = (card: ReviewFieldCard | undefined) => Boolean(card && (card.fieldValue ?? '').trim());
 
-/**
- * Visible table columns. ABBYY's default: if every column has a value, or every column is empty, all are shown; otherwise empty
- * columns are hidden, except a column that holds an error. "Always show all columns" shows them all; columns the operator turned
- * off in the column menu are hidden.
- */
-export function visibleColumns(
-  columns: ReviewSchemaNode[],
-  rows: TableRow[],
-  options: { alwaysShowAll: boolean; hidden: ReadonlySet<string>; hasError: (card: ReviewFieldCard) => boolean },
-): ReviewSchemaNode[] {
-  const shown = columns.filter((c) => !options.hidden.has(c.path));
-  if (options.alwaysShowAll) return shown;
-  const filled = (c: ReviewSchemaNode) => rows.some((r) => hasValue(r.cells[c.path]));
-  const errored = (c: ReviewSchemaNode) => rows.some((r) => r.cells[c.path] && options.hasError(r.cells[c.path]));
-  const withValues = columns.filter(filled).length;
-  if (withValues === 0 || withValues === columns.length) return shown;
-  return shown.filter((c) => filled(c) || errored(c));
-}
-
-/** True when anything inside the node needs the operator: used to collapse clean tables and to mark a group's name red. */
+/** True when anything inside the node needs the operator: used to mark a group's name red. */
 export function nodeHasError(node: FormNode, hasError: (card: ReviewFieldCard) => boolean): boolean {
   if (node.kind === 'field') return node.node.required ? !node.field || !hasValue(node.field) || hasError(node.field) : Boolean(node.field && hasError(node.field));
   if (node.kind === 'multiple') return node.items.some(hasError);
@@ -155,7 +156,7 @@ export function containersOf(model: FormModel, fieldId: string): string[] {
       return false;
     }
     if (node.kind === 'table') {
-      if (node.rows.some((r) => Object.values(r.cells).some((c) => c.fieldId === fieldId))) { found.push(...trail, `${node.node.path}#table`); return true; }
+      if (node.rows.some((r) => Object.values(r.cells).some((c) => c.fieldId === fieldId))) { found.push(...trail); return true; }
       return false;
     }
     return node.children.some((child) => visit(child, [...trail, node.node.path]));

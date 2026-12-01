@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FIELD_REVIEW_PRESENTATION, toFieldReviewStatus, type FieldReviewStatus } from '../fieldReview/fieldReview';
 import type { ReviewSchemaNode, ReviewValidationIssue } from '../types/review';
-import { buildFormModel, errorSequence, formOrder, hasFormatError, issuesFor, nextError } from '../services/reviewFormModel';
+import { buildFormModel, errorSequence, formOrder, hasFormatError, issuesFor, nextError, reviewableFields } from '../services/reviewFormModel';
 import { StructuredReviewForm } from './StructuredReviewForm';
 
 export type ReviewFieldCard = {
@@ -99,12 +99,13 @@ export function ExtractionReviewPanel({
   const inputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const [focusRequest, setFocusRequest] = useState<{ id: string; seq: number } | null>(null);
 
-  const model = useMemo(() => buildFormModel(structure, fields), [structure, fields]);
-  const ordered = useMemo(() => (structure.length > 0 ? formOrder(model) : fields), [structure.length, model, fields]);
+  // With a schema, only its fields are reviewed (FR-7D.3); fields outside it are not shown, searched or counted.
+  const shown = useMemo(() => reviewableFields(fields, structure), [fields, structure]);
+  const model = useMemo(() => buildFormModel(structure, shown), [structure, shown]);
+  const ordered = useMemo(() => (structure.length > 0 ? formOrder(model) : shown), [structure.length, model, shown]);
   const sequence = useMemo(() => errorSequence(ordered, issues), [ordered, issues]);
   const ruleMessages = (field: ReviewFieldCard) => issuesFor(field, issues).map((i) => i.message);
   const hasError = (field: ReviewFieldCard) => hasFormatError(field) || ruleMessages(field).length > 0 || Boolean(fieldErrors[field.fieldId] ?? fieldErrors[field.fieldName]);
-  const errorText = (field: ReviewFieldCard) => [fieldErrors[field.fieldId] ?? fieldErrors[field.fieldName], ...ruleMessages(field)].filter(Boolean).join(' ') || null;
   const structured = structure.length > 0 && filter === 'all' && !search.trim();
 
   // ABBYY navigation: format errors first, then rule errors, in data-form order.
@@ -118,13 +119,14 @@ export function ExtractionReviewPanel({
     input?.focus();
   }, [focusRequest]);
   const issueTarget = (issue: ReviewValidationIssue) => ordered.find((f) => issuesFor(f, [issue]).length > 0) ?? null;
-  const pathLabel = (field: ReviewFieldCard) => (field.schemaPath && field.rowIndex ? `${field.schemaPath.split('.').slice(0, -1).join('.') || field.schemaPath} row ${field.rowIndex}` : null);
+  // In the flat list (search or filter), a table cell says which table and row it belongs to.
+  const pathLabel = (field: ReviewFieldCard) => (field.schemaPath && field.rowIndex ? `${field.schemaPath.split('.').slice(0, -1).join('.') || field.schemaPath} · Row ${field.rowIndex}` : null);
 
   const visible = useMemo(() => {
     const term = search.trim().toLowerCase();
-    return fields.filter((f) => matches(f, filter)
+    return shown.filter((f) => matches(f, filter)
       && (!term || f.fieldName.toLowerCase().includes(term) || (f.fieldValue ?? '').toLowerCase().includes(term)));
-  }, [fields, filter, search]);
+  }, [shown, filter, search]);
 
   // Viewer -> Extraction: bring the selected card into view (works for first/middle/last of long lists).
   useEffect(() => {
@@ -266,13 +268,8 @@ export function ExtractionReviewPanel({
           <StructuredReviewForm
             model={model}
             selectedFieldId={selectedFieldId}
-            editable={editable}
-            saving={saving}
             hasError={hasError}
-            errorText={errorText}
             renderCard={(field, label, required) => renderCard(field, label, required)}
-            onSelect={onSelect}
-            onChange={onChange}
           />
         ) : visible.map((field) => renderCard(field, field.fieldName, Boolean(field.required)))}
       </div>

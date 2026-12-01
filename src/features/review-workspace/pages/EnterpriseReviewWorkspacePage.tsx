@@ -24,6 +24,7 @@ import { ReviewProgressWidget } from '../components/ReviewProgressWidget';
 // HIDDEN (Integration module not complete): export UI is commented out, not removed. Re-enable together with the Integration module.
 // import { ExportInformation } from '../fieldReview/ExportInformation';
 import { liveReviewState, resolveWithAction } from '../fieldReview/fieldReview';
+import { reviewableFields } from '../services/reviewFormModel';
 import { COMPLETION_MESSAGES, PENDING_MESSAGES, outcomeErrorMessage, reviewQueueUrl, saveDraftNotice } from '../hooks/reviewCompletion';
 import { ReviewLockBanner } from '../components/ReviewLockBanner';
 import { usePermissions } from '../permissions/usePermissions';
@@ -148,7 +149,8 @@ export function EnterpriseReviewWorkspacePage() {
   }
 
   // Show what the reviewer typed over the server value, and mark those fields as modified.
-  const fieldCards: ReviewFieldCard[] = data.fields.map((field) => (
+  // Only the schema's fields are reviewed and highlighted on the document (FR-7D.3); the server already sends only those.
+  const fieldCards: ReviewFieldCard[] = reviewableFields(data.fields, data.structure).map((field) => (
     field.fieldId in draft.draftValues
       ? { ...field, fieldValue: draft.draftValues[field.fieldId], isDirty: true }
       : { ...field, reviewStatus: resolveWithAction(resolveFieldStatus(field), draft.resolvedActions[field.fieldId]) }
