@@ -242,7 +242,7 @@ export function DestinationWizard({ kind, initialName = '', initialConfig, onCan
               <input id="dw-table" type="text" className="mono" value={mcfg.table ?? ''} onChange={(e) => mset('table', e.target.value)} /></div>
           </div>
         </div>
-        <DatabaseMapping fields={schemas.fields} cfg={mcfg} set={mset} columns={columns} busy={busy} onDiscover={() => { void discoverNow(); }} />
+        <DatabaseMapping fields={schemas.fields} childSources={schemas.childSources} cfg={mcfg} set={mset} columns={columns} busy={busy} onDiscover={() => { void discoverNow(); }} />
       </>
     );
   } else if (step === 1) {

@@ -30,7 +30,8 @@ export function validate(kind: DestinationKind, name: string, cfg: Record<string
     for (const [schema, m] of Object.entries(readMappings(cfg))) {
       const merged = { ...cfg, ...m };
       if (!isIdentifier((m.table ?? '').trim())) return `${schema}: enter a table name (letters, numbers and underscores).`;
-      const problem = validateColumnNames(merged) ?? validateLineItems(merged);
+      // A mapping with child tables (one per schema table, group or multiple-items field) replaces the single line-items table.
+      const problem = validateColumnNames(merged) ?? (merged.childTables ? validateChildTables(merged) : validateLineItems(merged));
       if (problem) return `${schema}: ${problem}`;
     }
   }
@@ -139,7 +140,7 @@ export function validateColumnNames(cfg: Record<string, string>): string | null 
 }
 
 /** Per-document-schema table settings. One database connection holds one of these for each schema. */
-export const MAPPING_KEYS = ['mode', 'table', 'columnMap', 'columnNames', 'columnFormats', 'addMissingColumns', 'lineItemsTable', 'lineItemsKey', 'linkField', 'lineItemsMap', 'lineItemsFormats'];
+export const MAPPING_KEYS = ['mode', 'table', 'columnMap', 'columnNames', 'columnFormats', 'addMissingColumns', 'lineItemsTable', 'lineItemsKey', 'linkField', 'lineItemsMap', 'lineItemsFormats', 'childTables'];
 
 export function readMappings(cfg: Record<string, string>): Record<string, Record<string, string>> {
   try { return JSON.parse(cfg.schemaMappings || '{}') as Record<string, Record<string, string>>; } catch { return {}; }
@@ -166,4 +167,83 @@ export function setMappingKey(cfg: Record<string, string>, schema: string, key: 
   const all = readMappings(cfg);
   all[schema] = { ...defaultMapping(schema), ...all[schema], [key]: value };
   return JSON.stringify(all);
+}
+
+/**
+ * Child tables, following ABBYY FlexiCapture database export: every schema table, group and multiple-items field is exported to
+ * its own table, one row per table row or item, linked to the main row by the document key (linkField) written to `keyColumn`.
+ * Stored in "childTables" keyed by the schema path of the source. An empty `table` skips that source.
+ */
+export type ChildTableSetting = { table: string; keyColumn: string; columnMap: Record<string, string>; formats: Record<string, string> };
+export type ChildSourceRef = { name: string; columns: { name: string }[] };
+
+export function readChildTables(cfg: Record<string, string>): Record<string, ChildTableSetting> {
+  try { return JSON.parse(cfg.childTables || '{}') as Record<string, ChildTableSetting>; } catch { return {}; }
+}
+
+const normalizeName = (v: string) => v.replace(/[^A-Za-z0-9]/g, '').toLowerCase();
+
+/** Starting settings for a source, named like ABBYY's automatic tables: after the main table and the schema part. */
+export function defaultChildTable(cfg: Record<string, string>, source: ChildSourceRef): ChildTableSetting {
+  return {
+    table: `${cfg.table?.trim() || 'Documents'}_${safeTableName(source.name)}`.slice(0, 64),
+    keyColumn: suggestColumn(cfg.linkField || 'invoiceNumber'),
+    columnMap: Object.fromEntries(source.columns.map((c) => [c.name, suggestColumn(c.name)])),
+    formats: {},
+  };
+}
+
+/**
+ * Child-table settings for every source of the schema. A source never set up gets its defaults; the first table source of a
+ * mapping saved before child tables keeps that mapping's line-items table, key and columns, so existing deliveries keep their target.
+ */
+export function initialChildTables(cfg: Record<string, string>, sources: ChildSourceRef[]): Record<string, ChildTableSetting> {
+  const stored = readChildTables(cfg);
+  const legacyMap = readJsonMap(cfg, 'lineItemsMap');
+  const legacyFormats = readJsonMap(cfg, 'lineItemsFormats');
+  const legacySource = cfg.childTables ? undefined : sources.find((s) => s.columns.length > 1 && /items$/i.test(s.name)) ?? sources.find((s) => s.columns.length > 1);
+  const result: Record<string, ChildTableSetting> = {};
+  for (const source of sources) {
+    if (stored[source.name]) { result[source.name] = stored[source.name]; continue; }
+    const base = defaultChildTable(cfg, source);
+    if (source === legacySource && cfg.lineItemsTable?.trim()) {
+      const columnMap: Record<string, string> = {};
+      const formats: Record<string, string> = {};
+      for (const column of source.columns) {
+        const legacyKey = Object.keys(legacyMap).find((k) => normalizeName(k) === normalizeName(column.name));
+        columnMap[column.name] = legacyKey ? legacyMap[legacyKey] : '';
+        if (legacyKey && legacyFormats[legacyKey]) formats[column.name] = legacyFormats[legacyKey];
+      }
+      result[source.name] = { table: cfg.lineItemsTable.trim(), keyColumn: cfg.lineItemsKey?.trim() || base.keyColumn, columnMap, formats };
+    } else {
+      result[source.name] = base;
+    }
+  }
+  return result;
+}
+
+export function setChildTable(cfg: Record<string, string>, source: string, patch: Partial<ChildTableSetting>): string {
+  const all = readChildTables(cfg);
+  const current = all[source] ?? { table: '', keyColumn: '', columnMap: {}, formats: {} };
+  all[source] = { ...current, ...patch };
+  return JSON.stringify(all);
+}
+
+/** Returns a message when a child table that will be written is incomplete or unsafe. */
+export function validateChildTables(cfg: Record<string, string>): string | null {
+  const tables = new Set<string>();
+  for (const [source, setting] of Object.entries(readChildTables(cfg))) {
+    const table = (setting.table ?? '').trim();
+    if (!table) continue;
+    if (!isIdentifier(table)) return `${source}: table name can use letters, numbers and underscores only.`;
+    if (table.toLowerCase() === (cfg.table ?? '').trim().toLowerCase() || tables.has(table.toLowerCase())) return `${source}: use a table name of its own.`;
+    tables.add(table.toLowerCase());
+    if (!isIdentifier((setting.keyColumn ?? '').trim())) return `${source}: enter a valid key column.`;
+    const columns = Object.values(setting.columnMap ?? {}).map((c) => c.trim()).filter(Boolean);
+    if (columns.length === 0) return `${source}: map at least one field to a column, or clear the table name to skip it.`;
+    if (columns.some((c) => !isIdentifier(c))) return `${source}: column names can use letters, numbers and underscores only.`;
+    const all = [...columns, setting.keyColumn.trim()].map((c) => c.toLowerCase());
+    if (new Set(all).size !== all.length) return `${source}: each column name, including the key column, must be different.`;
+  }
+  return null;
 }

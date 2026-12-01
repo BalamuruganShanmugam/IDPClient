@@ -51,6 +51,12 @@ Integrations makes Bold IDP a two-way document platform. Documents enter through
 | IC-7 | Public mobile upload page, token from URL fragment, upload-only | CLIENTPKG-016 |
 | IC-8 | Repository shows and filters by document source; viewer header shows source | CLIENTPKG-006, CLIENTPKG-011 |
 
+## Database destination child tables (ABBYY FlexiCapture database export model)
+- The field mapping step shows one section per schema table, group and multiple-items field: Table (clear to skip), Key Column, and one column per field, with Format per column for existing tables. One Key Value (document field) select sets the key written to every child table. Main-table fields are only the schema's simple, single-value top-level fields.
+- Settings are stored in `childTables` of the schema mapping (server S-011 2.2.2.1). Opening a schema stores defaults for every source: table `<MainTable>_<SchemaPath>`, key column from the key field, columns named after the fields. A mapping saved before child tables carries its line-items table, key, columns and formats over to the schema's line-items table.
+- Validation: table and column names are identifiers, each child table name differs from the main table and the other child tables, the key column is valid, at least one column is mapped, and no column repeats the key column.
+- A schema with no tables, groups or multiple-items fields keeps the Line Items Table section unchanged.
+
 # Acceptance
 
 Acceptance criteria are the checklists in REQ-INTEGRATIONS-001 §12 plus the per-package acceptance criteria. A package is complete only when the conditions in `docs/integrations/Implementation-Completeness-Contract.md` §3 hold.
@@ -60,4 +66,4 @@ Acceptance criteria are the checklists in REQ-INTEGRATIONS-001 §12 plus the per
 | Task | Date | Description |
 |---|---|---|
 | T-002 | 2026-11-23 | S-009-IMPL email sources (S-009C) and watched folders (S-009D) client screens, routing, api clients, and tests. |
-
+| IDP-1002 | 2026-12-01 | Database destination child tables per schema table, group and multiple-items field (ABBYY database export model), legacy line-items carry-over, validation, tests. |
