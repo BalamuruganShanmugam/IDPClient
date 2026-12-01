@@ -5,7 +5,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { getReviewWorkspace } from '../api/reviewApi';
 import { toExtractionFieldViewModel } from '../mappers/reviewMappers';
-import type { ReviewWorkspaceResponse } from '../types/review';
+import type { ReviewSchemaNode, ReviewValidationIssue, ReviewWorkspaceResponse } from '../types/review';
 
 export const reviewQueryKeys = {
   workspace: (reviewId: string) => ['reviews', reviewId, 'workspace'] as const,
@@ -19,6 +19,10 @@ export type ReviewWorkspaceViewData = {
   viewer: ReviewWorkspaceResponse['viewer'];
   fields: ReturnType<typeof toExtractionFieldViewModel>[];
   rowVersion: string;
+  /** Schema structure for the data form; empty when the server sends none. */
+  structure: ReviewSchemaNode[];
+  /** Rule errors to list under the data form. */
+  issues: ReviewValidationIssue[];
 };
 
 export function useReviewWorkspaceViewQuery(reviewId?: string) {
@@ -33,6 +37,8 @@ export function useReviewWorkspaceViewQuery(reviewId?: string) {
         viewer: res.data.viewer,
         fields: res.data.fields.map((field) => toExtractionFieldViewModel(field)),
         rowVersion: res.etag ?? res.data.review.rowVersion,
+        structure: res.data.structure ?? [],
+        issues: res.data.validation?.issues ?? [],
       };
     },
     enabled: Boolean(reviewId),

@@ -32,6 +32,9 @@ export type ExtractionFieldViewModel = {
   originalValue: string | null;
   hasLocation: boolean;
   locationMetadata: ExtractionField['locationMetadata'];
+  schemaPath: string | null;
+  rowIndex: number | null;
+  required: boolean;
 };
 
 /** Bands per client spec §8.8: >=90 high, >=75 medium, else low; missing -> none. */
@@ -65,6 +68,9 @@ export function toExtractionFieldViewModel(
     originalValue: field.originalValue ?? field.fieldValue,
     hasLocation: field.locationMetadata !== null,
     locationMetadata: field.locationMetadata,
+    schemaPath: field.schemaPath ?? null,
+    rowIndex: field.rowIndex ?? null,
+    required: field.required ?? false,
   };
 }
 

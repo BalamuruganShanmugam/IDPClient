@@ -148,3 +148,4 @@ None yet.
 | Task | Date | Change | Gates |
 |---|---|---|---|
 | IDP-1001 | 2026-12-01 | R5: tree grid with nested table columns and group fields, Multiple Items column, Add column / Add field, move up/down, Add Field dialog with Allow multiple items and Columns/Fields list, nested validation and translation, tests | See PR |
+| IDP-1003 | 2026-12-01 | R5 rule F7: nesting limited to 3 levels and a repeating group inside a group cannot hold tables, repeating groups or multiple-items fields (ABBYY), matching server FR-7D.1 | See PR |

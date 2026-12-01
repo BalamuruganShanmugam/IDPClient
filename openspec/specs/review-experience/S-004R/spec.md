@@ -98,6 +98,17 @@ The Review module is the Human Validation Center. Reviewers work four queues (Ne
 - **SR-3** Audit paging field names to be confirmed (`S-004R-DEP-002`, non-blocking; client parser is tolerant).
 - **SR-4** `viewer.documentUrl` serves PDF bytes for authenticated GET (`S-004R-DEP-003`, non-blocking; client treats it as canonical per AC-3).
 
+# R-ABBYY Structured Data Form (IDP-1003)
+Follows ABBYY Vantage Manual Review on the S005R FR-7D.1 schema, using the workspace `structure` and the fields' `schemaPath`, `rowIndex` and `required` (server FR-7D.2).
+- F1 With a structure, the Extraction panel shows a data form in schema order: simple fields as cards, multiple-items fields as value lists, groups as collapsible sections, tables as grids (one row per table row; a repeating group's simple members as a grid, one row per item). Fields that match no schema field are listed under "Other fields". Search or a filter other than All Fields shows the flat list, with the table and row of each placed field.
+- F2 Tables start collapsed when no cell needs checking (no low-confidence or unreviewed value, no rule error, no empty required cell) and open on click, with Space, or when one of their cells is selected (from the form, the error list or the document image).
+- F3 Empty columns are hidden when some columns have values and others do not, except a column holding an error. The Columns menu shows or hides each column and has "Always show all columns".
+- F4 Required fields and columns carry `*`. An empty required field, a rule error or a draft error marks the field red; a group's name turns red with "Has errors" when anything inside it does.
+- F5 Rule errors from `validation.issues` are listed under the form; each entry selects and focuses its field. Each field also shows its rule messages.
+- F6 "Next error" moves through format errors (fields still needing review) first and rule errors second, in form order, wrapping around, and focuses the field. Arrow keys move between table cells; Tab and Shift+Tab move between elements.
+- Not included: adding or deleting table rows (drafts can only change existing fields), drawing field regions, per-character confidence, changing the document type.
+- **Acceptance:** `test/components/structuredReviewForm.test.tsx` passes and the existing review-workspace tests pass.
+
 # Dependencies
 
 | ID | Dependency | Type | Blocking |
@@ -167,3 +178,9 @@ All decisions D01–D12 plus the component decisions are LOCKED in `S-004R-Clien
 | Work packages | `S-004R-Client-Implementation-Plan.md` Section 1 |
 
 Every requirement, constraint and decision above is cited from an approved source; nothing is added, removed or altered.
+
+# Implementation Log
+
+| Task | Date | Change | Gates |
+|---|---|---|---|
+| IDP-1003 | 2026-12-01 | R-ABBYY structured data form: tables, groups, multiple-items fields, column hiding and menu, required markers, rule-error list, Next error, arrow-key grid navigation | See PR |

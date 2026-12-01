@@ -63,6 +63,13 @@ describe('schema field rules', () => {
     expect(validateSchemaFields([leaf('Description'), table('LineItems', leaf('Description'))])).toEqual([]);
   });
 
+  it('allows three levels, as ABBYY does, and limits what a nested repeating group holds', () => {
+    expect(validateSchemaFields([group('Accounts', true, table('Transactions', leaf('Date', 'date')))])).toEqual([]);
+    expect(validateSchemaFields([group('A', false, group('B', false, group('C', false, leaf('D'))))])).toContain('A.B.C.D is nested too deeply. At most 3 levels are allowed.');
+    expect(validateSchemaFields([group('Family', false, group('Children', true, leaf('Name'), leaf('Nicknames', 'string', { multipleItems: true })))]))
+      .toContain('Family.Children.Nicknames: a repeating group inside another group cannot hold tables, repeating groups or multiple-items fields.');
+  });
+
   it('limits nesting depth', () => {
     let field = leaf('Deepest');
     for (let i = 0; i < 5; i += 1) field = group(`G${i}`, false, field);

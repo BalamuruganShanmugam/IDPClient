@@ -274,6 +274,8 @@ export function EnterpriseReviewWorkspacePage() {
               onSelect={onFieldSelected}
               onChange={(field, value) => draft.setFieldValue(field.fieldId, field.fieldName, value)}
               onValidate={(field) => draft.validateField(field.fieldId, field.fieldValue)}
+              structure={data.structure}
+              issues={data.issues}
             />
           </aside>
         </div>

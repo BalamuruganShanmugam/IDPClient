@@ -51,6 +51,31 @@ export interface ExtractionField {
   originalValue?: string | null;
   reviewedBy?: string | null;
   reviewedAt?: string | null;
+  /** Place on the package schema (S005R FR-7D.1): dotted path such as `LineItems.Amount`; null when unplaced. Absent on older servers. */
+  schemaPath?: string | null;
+  /** 1-based row inside a table, repeating group or multiple-items field. */
+  rowIndex?: number | null;
+  required?: boolean;
+}
+
+/** One node of the schema as the review data form shows it (ABBYY Vantage Manual Review). */
+export interface ReviewSchemaNode {
+  path: string;
+  name: string;
+  displayName: string;
+  kind: 'field' | 'multiple' | 'table' | 'group';
+  required: boolean;
+  multipleItems: boolean;
+  children: ReviewSchemaNode[];
+}
+
+/** A stored validation rule that a field fails (server re-evaluates on every load). */
+export interface ReviewValidationIssue {
+  fieldName: string;
+  ruleId: string;
+  code: string;
+  severity: 'error' | 'warning' | 'info' | string;
+  message: string;
 }
 
 export interface ReviewSummary {
@@ -146,6 +171,8 @@ export interface ReviewWorkspaceResponse {
   summary: ReviewSummary;
   viewer: ReviewViewer;
   fields: ExtractionField[];
+  validation?: { issues?: ReviewValidationIssue[] } | null;
+  structure?: ReviewSchemaNode[] | null;
 }
 
 export interface FieldChange {

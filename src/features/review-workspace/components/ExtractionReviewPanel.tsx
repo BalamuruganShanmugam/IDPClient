@@ -3,6 +3,9 @@
 // page number in the card details. Selecting a card drives viewer navigation/highlight.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FIELD_REVIEW_PRESENTATION, toFieldReviewStatus, type FieldReviewStatus } from '../fieldReview/fieldReview';
+import type { ReviewSchemaNode, ReviewValidationIssue } from '../types/review';
+import { buildFormModel, errorSequence, formOrder, hasFormatError, issuesFor, nextError } from '../services/reviewFormModel';
+import { StructuredReviewForm } from './StructuredReviewForm';
 
 export type ReviewFieldCard = {
   fieldId: string;
@@ -20,6 +23,10 @@ export type ReviewFieldCard = {
   isDirty: boolean;
   hasLocation: boolean;
   locationMetadata: { pageNumber: number; x: number; y: number; width: number; height: number } | null;
+  /** Place on the schema (FR-7D.1). Absent or null: shown with the other fields. */
+  schemaPath?: string | null;
+  rowIndex?: number | null;
+  required?: boolean;
 };
 
 type FilterKey = 'all' | 'needsReview' | 'lowConfidence' | 'modified' | 'validated';
@@ -68,8 +75,14 @@ export function ExtractionReviewPanel({
   onSelect,
   onChange,
   onValidate,
+  structure = [],
+  issues = [],
 }: {
   fields: ReviewFieldCard[];
+  /** Schema structure (ABBYY-style data form). Empty: the flat card list. */
+  structure?: ReviewSchemaNode[];
+  /** Rule errors from the server, listed under the data form. */
+  issues?: ReviewValidationIssue[];
   loading?: boolean;
   selectedFieldId?: string | null;
   editable: boolean;
@@ -84,6 +97,28 @@ export function ExtractionReviewPanel({
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<FilterKey>('all');
   const inputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  const [focusRequest, setFocusRequest] = useState<{ id: string; seq: number } | null>(null);
+
+  const model = useMemo(() => buildFormModel(structure, fields), [structure, fields]);
+  const ordered = useMemo(() => (structure.length > 0 ? formOrder(model) : fields), [structure.length, model, fields]);
+  const sequence = useMemo(() => errorSequence(ordered, issues), [ordered, issues]);
+  const ruleMessages = (field: ReviewFieldCard) => issuesFor(field, issues).map((i) => i.message);
+  const hasError = (field: ReviewFieldCard) => hasFormatError(field) || ruleMessages(field).length > 0 || Boolean(fieldErrors[field.fieldId] ?? fieldErrors[field.fieldName]);
+  const errorText = (field: ReviewFieldCard) => [fieldErrors[field.fieldId] ?? fieldErrors[field.fieldName], ...ruleMessages(field)].filter(Boolean).join(' ') || null;
+  const structured = structure.length > 0 && filter === 'all' && !search.trim();
+
+  // ABBYY navigation: format errors first, then rule errors, in data-form order.
+  const goTo = (field: ReviewFieldCard) => {
+    onSelect(field);
+    setFocusRequest((r) => ({ id: field.fieldId, seq: (r?.seq ?? 0) + 1 }));
+  };
+  useEffect(() => {
+    if (!focusRequest || !listRef.current) return;
+    const input = listRef.current.querySelector<HTMLInputElement>(`[data-field-input="${focusRequest.id}"]`);
+    input?.focus();
+  }, [focusRequest]);
+  const issueTarget = (issue: ReviewValidationIssue) => ordered.find((f) => issuesFor(f, [issue]).length > 0) ?? null;
+  const pathLabel = (field: ReviewFieldCard) => (field.schemaPath && field.rowIndex ? `${field.schemaPath.split('.').slice(0, -1).join('.') || field.schemaPath} row ${field.rowIndex}` : null);
 
   const visible = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -99,6 +134,91 @@ export function ExtractionReviewPanel({
     if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [selectedFieldId, visible]);
 
+
+  function renderCard(field: ReviewFieldCard, label: string, required: boolean) {
+      const level = confidenceLevel(field.confidencePct);
+      const status = resolveFieldStatus(field);
+      const badge = FIELD_REVIEW_PRESENTATION[status];
+      const error = fieldErrors[field.fieldId] ?? fieldErrors[field.fieldName];
+      const selected = selectedFieldId === field.fieldId;
+      const rules = ruleMessages(field);
+      const missingRequired = required && !(field.fieldValue ?? '').trim();
+      const context = structured ? null : pathLabel(field);
+      return (
+        <article
+          key={field.fieldId}
+          data-field-id={field.fieldId}
+          className={`extraction-card extraction-card--${status.toLowerCase()}${selected ? ' extraction-card--selected' : ''}${field.isDirty ? ' extraction-card--dirty' : ''}${rules.length > 0 || missingRequired ? ' extraction-card--rule-error' : ''}`}
+          onClick={() => onSelect(field)}
+        >
+          <header className="extraction-card__head">
+            <span className={`extraction-card__status extraction-card__status--${badge.tone}`} title={badge.label}>
+              <span aria-hidden="true">{badge.icon}</span> {label}
+              {required ? <span className="review-form__required" aria-label="required"> *</span> : null}
+            </span>
+            {context ? <span className="muted extraction-card__context">{context}</span> : null}
+          </header>
+          <p className="extraction-card__label muted">Value</p>
+          <input
+            className="extraction-card__input"
+            aria-label={`${field.fieldName} value`}
+            value={field.fieldValue ?? ''}
+            readOnly={!editable}
+            disabled={saving}
+            aria-invalid={Boolean(error) || rules.length > 0 || missingRequired}
+            data-field-input={field.fieldId}
+            ref={(node) => { inputRefs.current[field.fieldId] = node; }}
+            onFocus={() => onSelect(field)}
+            onClick={(e) => e.stopPropagation()}
+            onChange={(e) => onChange(field, e.target.value)}
+          />
+          {error ? <span className="review-workspace__field-error" role="alert">{error}</span> : null}
+          {rules.map((message) => <span key={message} className="review-workspace__field-error extraction-card__rule-message">{message}</span>)}
+          {missingRequired && rules.length === 0 ? <span className="review-workspace__field-error extraction-card__rule-message">This field is required.</span> : null}
+          {status === 'Corrected' && field.originalValue !== undefined && field.originalValue !== field.fieldValue ? (
+            <p className="extraction-card__original muted">Original: <span>{field.originalValue || '—'}</span></p>
+          ) : null}
+          <footer className="extraction-card__meta">
+            <span className={`extraction-card__confidence extraction-card__confidence--${level}`} aria-label={`Field Confidence ${field.confidencePct}%`}>
+              <span aria-hidden="true">{CONFIDENCE_ICON[level]}</span> Field Confidence: {field.confidencePct}%
+            </span>
+            <span className={`extraction-card__status-text extraction-card__status-text--${badge.tone}`}>Status: {badge.label}</span>
+            {field.pageNumber ? <span className="muted" title="Source page">Page {field.pageNumber}</span> : null}
+          </footer>
+          {field.reviewReason && status === 'NeedsReview' ? (
+            <p className="extraction-card__reason">Reason: {field.reviewReason}</p>
+          ) : null}
+          {field.reviewedBy ? (
+            <p className="extraction-card__reviewed muted">
+              Reviewed by {field.reviewedBy}{field.reviewedAt ? ` on ${new Date(field.reviewedAt).toLocaleString()}` : ''}
+            </p>
+          ) : null}
+          {editable && status === 'NeedsReview' ? (
+            <div className="extraction-card__actions">
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={saving || !onValidate}
+                aria-label={`Validate ${field.fieldName}`}
+                onClick={(e) => { e.stopPropagation(); onValidate?.(field); }}
+              >
+                Validate
+              </button>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={saving}
+                aria-label={`Edit ${field.fieldName}`}
+                onClick={(e) => { e.stopPropagation(); onSelect(field); inputRefs.current[field.fieldId]?.focus(); }}
+              >
+                Edit
+              </button>
+            </div>
+          ) : null}
+        </article>
+      );
+  }
+
   return (
     <section className="extraction-panel" aria-label="Extraction fields">
       <div className="extraction-panel__tools">
@@ -111,6 +231,17 @@ export function ExtractionReviewPanel({
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
+        <div className="extraction-panel__errors-bar">
+          <span className="muted" aria-live="polite">{sequence.length === 0 ? 'No errors left to fix.' : `${sequence.length} field${sequence.length === 1 ? '' : 's'} to fix`}</span>
+          <button
+            type="button"
+            className="secondary-button"
+            disabled={sequence.length === 0}
+            onClick={() => { const next = nextError(sequence, selectedFieldId); if (next) goTo(next); }}
+          >
+            Next error
+          </button>
+        </div>
         <div className="extraction-panel__filters" role="group" aria-label="Field filters">
           {FILTERS.map((f) => (
             <button
@@ -131,82 +262,36 @@ export function ExtractionReviewPanel({
           Array.from({ length: 4 }).map((_, i) => <div key={i} className="extraction-card extraction-card--skeleton" aria-hidden="true" />)
         ) : visible.length === 0 ? (
           <p className="muted extraction-panel__empty">No fields match the current search or filter.</p>
-        ) : visible.map((field) => {
-          const level = confidenceLevel(field.confidencePct);
-          const status = resolveFieldStatus(field);
-          const badge = FIELD_REVIEW_PRESENTATION[status];
-          const error = fieldErrors[field.fieldId] ?? fieldErrors[field.fieldName];
-          const selected = selectedFieldId === field.fieldId;
-          return (
-            <article
-              key={field.fieldId}
-              data-field-id={field.fieldId}
-              className={`extraction-card extraction-card--${status.toLowerCase()}${selected ? ' extraction-card--selected' : ''}${field.isDirty ? ' extraction-card--dirty' : ''}`}
-              onClick={() => onSelect(field)}
-            >
-              <header className="extraction-card__head">
-                <span className={`extraction-card__status extraction-card__status--${badge.tone}`} title={badge.label}>
-                  <span aria-hidden="true">{badge.icon}</span> {field.fieldName}
-                </span>
-              </header>
-              <p className="extraction-card__label muted">Value</p>
-              <input
-                className="extraction-card__input"
-                aria-label={`${field.fieldName} value`}
-                value={field.fieldValue ?? ''}
-                readOnly={!editable}
-                disabled={saving}
-                aria-invalid={Boolean(error)}
-                ref={(node) => { inputRefs.current[field.fieldId] = node; }}
-                onFocus={() => onSelect(field)}
-                onClick={(e) => e.stopPropagation()}
-                onChange={(e) => onChange(field, e.target.value)}
-              />
-              {error ? <span className="review-workspace__field-error" role="alert">{error}</span> : null}
-              {status === 'Corrected' && field.originalValue !== undefined && field.originalValue !== field.fieldValue ? (
-                <p className="extraction-card__original muted">Original: <span>{field.originalValue || '—'}</span></p>
-              ) : null}
-              <footer className="extraction-card__meta">
-                <span className={`extraction-card__confidence extraction-card__confidence--${level}`} aria-label={`Field Confidence ${field.confidencePct}%`}>
-                  <span aria-hidden="true">{CONFIDENCE_ICON[level]}</span> Field Confidence: {field.confidencePct}%
-                </span>
-                <span className={`extraction-card__status-text extraction-card__status-text--${badge.tone}`}>Status: {badge.label}</span>
-                {field.pageNumber ? <span className="muted" title="Source page">Page {field.pageNumber}</span> : null}
-              </footer>
-              {field.reviewReason && status === 'NeedsReview' ? (
-                <p className="extraction-card__reason">Reason: {field.reviewReason}</p>
-              ) : null}
-              {field.reviewedBy ? (
-                <p className="extraction-card__reviewed muted">
-                  Reviewed by {field.reviewedBy}{field.reviewedAt ? ` on ${new Date(field.reviewedAt).toLocaleString()}` : ''}
-                </p>
-              ) : null}
-              {editable && status === 'NeedsReview' ? (
-                <div className="extraction-card__actions">
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    disabled={saving || !onValidate}
-                    aria-label={`Validate ${field.fieldName}`}
-                    onClick={(e) => { e.stopPropagation(); onValidate?.(field); }}
-                  >
-                    Validate
-                  </button>
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    disabled={saving}
-                    aria-label={`Edit ${field.fieldName}`}
-                    onClick={(e) => { e.stopPropagation(); onSelect(field); inputRefs.current[field.fieldId]?.focus(); }}
-                  >
-                    Edit
-                  </button>
-                </div>
-              ) : null}
-            </article>
-          );
-        })}
+        ) : structured ? (
+          <StructuredReviewForm
+            model={model}
+            selectedFieldId={selectedFieldId}
+            editable={editable}
+            saving={saving}
+            hasError={hasError}
+            errorText={errorText}
+            renderCard={(field, label, required) => renderCard(field, label, required)}
+            onSelect={onSelect}
+            onChange={onChange}
+          />
+        ) : visible.map((field) => renderCard(field, field.fieldName, Boolean(field.required)))}
       </div>
+      {issues.length > 0 && (
+        <section className="extraction-panel__rule-errors" aria-label="Rule errors">
+          <h3>Rule errors ({issues.length})</h3>
+          <ul>
+            {issues.map((issue, i) => {
+              const target = issueTarget(issue);
+              const text = `${issue.fieldName}: ${issue.message}`;
+              return (
+                <li key={`${issue.ruleId}-${issue.fieldName}-${i}`} className={`extraction-panel__rule-error extraction-panel__rule-error--${issue.severity}`}>
+                  {target ? <button type="button" className="link-button" onClick={() => goTo(target)}>{text}</button> : <span>{text}</span>}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
     </section>
   );
 }

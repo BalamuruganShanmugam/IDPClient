@@ -32,7 +32,8 @@ export type FieldContext = 'top' | 'group' | 'column';
 export const CONTAINER_TYPES: readonly FieldType[] = ['table', 'object'];
 /** Simple types offered for new fields. `array` is legacy: "Allow multiple items" on a simple field replaces it. */
 export const SIMPLE_TYPES: readonly FieldType[] = ['string', 'number', 'currency', 'date', 'boolean', 'address'];
-export const MAX_DEPTH = 5;
+/** ABBYY Vantage: at most 3 levels, counting the top level and table columns. */
+export const MAX_DEPTH = 3;
 
 export function isContainerType(type: unknown): boolean {
   return CONTAINER_TYPES.includes(normalizeFieldType(type));
@@ -204,6 +205,11 @@ export function validateSchemaFields(fields: SchemaFieldRecord[]): string[] {
       if (type === 'table' && children.length === 0) errors.push(`Table ${path} needs at least one column.`);
       if (type === 'table' && field.multipleItems) errors.push(`Table ${path} cannot allow multiple items. Its rows already repeat.`);
       if (type === 'object' && children.length === 0) errors.push(`Group ${path} needs at least one field.`);
+      // ABBYY: a repeating group inside another group cannot hold tables, repeating groups or multiple-items fields.
+      if (type === 'object' && field.multipleItems && depth >= 2) {
+        children.filter((c) => normalizeFieldType(c.type) === 'table' || normalizeFieldType(c.type) === 'array' || c.multipleItems)
+          .forEach((c) => errors.push(`${path}.${c.name}: a repeating group inside another group cannot hold tables, repeating groups or multiple-items fields.`));
+      }
       if (isContainerType(type)) visit(children, path, type, depth + 1);
     });
   };
