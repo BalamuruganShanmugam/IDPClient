@@ -97,6 +97,15 @@ Follows server FR-7D.1 and the ABBYY Vantage field model.
 - F8 The API translator converts `type`/`hint` to `dataType`/`hints` at every level and back.
 - **Acceptance:** `SchemaTableColumns.test.tsx` and `schemaFieldStructure.test.ts` pass, and the existing schema editor tests pass with the new "Multiple Items" header.
 
+## R7 Validation Rules and Export Mapping on Nested Fields (ABBYY Vantage)
+Follows server FR-7D.6.
+- F1 The Validation page lists a row for every field a rule can target, by path: top-level fields, table columns and group members, labelled with their parents ("Line Items › Amount").
+- F2 A number or currency table column has a Column Total setting: None, or "Equals" a single-value number or currency field outside tables and repeating groups. Save rejects any other total field.
+- F3 Saved rules use the server engine's own types and parameters, so every type runs: list (`values`), date, length (`value`), number bounds or a number-only check, a confidence-only marker, and `columnSum` (`totalField`, `tolerance` 0.01). The confidence threshold is sent on the field's first rule. Rule ids use letters, numbers, `_` and `-` only.
+- F4 The Export mapping page (Destination mapping) offers every top-level field (tables, lists and groups map whole) and members of non-repeating groups by path, in the server's order.
+- F5 The review screen matches a rule error to a field by schema path and row when the server sends them, so a column error marks only its row.
+- **Acceptance:** `nestedRules.test.tsx`, `validationRuleTranslator.test.ts` and the review form tests pass.
+
 # Server Requirements (Client Assumptions Only)
 
 - **SR-1** Metadata fields on Repository, Review Queue and Review Workspace, and Viewer DTOs are as in S005R FR-12 (additive, camelCase). Confidence is 0.0 to 1.0.
@@ -166,3 +175,4 @@ None yet.
 | T-273473 | 2026-11-30 | Removed the Workflow, Testing and Versions tabs; row menu never empty (Duplicate and Export disabled while inactive); Document Classifier can be activated again. |
 | IDP-1001 | 2026-12-01 | R6: tree grid with nested table columns and group fields, Multiple Items column, Add column / Add field, move up/down, Add Field dialog with Allow multiple items and Columns/Fields list, nested validation and translation, tests (gates: see PR) |
 | IDP-1003 | 2026-12-01 | R6 rule F7: nesting limited to 3 levels and a repeating group inside a group cannot hold tables, repeating groups or multiple-items fields (ABBYY), matching server FR-7D.1 (gates: see PR) |
+| IDP-1007 | 2026-12-01 | R7: nested validation rows and mapping fields by path, Column Total rule, translator fixed to the engine's rule shapes (list, date, length, number, confidence, column total), review issues matched by path and row |

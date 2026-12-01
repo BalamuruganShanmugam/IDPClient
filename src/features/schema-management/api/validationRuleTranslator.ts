@@ -2,56 +2,67 @@
 // ({ fieldName, required, validationType, rule, minimumConfidence }); the server stores a flat array of
 // ValidationRuleDefinition ({ ruleType, parameters, ... }). The original row is carried in `parameters.client`
 // so a save/load round trip is lossless.
-type Row = { fieldName: string; required?: boolean; validationType?: string; rule?: string; minimumConfidence?: number };
+// `fieldName` is a schema path (FR-7D.6), such as `LineItems.Amount`; `totalField` on a table column adds an ABBYY column total.
+type Row = { fieldName: string; required?: boolean; validationType?: string; rule?: string; minimumConfidence?: number; totalField?: string };
 export type ServerRule = {
   id: string; name: string; fieldName: string; ruleType: string; parameters: Record<string, unknown>;
-  errorMessage?: string; enabled: boolean; severity: 'error' | 'warning' | 'info';
+  errorMessage?: string; enabled: boolean; severity: 'error' | 'warning' | 'info'; minimumConfidence?: number;
 };
 
 const num = (v?: string) => (v !== undefined && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined);
 
+// Server rule ids allow letters, numbers, "_" and "-" only, so a path such as "LineItems.Amount" becomes "LineItems_Amount".
+const safeId = (fieldName: string) => fieldName.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^[^A-Za-z]+/, 'f');
+
 function make(row: Row, ruleType: string, parameters: Record<string, unknown>, suffix: string): ServerRule {
   return {
-    id: `${row.fieldName}:${suffix}`,
+    id: `${safeId(row.fieldName)}-${suffix}`,
     name: `${row.fieldName} ${suffix}`,
     fieldName: row.fieldName,
     ruleType,
-    parameters: { ...parameters, client: { validationType: row.validationType, rule: row.rule, minimumConfidence: row.minimumConfidence, required: row.required } },
+    parameters: { ...parameters, client: { validationType: row.validationType, rule: row.rule, minimumConfidence: row.minimumConfidence, required: row.required, totalField: row.totalField } },
     enabled: true,
     severity: 'error',
   };
 }
 
+/**
+ * Editor rows to the rules the server runs (ValidationRuleEngine): parameter names are the engine's own, so every rule type runs.
+ * The field's confidence threshold goes on its first rule, so a low-confidence value is reported once.
+ */
 export function toServerRules(content: unknown): ServerRule[] {
   const rows = ((content as { rules?: Row[] } | null)?.rules ?? []) as Row[];
   const out: ServerRule[] = [];
   rows.forEach((row) => {
-    if (row.required) out.push(make(row, 'required', {}, 'required'));
+    const own: ServerRule[] = [];
+    if (row.required) own.push(make(row, 'required', {}, 'required'));
     const rule = row.rule ?? '';
     switch (row.validationType) {
-      case 'Regex': out.push(make(row, 'pattern', { pattern: rule }, 'pattern')); break;
-      case 'List': out.push(make(row, 'custom', { allowedValues: rule.split(',').map((v) => v.trim()).filter(Boolean) }, 'list')); break;
-      case 'Date': out.push(make(row, 'custom', { dateRule: rule }, 'date')); break;
+      case 'Regex': own.push(make(row, 'pattern', { pattern: rule }, 'pattern')); break;
+      case 'List': own.push(make(row, 'list', { values: rule.split(',').map((v) => v.trim()).filter(Boolean) }, 'list')); break;
+      case 'Date': own.push(make(row, 'date', {}, 'date')); break;
       case 'Length': {
         const [a, b] = rule.split('-');
-        if (num(a) !== undefined) out.push(make(row, 'minLength', { length: num(a) }, 'minLength'));
-        if (num(b) !== undefined) out.push(make(row, 'maxLength', { length: num(b) }, 'maxLength'));
+        if (num(a) !== undefined) own.push(make(row, 'minLength', { value: num(a) }, 'minLength'));
+        if (num(b) !== undefined) own.push(make(row, 'maxLength', { value: num(b) }, 'maxLength'));
         break;
       }
       case 'Number': {
         const [a, b] = rule.split(':');
         const min = num(a); const max = num(b);
-        if (min !== undefined && max !== undefined) out.push(make(row, 'range', { min, max }, 'range'));
-        else if (min !== undefined) out.push(make(row, 'minValue', { value: min }, 'minValue'));
-        else if (max !== undefined) out.push(make(row, 'maxValue', { value: max }, 'maxValue'));
+        if (min !== undefined && max !== undefined) own.push(make(row, 'range', { min, max }, 'range'));
+        else if (min !== undefined) own.push(make(row, 'minValue', { value: min }, 'minValue'));
+        else if (max !== undefined) own.push(make(row, 'maxValue', { value: max }, 'maxValue'));
+        else own.push(make(row, 'custom', { kind: 'number' }, 'number'));
         break;
       }
       default: break;
     }
-  });
-  // A field with only a confidence threshold would otherwise be lost; keep it as a disabled-free marker rule.
-  rows.forEach((row) => {
-    if (!out.some((r) => r.fieldName === row.fieldName)) out.push(make(row, 'custom', { confidenceOnly: true }, 'config'));
+    if (row.totalField?.trim()) own.push(make(row, 'columnSum', { totalField: row.totalField.trim(), tolerance: 0.01 }, 'columnSum'));
+    // A field with only a confidence threshold still needs a rule to carry it.
+    if (own.length === 0) own.push(make(row, 'custom', { kind: 'confidence' }, 'config'));
+    if (row.minimumConfidence !== undefined) own[0].minimumConfidence = row.minimumConfidence;
+    out.push(...own);
   });
   return out;
 }

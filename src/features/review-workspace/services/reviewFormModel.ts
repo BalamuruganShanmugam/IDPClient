@@ -104,7 +104,10 @@ export function issuesFor(field: ReviewFieldCard, issues: ReviewValidationIssue[
     keys.add(compact(field.schemaPath));
     keys.add(compact(field.schemaPath.split('.').pop() ?? ''));
   }
-  return issues.filter((issue) => keys.has(compact(issue.fieldName)));
+  return issues.filter((issue) => (issue.schemaPath && field.schemaPath
+    // A rule error placed on the schema names its exact field and row (FR-7D.6).
+    ? compact(issue.schemaPath) === compact(field.schemaPath) && (issue.rowIndex ?? null) === (field.rowIndex ?? null)
+    : keys.has(compact(issue.fieldName))));
 }
 
 /** ABBYY "format error": a value the operator still has to check (low confidence, missing or not yet reviewed). */

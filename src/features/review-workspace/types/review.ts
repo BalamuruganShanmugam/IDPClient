@@ -76,6 +76,9 @@ export interface ReviewValidationIssue {
   code: string;
   severity: 'error' | 'warning' | 'info' | string;
   message: string;
+  /** The failing field's schema path and 1-based row (FR-7D.6), so a column error marks exactly its cell. */
+  schemaPath?: string | null;
+  rowIndex?: number | null;
 }
 
 export interface ReviewSummary {

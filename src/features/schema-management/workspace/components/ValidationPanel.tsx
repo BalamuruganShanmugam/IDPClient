@@ -99,9 +99,10 @@ export type ValidationType = (typeof VALIDATION_TYPES)[number];
 export const DATE_RULES = [['AnyDate', 'Any Date'], ['PastDate', 'Past Date'], ['FutureDate', 'Future Date']] as const;
 export const DEFAULT_CONFIDENCE = 85;
 
-export interface ValidationRule { fieldName: string; required: boolean; validationType: ValidationType; rule?: string; minimumConfidence?: number }
+/** `fieldName` is a schema path such as `LineItems.Amount` (FR-7D.6); `totalField` makes a table column total up to that field (ABBYY). */
+export interface ValidationRule { fieldName: string; required: boolean; validationType: ValidationType; rule?: string; minimumConfidence?: number; totalField?: string }
 export interface ValidationReviewSettings { requireManualReview: boolean; highlightFailedFields: boolean; blockExportOnValidationFailure: boolean }
-export interface ValidationRuleSchemaField { name: string; displayName?: string; type?: string; required?: boolean }
+export interface ValidationRuleSchemaField { name: string; displayName?: string; type?: string; required?: boolean; tableColumn?: boolean; repeating?: boolean }
 export type ValidationContent = Record<string, unknown>;
 
 const isType = (value: unknown): value is ValidationType => VALIDATION_TYPES.includes(value as ValidationType);
@@ -137,6 +138,7 @@ export function resolveValidationRules(content: unknown, schemaFields: Validatio
       minimumConfidence: typeof entry.minimumConfidence === 'number' ? entry.minimumConfidence : DEFAULT_CONFIDENCE,
     };
     if (rule.validationType !== 'None' && typeof entry.rule === 'string') rule.rule = entry.rule;
+    if (field.tableColumn && typeof entry.totalField === 'string' && entry.totalField.trim()) rule.totalField = entry.totalField.trim();
     return rule;
   });
 }
@@ -187,8 +189,14 @@ export function validateValidationSettings(content: unknown, schemaFields: Valid
   const summary: string[] = [];
   if (!rules.some((r) => r.required || r.validationType !== 'None')) summary.push('At least one field must have a validation rule or be required.');
   rules.forEach((r) => validateRule(r).forEach((m) => summary.push(`${r.fieldName}: ${m}`)));
+  const totals = new Set(totalCandidates(schemaFields).map((f) => f.name));
+  rules.filter((r) => r.totalField && !totals.has(r.totalField)).forEach((r) => summary.push(`${r.fieldName}: the column total must be compared with a number or currency field outside tables.`));
   return { summary };
 }
+
+/** Single-value number or currency fields outside tables and repeating groups: what a column total can be compared with. */
+export const totalCandidates = (fields: ValidationRuleSchemaField[]) =>
+  fields.filter((f) => !f.tableColumn && !f.repeating && (f.type === 'number' || f.type === 'currency'));
 
 const sectionStyle = { marginTop: 24, paddingTop: 16, borderTop: '1px solid #e5e7eb' } as const;
 const cell = { padding: '4px 8px' } as const;
@@ -209,10 +217,24 @@ export function ValidationRulesPanel({ content, schemaFields, editable, onChange
       const next = { ...r, ...p };
       if (p.validationType && p.validationType !== r.validationType) next.rule = p.validationType === 'Date' ? 'AnyDate' : p.validationType === 'None' ? undefined : '';
       if (next.validationType === 'None') delete next.rule;
+      if (!next.totalField) delete next.totalField;
       return next;
     }));
   }
   const patchReview = (p: Partial<ValidationReviewSettings>) => update(rules, { ...review, ...p });
+
+  // ABBYY column total: offered on number and currency table columns, compared with a single-value field.
+  function columnTotalEditor(r: ValidationRule, label: string) {
+    const field = schemaFields.find((f) => f.name === r.fieldName);
+    if (!field?.tableColumn || !(field.type === 'number' || field.type === 'currency')) return <span className="note">-</span>;
+    return (
+      <select className="e-input" aria-label={`Column total for ${label}`} disabled={!editable} value={r.totalField ?? ''}
+        onChange={(e) => patch(r.fieldName, { totalField: e.target.value || undefined })}>
+        <option value="">None</option>
+        {totalCandidates(schemaFields).map((f) => <option key={f.name} value={f.name}>{`Equals ${f.displayName || f.name}`}</option>)}
+      </select>
+    );
+  }
 
   function ruleEditor(r: ValidationRule, label: string) {
     const common = { className: 'e-input', disabled: !editable } as const;
@@ -245,7 +267,7 @@ export function ValidationRulesPanel({ content, schemaFields, editable, onChange
 
   return (
     <div className="schema-editor__validation-rules">
-      <p>These rules are saved with the package. Rule execution is not yet active on the server, so they do not currently block review or export.</p>
+      <p>The server checks these rules on every document. A rule on a table column is checked on each row, and a column total compares the column&apos;s sum with a field.</p>
 
       <section aria-label="Field Validation Rules" style={sectionStyle}>
         <h3>Field Validation Rules</h3>
@@ -255,7 +277,7 @@ export function ValidationRulesPanel({ content, schemaFields, editable, onChange
           <div style={{ overflowX: 'auto' }}>
             <table aria-label="Field validation rules" className="schema-editor__grid e-grid" style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
-                <tr>{['Schema Field', 'Required', 'Validation Type', 'Rule', 'Confidence Threshold'].map((h) => <th key={h} scope="col" style={{ ...cell, textAlign: 'left', borderBottom: '1px solid #e5e7eb' }}>{h}</th>)}</tr>
+                <tr>{['Schema Field', 'Required', 'Validation Type', 'Rule', 'Column Total', 'Confidence Threshold'].map((h) => <th key={h} scope="col" style={{ ...cell, textAlign: 'left', borderBottom: '1px solid #e5e7eb' }}>{h}</th>)}</tr>
               </thead>
               <tbody>
                 {rules.map((r) => {
@@ -276,6 +298,9 @@ export function ValidationRulesPanel({ content, schemaFields, editable, onChange
                       <td className="e-rowcell" style={cell}>
                         {ruleEditor(r, label)}
                         {errors.map((m) => <div key={m} role="alert" className="note" style={{ color: '#b91c1c' }}>{m}</div>)}
+                      </td>
+                      <td className="e-rowcell" style={{ ...cell, width: 170 }}>
+                        {columnTotalEditor(r, label)}
                       </td>
                       <td className="e-rowcell" style={{ ...cell, width: 120 }}>
                         <input className="e-input" type="number" min={0} max={100} aria-label={`Confidence threshold for ${label}`} disabled={!editable}

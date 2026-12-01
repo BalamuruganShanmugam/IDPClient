@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { ExtractionReviewPanel, type ReviewFieldCard } from '../../components/ExtractionReviewPanel';
-import { buildFormModel, containersOf, errorSequence, formOrder, isNodeShown, nextError, reviewableFields, rowLabel } from '../../services/reviewFormModel';
+import { buildFormModel, containersOf, errorSequence, formOrder, isNodeShown, issuesFor, nextError, reviewableFields, rowLabel } from '../../services/reviewFormModel';
 import type { ReviewSchemaNode, ReviewValidationIssue } from '../../types/review';
 
 // Review pane on the S005R FR-7D.1 schema (IDP-1004): schema fields only, table cells as flat cards labelled with their row,
@@ -140,5 +140,17 @@ describe('ExtractionReviewPanel review pane', () => {
     render(<Harness />);
     fireEvent.change(screen.getByLabelText('Search extracted fields'), { target: { value: 'amount' } });
     expect(screen.getByText('LineItems · Row 2')).toBeInTheDocument();
+  });
+});
+
+describe('rule errors on table cells (FR-7D.6)', () => {
+  it('marks only the row the server names, even when rows share a name', () => {
+    const rows = [
+      card('a1', 'Amount', '3', { schemaPath: 'LineItems.Amount', rowIndex: 1 }),
+      card('a2', 'Amount', 'x', { schemaPath: 'LineItems.Amount', rowIndex: 2 }),
+    ];
+    const issue: ReviewValidationIssue = { fieldName: 'Amount', ruleId: 'r', code: 'number', severity: 'error', message: 'LineItems.Amount (row 2) must be a number.', schemaPath: 'LineItems.Amount', rowIndex: 2 };
+    expect(issuesFor(rows[0], [issue])).toEqual([]);
+    expect(issuesFor(rows[1], [issue])).toEqual([issue]);
   });
 });

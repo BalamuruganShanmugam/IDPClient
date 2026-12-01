@@ -15,6 +15,7 @@ import { TestsPanel, validateTests } from './components/TestsPanel';
 import { ClassifierAdvancedRules, validateAdvancedRules } from './components/ClassifierAdvancedRules';
 import { AddFieldDialog } from './components/AddFieldDialog';
 import { EMPTY_FIELD_FORM, FIELD_TYPE_LABELS, canAllowMultipleItems, childFieldsFromForm, defaultChildrenFor, defaultFieldName, fieldTypeOptions, isContainerType, isValidFieldName, normalizeField, normalizeFieldType, toDescription, toHint, validateSchemaFields, withDisplayOrder, type FieldContext, type FieldFormState } from './schemaFieldModel';
+import { mappingFields } from './schemaFieldPaths';
 import { addField as addFieldAt, fieldKey, getField, moveField, namePath, removeField as removeFieldAt, siblingsOf, updateField as updateFieldAt, type FieldPath } from './schemaFieldTree';
 
 type Banner = { tone: 'error' | 'success' | 'warning'; text: string } | null;
@@ -174,6 +175,13 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
     const list = (pkg?.schema as SchemaArtifactContent | undefined)?.fields;
     return Array.isArray(list) ? list.filter((field) => String(field.name ?? '').trim()).map((field) => ({ name: String(field.name).trim(), displayName: typeof field.displayName === 'string' ? field.displayName : undefined, type: field.type, required: field.required })) : [];
   }, [pkg]);
+
+  // FR-7D.6: mappings name top-level fields and group members by path (tables, lists and repeating groups map whole).
+  const savedSchemaFields: SchemaFieldRecord[] = useMemo(() => {
+    const list = (pkg?.schema as SchemaArtifactContent | undefined)?.fields;
+    return Array.isArray(list) ? list : [];
+  }, [pkg]);
+  const mappingSchemaFields = useMemo(() => mappingFields(savedSchemaFields), [savedSchemaFields]);
 
   function setFields(next: SchemaFieldRecord[]) {
     if (!content) return;
@@ -335,7 +343,7 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
       payload = withClassifierDefaults(payload, classifierSchemaFields);
     }
     if (kind === 'mapping') {
-      const summary = validateDestinationMapping(payload, classifierSchemaFields);
+      const summary = validateDestinationMapping(payload, mappingSchemaFields);
       if (summary.length > 0) { setBanner({ tone: 'error', text: `Fix the export mapping before saving. ${summary.join(' ')}` }); return; }
     }
     if (kind === 'test-assets') {
@@ -587,7 +595,7 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
             </>
           )}
           {content !== null && mode === 'visual' && kind === 'mapping' && (
-            <DestinationMappingPanel content={content} schemaFields={classifierSchemaFields} documentType={pkg.documentType || getSchemaDisplayName(pkg)} editable={canSave} onChange={(next) => setContent(next)} />
+            <DestinationMappingPanel content={content} schemaFields={mappingSchemaFields} documentType={pkg.documentType || getSchemaDisplayName(pkg)} editable={canSave} onChange={(next) => setContent(next)} />
           )}
           {content !== null && mode === 'visual' && kind === 'test-assets' && (
             <TestsPanel content={content} schemaFields={classifierSchemaFields} documentType={pkg.documentType || getSchemaDisplayName(pkg)} editable={canSave} onChange={(next) => setContent(next as unknown as Record<string, unknown>)} />
