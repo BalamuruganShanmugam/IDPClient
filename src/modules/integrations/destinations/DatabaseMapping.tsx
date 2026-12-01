@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { DOCUMENT_FIELDS, FIELD_FORMATS, LINE_ITEM_DEFAULT_MAP, LINE_ITEM_FIELDS, initialChildTables, isIdentifier, readChildTables, readColumnMap, suggestColumn, readJsonMap, setChildTable, setColumnField, setJsonMapEntry } from './destinationConfig';
+import { DOCUMENT_FIELDS, FIELD_FORMATS, initialChildTables, isIdentifier, readChildTables, readColumnMap, suggestColumn, readJsonMap, setChildTable, setColumnField, setJsonMapEntry } from './destinationConfig';
 import type { DiscoveredColumn } from './destinationsApi';
 import type { ChildSource } from '../hooks/useSchemaOptions';
 
@@ -46,8 +46,6 @@ export function DatabaseMapping({ fields: schemaFields, cfg, set, columns, busy,
 
   const docFields = schemaFields.length > 0 ? schemaFields : DOCUMENT_FIELDS.map((f) => ({ name: f, label: f }));
   const names = readJsonMap(cfg, 'columnNames');
-  const lineMap = readJsonMap(cfg, 'lineItemsMap');
-  const lineFormats = readJsonMap(cfg, 'lineItemsFormats');
   const childTables = readChildTables(cfg);
   const missingChild = childSources.some((source) => !childTables[source.name]);
 
@@ -120,7 +118,7 @@ export function DatabaseMapping({ fields: schemaFields, cfg, set, columns, busy,
         <span><b>Create missing columns automatically</b> — columns that are mapped but not in the table are added on delivery.</span>
       </label>}
 
-      {childSources.length > 0 ? (
+      {childSources.length > 0 && (
         <div className="card" style={{ marginTop: 12, background: 'var(--bg)' }}>
           <h3 style={{ fontSize: 13, margin: '0 0 4px' }}>Tables, Groups and Repeating Fields</h3>
           <p className="note" style={{ margin: 0 }}>Each one is saved to its own table, one row per table row or value, linked to the document by a key column. Clear a table name to skip it.</p>
@@ -143,6 +141,12 @@ export function DatabaseMapping({ fields: schemaFields, cfg, set, columns, busy,
                     <input id={`dw-ct-${source.name}`} type="text" className="mono" placeholder="Not saved" value={setting.table} onChange={(e) => update({ table: e.target.value })} /></div>
                   <div className="f"><label htmlFor={`dw-ck-${source.name}`}>Key Column</label>
                     <input id={`dw-ck-${source.name}`} type="text" className="mono" disabled={skipped} value={setting.keyColumn} onChange={(e) => update({ keyColumn: e.target.value })} /></div>
+                  {source.itemGroup && (
+                    <div className="f"><label htmlFor={`dw-ci-${source.name}`}>Item Number Column</label>
+                      <input id={`dw-ci-${source.name}`} type="text" className="mono" disabled={skipped} value={setting.itemColumn ?? ''}
+                        title={`The ${source.itemGroup} item each row belongs to, so rows link to their parent item.`}
+                        onChange={(e) => update({ itemColumn: e.target.value })} /></div>
+                  )}
                 </div>
                 {!skipped && (
                   <div className="tw" style={{ marginTop: 8 }}>
@@ -166,37 +170,6 @@ export function DatabaseMapping({ fields: schemaFields, cfg, set, columns, busy,
               </fieldset>
             );
           })}
-        </div>
-      ) : (
-        <div className="card" style={{ marginTop: 12, background: 'var(--bg)' }}>
-          <h3 style={{ fontSize: 13, margin: '0 0 4px' }}>Line Items Table</h3>
-          <p className="note" style={{ margin: 0 }}>Line items are saved to their own table, one row per line item, linked to the document by a key. Clear the table name to skip them.</p>
-          {(
-            <>
-              <div className="grid c2" style={{ marginTop: 10 }}>
-                <div className="f"><label htmlFor="dw-li-table">Line Items Table *</label>
-                  <input id="dw-li-table" type="text" className="mono" value={cfg.lineItemsTable} onChange={(e) => set('lineItemsTable', e.target.value)} /></div>
-                <div className="f"><label htmlFor="dw-li-key">Key Column in Line Items Table *</label>
-                  <input id="dw-li-key" type="text" className="mono" value={cfg.lineItemsKey ?? ''} onChange={(e) => set('lineItemsKey', e.target.value)} /></div>
-                <div className="f"><label htmlFor="dw-li-link">Key Value (document field)</label>
-                  <select id="dw-li-link" value={cfg.linkField || 'invoiceNumber'} onChange={(e) => set('linkField', e.target.value)}>
-                    {docFields.map((f) => <option key={f.name} value={f.name}>{f.label}</option>)}
-                  </select></div>
-              </div>
-              <div className="tw" style={{ marginTop: 8 }}>
-                <table aria-label="Line item mapping">
-                  <thead><tr><th>Line Item Field</th>{existing ? <th>Format</th> : <th>Suggested Column</th>}<th>{existing ? 'Database Column' : 'Column Name'}</th></tr></thead>
-                  <tbody>{LINE_ITEM_FIELDS.map((f) => (
-                    <tr key={f}>
-                      <td className="mono">{f}</td>
-                      {existing ? <td>{formatSelect(`Format for line item ${f}`, lineFormats[f] ?? '', !lineMap[f], (v) => set('lineItemsFormats', setJsonMapEntry(cfg, 'lineItemsFormats', f, v)))}</td> : <td className="mono">{LINE_ITEM_DEFAULT_MAP[f]}</td>}
-                      <td><input type="text" className="mono" aria-label={`Column for line item ${f}`} placeholder="Not saved" value={lineMap[f] ?? ''} onChange={(e) => set('lineItemsMap', setJsonMapEntry(cfg, 'lineItemsMap', f, e.target.value.trim()))} /></td>
-                    </tr>
-                  ))}</tbody>
-                </table>
-              </div>
-            </>
-          )}
         </div>
       )}
     </>

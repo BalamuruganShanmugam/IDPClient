@@ -14,7 +14,7 @@ export function kindFromApi(destinationType: string): DestinationKind | null {
 export function defaultsFor(kind: DestinationKind): Record<string, string> {
   if (kind === 'REST API') return { format: 'JSON', method: 'POST', url: '', authType: 'Bearer Token', tokenUrl: '', clientId: '', secret: '', headers: '{}' };
   if (kind === 'SFTP') return { host: '', port: '22', authType: 'SSH Key', username: '', secret: '', destDir: '', format: 'JSON', namingPattern: '{docType}_{id}_{date:yyyyMMdd_HHmmss}.{ext}', includeOriginalPdf: 'true' };
-  return { dbType: 'SQL Server', authMode: 'sql', trustServerCertificate: 'false', server: '', database: '', user: '', secret: '', mode: 'create', table: 'ProcessedInvoices', schema: 'dbo', columnMap: '{}', columnNames: '{}', schemaMappings: '{}', columnFormats: '{}', addMissingColumns: 'false', lineItemsTable: 'InvoiceLines', lineItemsKey: 'InvoiceNumber', linkField: 'invoiceNumber', lineItemsMap: JSON.stringify(LINE_ITEM_DEFAULT_MAP), lineItemsFormats: '{}' };
+  return { dbType: 'SQL Server', authMode: 'sql', trustServerCertificate: 'false', server: '', database: '', user: '', secret: '', mode: 'create', table: 'ProcessedInvoices', schema: 'dbo', columnMap: '{}', columnNames: '{}', schemaMappings: '{}', columnFormats: '{}', addMissingColumns: 'false', linkField: 'invoiceNumber', childTables: '{}' };
 }
 
 export function validate(kind: DestinationKind, name: string, cfg: Record<string, string>): string | null {
@@ -30,8 +30,7 @@ export function validate(kind: DestinationKind, name: string, cfg: Record<string
     for (const [schema, m] of Object.entries(readMappings(cfg))) {
       const merged = { ...cfg, ...m };
       if (!isIdentifier((m.table ?? '').trim())) return `${schema}: enter a table name (letters, numbers and underscores).`;
-      // A mapping with child tables (one per schema table, group or multiple-items field) replaces the single line-items table.
-      const problem = validateColumnNames(merged) ?? (merged.childTables ? validateChildTables(merged) : validateLineItems(merged));
+      const problem = validateColumnNames(merged) ?? validateChildTables(merged);
       if (problem) return `${schema}: ${problem}`;
     }
   }
@@ -96,10 +95,6 @@ export const FIELD_FORMATS: { value: string; label: string }[] = [
   { value: 'trim', label: 'Trim spaces' },
 ];
 
-export const LINE_ITEM_FIELDS = ['description', 'quantity', 'unitPrice', 'amount'];
-
-export const LINE_ITEM_DEFAULT_MAP: Record<string, string> = { description: 'Description', quantity: 'Quantity', unitPrice: 'UnitPrice', amount: 'Amount' };
-
 export function readJsonMap(cfg: Record<string, string>, key: string): Record<string, string> {
   try { return JSON.parse(cfg[key] || '{}') as Record<string, string>; } catch { return {}; }
 }
@@ -112,17 +107,6 @@ export function setJsonMapEntry(cfg: Record<string, string>, key: string, entry:
 
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 export const isIdentifier = (v: string) => IDENTIFIER.test(v);
-
-/** Returns a message when the line-items table settings are incomplete or unsafe. */
-export function validateLineItems(cfg: Record<string, string>): string | null {
-  if (!cfg.lineItemsTable?.trim()) return null;
-  if (!isIdentifier(cfg.lineItemsTable.trim())) return 'Line items table name can use letters, numbers and underscores only.';
-  if (!isIdentifier((cfg.lineItemsKey ?? '').trim())) return 'Enter a valid key column for the line items table.';
-  const map = readJsonMap(cfg, 'lineItemsMap');
-  if (Object.keys(map).length === 0) return 'Map at least one line item field to a column.';
-  if (Object.values(map).some((c) => !isIdentifier(c))) return 'Line item column names can use letters, numbers and underscores only.';
-  return null;
-}
 
 /** Default column name for an extracted field: words joined in PascalCase, safe for SQL. */
 export function suggestColumn(field: string): string {
@@ -140,7 +124,7 @@ export function validateColumnNames(cfg: Record<string, string>): string | null 
 }
 
 /** Per-document-schema table settings. One database connection holds one of these for each schema. */
-export const MAPPING_KEYS = ['mode', 'table', 'columnMap', 'columnNames', 'columnFormats', 'addMissingColumns', 'lineItemsTable', 'lineItemsKey', 'linkField', 'lineItemsMap', 'lineItemsFormats', 'childTables'];
+export const MAPPING_KEYS = ['mode', 'table', 'columnMap', 'columnNames', 'columnFormats', 'addMissingColumns', 'linkField', 'childTables'];
 
 export function readMappings(cfg: Record<string, string>): Record<string, Record<string, string>> {
   try { return JSON.parse(cfg.schemaMappings || '{}') as Record<string, Record<string, string>>; } catch { return {}; }
@@ -155,7 +139,7 @@ export const safeTableName = (schema: string) => {
 export function defaultMapping(schema: string): Record<string, string> {
   const base = defaultsFor('Database');
   const table = safeTableName(schema);
-  return Object.fromEntries(MAPPING_KEYS.map((k) => [k, k === 'table' ? table : k === 'lineItemsTable' ? `${table}Lines` : base[k] ?? '']));
+  return Object.fromEntries(MAPPING_KEYS.map((k) => [k, k === 'table' ? table : base[k] ?? '']));
 }
 
 /** The connection settings with one schema's table settings laid over them (what the mapping editor and the server see). */
@@ -174,8 +158,9 @@ export function setMappingKey(cfg: Record<string, string>, schema: string, key: 
  * its own table, one row per table row or item, linked to the main row by the document key (linkField) written to `keyColumn`.
  * Stored in "childTables" keyed by the schema path of the source. An empty `table` skips that source.
  */
-export type ChildTableSetting = { table: string; keyColumn: string; columnMap: Record<string, string>; formats: Record<string, string> };
-export type ChildSourceRef = { name: string; columns: { name: string }[] };
+export type ChildTableSetting = { table: string; keyColumn: string; columnMap: Record<string, string>; formats: Record<string, string>; itemColumn?: string };
+/** `itemGroup`: the repeating group whose item number the rows carry (the source itself, or the group it sits in); absent otherwise. */
+export type ChildSourceRef = { name: string; columns: { name: string }[]; itemGroup?: string };
 
 export function readChildTables(cfg: Record<string, string>): Record<string, ChildTableSetting> {
   try { return JSON.parse(cfg.childTables || '{}') as Record<string, ChildTableSetting>; } catch { return {}; }
@@ -190,36 +175,15 @@ export function defaultChildTable(cfg: Record<string, string>, source: ChildSour
     keyColumn: suggestColumn(cfg.linkField || 'invoiceNumber'),
     columnMap: Object.fromEntries(source.columns.map((c) => [c.name, suggestColumn(c.name)])),
     formats: {},
+    // ABBYY nesting: rows of a repeating group, and of a table or list inside one, carry the group item they belong to.
+    ...(source.itemGroup ? { itemColumn: `${suggestColumn(source.itemGroup.split('.').pop() ?? source.itemGroup)}Item` } : {}),
   };
 }
 
-/**
- * Child-table settings for every source of the schema. A source never set up gets its defaults; the first table source of a
- * mapping saved before child tables keeps that mapping's line-items table, key and columns, so existing deliveries keep their target.
- */
+/** Child-table settings for every source of the schema: stored settings where they exist, otherwise the defaults. */
 export function initialChildTables(cfg: Record<string, string>, sources: ChildSourceRef[]): Record<string, ChildTableSetting> {
   const stored = readChildTables(cfg);
-  const legacyMap = readJsonMap(cfg, 'lineItemsMap');
-  const legacyFormats = readJsonMap(cfg, 'lineItemsFormats');
-  const legacySource = cfg.childTables ? undefined : sources.find((s) => s.columns.length > 1 && /items$/i.test(s.name)) ?? sources.find((s) => s.columns.length > 1);
-  const result: Record<string, ChildTableSetting> = {};
-  for (const source of sources) {
-    if (stored[source.name]) { result[source.name] = stored[source.name]; continue; }
-    const base = defaultChildTable(cfg, source);
-    if (source === legacySource && cfg.lineItemsTable?.trim()) {
-      const columnMap: Record<string, string> = {};
-      const formats: Record<string, string> = {};
-      for (const column of source.columns) {
-        const legacyKey = Object.keys(legacyMap).find((k) => normalizeName(k) === normalizeName(column.name));
-        columnMap[column.name] = legacyKey ? legacyMap[legacyKey] : '';
-        if (legacyKey && legacyFormats[legacyKey]) formats[column.name] = legacyFormats[legacyKey];
-      }
-      result[source.name] = { table: cfg.lineItemsTable.trim(), keyColumn: cfg.lineItemsKey?.trim() || base.keyColumn, columnMap, formats };
-    } else {
-      result[source.name] = base;
-    }
-  }
-  return result;
+  return Object.fromEntries(sources.map((source) => [source.name, stored[source.name] ?? defaultChildTable(cfg, source)]));
 }
 
 export function setChildTable(cfg: Record<string, string>, source: string, patch: Partial<ChildTableSetting>): string {
@@ -242,8 +206,10 @@ export function validateChildTables(cfg: Record<string, string>): string | null 
     const columns = Object.values(setting.columnMap ?? {}).map((c) => c.trim()).filter(Boolean);
     if (columns.length === 0) return `${source}: map at least one field to a column, or clear the table name to skip it.`;
     if (columns.some((c) => !isIdentifier(c))) return `${source}: column names can use letters, numbers and underscores only.`;
-    const all = [...columns, setting.keyColumn.trim()].map((c) => c.toLowerCase());
-    if (new Set(all).size !== all.length) return `${source}: each column name, including the key column, must be different.`;
+    const item = (setting.itemColumn ?? '').trim();
+    if (item && !isIdentifier(item)) return `${source}: the item number column can use letters, numbers and underscores only.`;
+    const all = [...columns, setting.keyColumn.trim(), ...(item ? [item] : [])].map((c) => c.toLowerCase());
+    if (new Set(all).size !== all.length) return `${source}: each column name, including the key and item number columns, must be different.`;
   }
   return null;
 }

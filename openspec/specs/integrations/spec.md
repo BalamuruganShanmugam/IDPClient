@@ -52,10 +52,11 @@ Integrations makes Bold IDP a two-way document platform. Documents enter through
 | IC-8 | Repository shows and filters by document source; viewer header shows source | CLIENTPKG-006, CLIENTPKG-011 |
 
 ## Database destination child tables (ABBYY FlexiCapture database export model)
-- The field mapping step shows one section per schema table, group and multiple-items field: Table (clear to skip), Key Column, and one column per field, with Format per column for existing tables. One Key Value (document field) select sets the key written to every child table. Main-table fields are only the schema's simple, single-value top-level fields.
-- Settings are stored in `childTables` of the schema mapping (server S-011 2.2.2.1). Opening a schema stores defaults for every source: table `<MainTable>_<SchemaPath>`, key column from the key field, columns named after the fields. A mapping saved before child tables carries its line-items table, key, columns and formats over to the schema's line-items table.
-- Validation: table and column names are identifiers, each child table name differs from the main table and the other child tables, the key column is valid, at least one column is mapped, and no column repeats the key column.
-- A schema with no tables, groups or multiple-items fields keeps the Line Items Table section unchanged.
+- The export payload is shaped like the schema (server S005R FR-7D.5): the main table receives the document's single values; each schema table, group and multiple-items field is saved to its own table.
+- The field mapping step shows one section per schema table, group and multiple-items field: Table (clear to skip), Key Column, Item Number Column (for a repeating group and the tables, lists and groups inside it), and one column per field, with Format per column for existing tables. One Key Value (document field) select sets the key written to every child table. Main-table fields are the schema's simple, single-value top-level fields.
+- Settings are stored in `childTables` of the schema mapping (server S-011 2.2.2.1). Opening a schema stores defaults for every source: table `<MainTable>_<SchemaPath>`, key column from the key field, columns named after the fields, and item number column `<Group>Item`, so a repeating group's rows and its nested rows join on the group item, as in ABBYY.
+- Validation: table and column names are identifiers; each child table name differs from the main table and the other child tables; the key column is valid; at least one column is mapped; no column repeats the key or item number column.
+- There is no separate Line Items Table section and no `lineItemsTable`, `lineItemsKey`, `lineItemsMap` or `lineItemsFormats` setting.
 
 # Acceptance
 
@@ -67,3 +68,4 @@ Acceptance criteria are the checklists in REQ-INTEGRATIONS-001 §12 plus the per
 |---|---|---|
 | T-002 | 2026-11-23 | S-009-IMPL email sources (S-009C) and watched folders (S-009D) client screens, routing, api clients, and tests. |
 | IDP-1002 | 2026-12-01 | Database destination child tables per schema table, group and multiple-items field (ABBYY database export model), legacy line-items carry-over, validation, tests. |
+| IDP-1006 | 2026-12-01 | Child tables follow the structured export payload; Item Number Column links nested rows to their parent repeating-group item; legacy Line Items Table section, defaults and validation removed. |

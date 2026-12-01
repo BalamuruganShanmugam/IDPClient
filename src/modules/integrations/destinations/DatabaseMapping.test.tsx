@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { DatabaseMapping } from './DatabaseMapping';
-import { defaultsFor, mappingView, setMappingKey, readMappings, suggestColumn, validate, validateColumnNames, validateLineItems } from './destinationConfig';
+import { defaultsFor, mappingView, setMappingKey, readMappings, suggestColumn, validate, validateColumnNames } from './destinationConfig';
 
 function Harness({ mode }: { mode: 'create' | 'existing' }) {
   const [cfg, setCfg] = useState<Record<string, string>>({ ...defaultsFor('Database'), mode });
@@ -35,11 +35,10 @@ describe('DatabaseMapping', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('letters, numbers and underscores');
   });
 
-  it('shows the line items table by default and hides column mapping for a new table', () => {
+  it('shows the new table columns and no separate line items table', () => {
     render(<Harness mode="create" />);
-    expect(screen.queryByLabelText(/Export line items to a child table/)).toBeNull();
-    expect(screen.getByLabelText('Line Items Table *')).toHaveValue('InvoiceLines');
-    expect(JSON.parse(cfgOf().lineItemsMap).amount).toBe('Amount');
+    expect(screen.queryByText('Line Items Table')).toBeNull();
+    expect(cfgOf().lineItemsTable).toBeUndefined();
     expect(screen.getByRole('table', { name: 'New table columns' })).toBeInTheDocument();
     expect(screen.queryByLabelText(/Create missing columns automatically/)).toBeNull();
   });
@@ -64,16 +63,6 @@ describe('new table column names', () => {
     expect(validateColumnNames({ ...defaultsFor('Database'), columnNames: '{"a":"x y"}' })).toMatch(/letters/);
     expect(validateColumnNames({ ...defaultsFor('Database'), columnNames: '{"a":"X","b":"x"}' })).toMatch(/different/);
     expect(validateColumnNames({ ...defaultsFor('Database'), columnNames: '{"a":"X"}' })).toBeNull();
-  });
-});
-
-describe('line items validation', () => {
-  it('requires a safe table, key and at least one column', () => {
-    const base = { ...defaultsFor('Database'), lineItemsTable: 'Lines', lineItemsKey: 'Key', lineItemsMap: '{}' };
-    expect(validateLineItems(base)).toMatch(/Map at least one/);
-    expect(validateLineItems({ ...base, lineItemsTable: 'a b' })).toMatch(/table name/);
-    expect(validateLineItems({ ...base, lineItemsMap: '{"amount":"Amount"}' })).toBeNull();
-    expect(validate('Database', 'x', { ...base, server: 's', database: 'd', schemaMappings: JSON.stringify({ Invoice: { table: 'T', lineItemsTable: 'Lines', lineItemsKey: 'K', lineItemsMap: '{}' } }) })).toMatch(/Invoice: Map at least one/);
   });
 });
 

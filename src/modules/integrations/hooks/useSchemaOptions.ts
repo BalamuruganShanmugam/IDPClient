@@ -9,7 +9,7 @@ interface PackageRef { packageId: string; schemaName: string }
  * row), a group (one row per group item) or a multiple-items field (one row per value). `name` is the dotted schema path, such as
  * `LineItems` or `Accounts.Transactions`; `columns` are the values each row holds.
  */
-export interface ChildSource { name: string; label: string; kind: 'table' | 'group' | 'multiple'; columns: SchemaFieldOption[] }
+export interface ChildSource { name: string; label: string; kind: 'table' | 'group' | 'multiple'; columns: SchemaFieldOption[]; itemGroup?: string }
 
 type RawField = { name?: string; displayName?: string; type?: string; multipleItems?: boolean; children?: RawField[] };
 
@@ -20,7 +20,8 @@ const isRepeatingValue = (f: RawField) => Boolean(f.multipleItems) || f.type ===
 export function splitSchemaFields(raw: RawField[]): { fields: SchemaFieldOption[]; childSources: ChildSource[] } {
   const fields: SchemaFieldOption[] = [];
   const childSources: ChildSource[] = [];
-  const walk = (list: RawField[], prefix: string, top: boolean) => {
+  // repeating: the innermost enclosing repeating group's path, whose item number the rows carry (ABBYY nesting).
+  const walk = (list: RawField[], prefix: string, top: boolean, repeating?: string) => {
     for (const f of list) {
       if (!f.name) continue;
       const path = prefix ? `${prefix}.${f.name}` : f.name;
@@ -28,11 +29,12 @@ export function splitSchemaFields(raw: RawField[]): { fields: SchemaFieldOption[
       if (f.type === 'table' || f.type === 'object') {
         const columns = children.filter((c) => c.name && c.type !== 'table' && c.type !== 'object' && !(f.type === 'object' && isRepeatingValue(c)))
           .map((c) => ({ name: c.name as string, label: labelOf(c) }));
-        childSources.push({ name: path, label: labelOf(f), kind: f.type === 'table' ? 'table' : 'group', columns });
+        const ownItems = f.type === 'object' && f.multipleItems ? path : repeating;
+        childSources.push({ name: path, label: labelOf(f), kind: f.type === 'table' ? 'table' : 'group', columns, ...(ownItems ? { itemGroup: ownItems } : {}) });
         // Tables, groups and multiple-items fields inside a group get their own tables too.
-        if (f.type === 'object') walk(children.filter((c) => c.type === 'table' || c.type === 'object' || isRepeatingValue(c)), path, false);
+        if (f.type === 'object') walk(children.filter((c) => c.type === 'table' || c.type === 'object' || isRepeatingValue(c)), path, false, ownItems);
       } else if (isRepeatingValue(f)) {
-        childSources.push({ name: path, label: labelOf(f), kind: 'multiple', columns: [{ name: f.name, label: labelOf(f) }] });
+        childSources.push({ name: path, label: labelOf(f), kind: 'multiple', columns: [{ name: f.name, label: labelOf(f) }], ...(repeating ? { itemGroup: repeating } : {}) });
       } else if (top) {
         fields.push({ name: f.name, label: labelOf(f) });
       }

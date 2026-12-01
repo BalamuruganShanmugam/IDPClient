@@ -28,6 +28,7 @@ describe('splitSchemaFields', () => {
       ['Accounts', 'group', ['AccountNumber']],
       ['Accounts.Transactions', 'table', ['Date']],
     ]);
+    expect(childSources.map((s) => s.itemGroup)).toEqual([undefined, undefined, 'Accounts', 'Accounts']);
   });
 });
 
@@ -40,11 +41,11 @@ describe('child table settings', () => {
     expect(tables['Accounts.Transactions'].table).toBe('Invoices_Accounts_Transactions');
   });
 
-  it('carries a mapping saved before child tables over to the line items table', () => {
-    const cfg = { table: 'Invoices', lineItemsTable: 'InvoiceLines', lineItemsKey: 'InvoiceNo', lineItemsMap: JSON.stringify({ description: 'Descr', quantity: 'Qty' }), lineItemsFormats: JSON.stringify({ description: 'upper' }) };
-    const tables = initialChildTables(cfg, SOURCES);
-    expect(tables.LineItems).toEqual({ table: 'InvoiceLines', keyColumn: 'InvoiceNo', columnMap: { Description: 'Descr', Amount: '' }, formats: { Description: 'upper' } });
-    expect(tables.PoNumbers.table).toBe('Invoices_PoNumbers');
+  it('gives a repeating group and the tables inside it an item number column that links them, as in ABBYY', () => {
+    const tables = initialChildTables({ table: 'Invoices', linkField: 'InvoiceNumber' }, SOURCES);
+    expect(tables.Accounts.itemColumn).toBe('AccountsItem');
+    expect(tables['Accounts.Transactions'].itemColumn).toBe('AccountsItem');
+    expect(tables.LineItems.itemColumn).toBeUndefined();
   });
 
   it('keeps stored settings', () => {
@@ -60,12 +61,14 @@ describe('child table settings', () => {
     expect(validateChildTables(cfgWith({ table: 'invoices' }))).toBe('LineItems: use a table name of its own.');
     expect(validateChildTables(cfgWith({ keyColumn: '' }))).toBe('LineItems: enter a valid key column.');
     expect(validateChildTables(cfgWith({ columnMap: { Amount: '' } }))).toBe('LineItems: map at least one field to a column, or clear the table name to skip it.');
-    expect(validateChildTables(cfgWith({ columnMap: { Amount: 'InvoiceNo' } }))).toBe('LineItems: each column name, including the key column, must be different.');
+    expect(validateChildTables(cfgWith({ columnMap: { Amount: 'InvoiceNo' } }))).toBe('LineItems: each column name, including the key and item number columns, must be different.');
+    expect(validateChildTables(cfgWith({ itemColumn: 'Amount' }))).toBe('LineItems: each column name, including the key and item number columns, must be different.');
+    expect(validateChildTables(cfgWith({ itemColumn: 'bad name' }))).toBe('LineItems: the item number column can use letters, numbers and underscores only.');
   });
 
-  it('validates child tables instead of the old line items table when they are set', () => {
+  it('validates the child tables of each schema mapping', () => {
     const base = { ...defaultsFor('Database'), server: 's', database: 'd' };
-    const mapping = { mode: 'create', table: 'Invoices', lineItemsTable: 'bad name', childTables: JSON.stringify({ LineItems: { table: 'x;drop', keyColumn: 'K', columnMap: { A: 'A' }, formats: {} } }) };
+    const mapping = { mode: 'create', table: 'Invoices', childTables: JSON.stringify({ LineItems: { table: 'x;drop', keyColumn: 'K', columnMap: { A: 'A' }, formats: {} } }) };
     expect(validate('Database', 'Db', { ...base, schemaMappings: JSON.stringify({ Invoice: mapping }) })).toBe('Invoice: LineItems: table name can use letters, numbers and underscores only.');
   });
 });
@@ -86,8 +89,7 @@ describe('DatabaseMapping child tables', () => {
     render(<Harness mode="create" />);
     expect(screen.queryByText('Line Items Table')).toBeNull();
     for (const name of ['PoNumbers', 'LineItems', 'Accounts', 'Accounts.Transactions']) expect(screen.getByRole('group', { name: `Child table for ${name}` })).toBeInTheDocument();
-    // The line items table keeps the mapping's existing line-items table; the other sources get tables of their own.
-    expect(stored().LineItems).toMatchObject({ table: 'InvoiceLines', keyColumn: 'InvoiceNumber', columnMap: { Description: 'Description', Amount: 'Amount' } });
+    expect(stored().LineItems).toMatchObject({ table: 'Invoices_LineItems', keyColumn: 'InvoiceNumber', columnMap: { Description: 'Description', Amount: 'Amount' } });
     expect(stored().PoNumbers.table).toBe('Invoices_PoNumbers');
     expect((screen.getByLabelText('Column for LineItems.Amount') as HTMLInputElement).value).toBe('Amount');
   });
@@ -119,9 +121,15 @@ describe('DatabaseMapping child tables', () => {
     expect(stored().LineItems.formats).toEqual({ Amount: 'number:2' });
   });
 
-  it('keeps the line items table for a schema without tables, groups or multiple-items fields', () => {
+  it('shows the item number column only for a repeating group and the tables inside it', () => {
+    render(<Harness mode="create" />);
+    expect(within(screen.getByRole('group', { name: 'Child table for Accounts.Transactions' })).getByLabelText('Item Number Column')).toHaveValue('AccountsItem');
+    expect(within(screen.getByRole('group', { name: 'Child table for LineItems' })).queryByLabelText('Item Number Column')).toBeNull();
+  });
+
+  it('shows no child tables for a schema without tables, groups or multiple-items fields', () => {
     render(<Harness mode="create" sources={[]} />);
-    expect(screen.getByText('Line Items Table')).toBeInTheDocument();
+    expect(screen.queryByText('Line Items Table')).toBeNull();
     expect(screen.queryByRole('group', { name: /Child table for/ })).toBeNull();
   });
 });
