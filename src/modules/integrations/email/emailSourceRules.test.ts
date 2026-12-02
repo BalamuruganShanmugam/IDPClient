@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actionLabel, allowedActions, changeType, choiceOf, newDraft, normalize, parseSenders, providerRoute, requiresImportedFolder, toRequest, validateDraft } from './emailSourceRules';
+import { actionLabel, allowedActions, changeType, choiceOf, newDraft, normalize, parseSenders, pollOptions, providerRoute, requiresImportedFolder, toRequest, validateDraft } from './emailSourceRules';
 
 describe('email source rules (S-009C)', () => {
   it('offers only valid after-import actions for each type and unread setting (AC-UI-03)', () => {
@@ -51,34 +51,43 @@ describe('email source rules (S-009C)', () => {
     expect(parseSenders(' *@a.com, b@c.com ,, B@C.com')).toEqual(['*@a.com', 'b@c.com']);
   });
 
-  it('IMAP offers the same actions as Gmail (S-009C v1.2)', () => {
-    for (const type of ['ImapOutlook', 'ImapGmail'] as const) {
-      expect(allowedActions(type, true)).toEqual(allowedActions('Gmail', true));
-      expect(allowedActions(type, false)).toEqual(['Archive', 'MoveToTrash']);
-    }
+  it('generic IMAP offers mark, move and delete actions and 1/5/15/60 minute intervals', () => {
+    expect(allowedActions('Imap', true)).toEqual(['MarkReadAndMove', 'MarkRead', 'Move', 'Delete']);
+    expect(allowedActions('Imap', false)).toEqual(['Move', 'Delete']);
+    expect(pollOptions('Imap')).toEqual([1, 5, 15, 60]);
+    expect(pollOptions('Gmail')).toEqual([5, 15, 60]);
   });
 
-  it('IMAP drafts start like Gmail drafts', () => {
-    expect(newDraft('ImapOutlook')).toMatchObject({ onlyUnread: true, afterImport: 'MarkReadAndArchive', folder: 'Inbox' });
-    const valid = { ...newDraft('ImapGmail'), name: 'IMAP', account: 'ap@example.com' };
+  it('IMAP drafts default to port 993, INBOX and Processed/Failed folders', () => {
+    expect(newDraft('Imap')).toMatchObject({ imapPort: '993', folder: 'INBOX', importedFolder: 'Processed', failedFolder: 'Failed', afterImport: 'MarkReadAndMove', pollIntervalMinutes: 5 });
+  });
+
+  it('validates the IMAP server, port, username and password', () => {
+    const errors = validateDraft({ ...newDraft('Imap'), name: 'IMAP' });
+    expect(errors).toMatchObject({ account: 'Enter the username.', imapHost: 'Enter the IMAP server.', password: 'Enter the password.' });
+    expect(validateDraft({ ...newDraft('Imap'), name: 'x', account: 'u', imapHost: 'bad host!', password: 'p' }).imapHost).toBeDefined();
+    expect(validateDraft({ ...newDraft('Imap'), name: 'x', account: 'u', imapHost: 'imap.example.com', imapPort: '70000', password: 'p' }).imapPort).toBeDefined();
+    expect(validateDraft({ ...newDraft('Imap'), name: 'x', account: 'u', imapHost: 'imap.example.com', imapPort: '0', password: 'p' }).imapPort).toBeDefined();
+    const valid = { ...newDraft('Imap'), name: 'x', account: 'u', imapHost: 'imap.example.com', password: 'p' };
     expect(validateDraft(valid)).toEqual({});
-    expect(toRequest(valid)).toMatchObject({ type: 'ImapGmail', mailboxAddress: null, onlyUnread: true, afterImport: 'MarkReadAndArchive', importedFolder: null });
+    expect(validateDraft({ ...valid, password: '', passwordSaved: true })).toEqual({});
   });
 
-  it('switching between IMAP providers keeps the unread choice', () => {
-    const outlook = { ...newDraft('ImapOutlook'), name: 'IMAP', account: 'ap@contoso.com', onlyUnread: true };
-    expect(changeType(outlook, 'ImapGmail')).toMatchObject({ type: 'ImapGmail', account: '', onlyUnread: true, afterImport: 'MarkReadAndArchive' });
-    expect(changeType(outlook, 'Microsoft365')).toMatchObject({ type: 'Microsoft365', onlyUnread: true, afterImport: 'MarkReadAndMove' });
-    expect(changeType(newDraft('Microsoft365'), 'ImapOutlook')).toMatchObject({ onlyUnread: true, afterImport: 'MarkReadAndArchive' });
-    expect(choiceOf('ImapGmail')).toBe('Imap');
-    expect(choiceOf('Gmail')).toBe('Gmail');
+  it('builds the IMAP request without a connection and with the password', () => {
+    const valid = { ...newDraft('Imap'), name: 'x', account: 'u', imapHost: ' imap.example.com ', password: 'secret' };
+    expect(toRequest(valid)).toMatchObject({ type: 'Imap', connectionId: null, imapHost: 'imap.example.com', imapPort: 993, password: 'secret', mailboxAddress: null, folder: 'INBOX' });
+    expect(toRequest({ ...valid, password: '' })).toMatchObject({ password: null });
   });
 
-  it('routes sign-in to the provider for each type', () => {
+  it('switching to IMAP resets provider fields', () => {
+    const imap = changeType({ ...newDraft('Microsoft365'), name: 'n', account: 'a@b.com' }, 'Imap');
+    expect(imap).toMatchObject({ type: 'Imap', account: '', folder: 'INBOX', afterImport: 'MarkReadAndMove' });
+    expect(choiceOf('Imap')).toBe('Imap');
+  });
+
+  it('routes sign-in to the provider for each OAuth type', () => {
     expect(providerRoute('Microsoft365')).toBe('microsoft');
     expect(providerRoute('Gmail')).toBe('google');
-    expect(providerRoute('ImapOutlook')).toBe('imap-microsoft');
-    expect(providerRoute('ImapGmail')).toBe('imap-google');
   });
 
   it('allows only Leave in mailbox for read-only Microsoft 365 and keeps the own mailbox', () => {

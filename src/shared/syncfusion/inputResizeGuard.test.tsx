@@ -14,7 +14,7 @@ describe('Syncfusion input resize guard', () => {
     const spy = vi.spyOn(console, 'error').mockImplementation((...args) => { failures.push(String((args[0] as Error)?.message ?? args[0])); });
     render(<SchemaPackageEditor packageId="invoice-processing" onClose={() => undefined} />);
     await screen.findByRole('grid');
-    fireEvent.click(screen.getByRole('button', { name: 'Export Mapping' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
     await new Promise((resolve) => setTimeout(resolve, 200));
     window.dispatchEvent(new Event('resize'));
     window.dispatchEvent(new Event('resize'));

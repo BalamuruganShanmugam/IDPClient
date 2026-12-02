@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ApiError } from '@/services/apiClient';
 import {
-  IMAP_PORT, IMAP_PROVIDERS, POLL_OPTIONS, RETRY_OPTIONS, SOURCE_CHOICES, SOURCE_TYPES, actionLabel, allowedActions, changeType, choiceOf,
-  imapProvider, isImap, newDraft, normalize, pollLabel, requiresImportedFolder, validateDraft, type EmailSourceDraft, type EmailSourceType,
+  RETRY_OPTIONS, SOURCE_CHOICES, SOURCE_TYPES, actionLabel, allowedActions, changeType, choiceOf,
+  isImap, newDraft, pollOptions, normalize, pollLabel, requiresImportedFolder, validateDraft, type EmailSourceDraft, type EmailSourceType,
 } from './emailSourceRules';
 import { draftFromSource, testEmailSource, type ConnectionTestResult, type EmailSourceDto } from './emailSourcesApi';
 import { useEmailIntakeSettings, useFolders, useSaveEmailSource } from './useEmailSources';
@@ -37,11 +37,12 @@ export function EmailSourceDialog({ open, source, onClose }: { open: boolean; so
   const settings = useEmailIntakeSettings();
   const live = settings.data?.connectorMode === 'Live';
   const providerReady = Boolean(settings.data?.providers?.[draft.type]);
+  const [showPassword, setShowPassword] = useState(false);
   const readOnlyTypes = settings.data?.readOnlyProviders ?? [];
   const isReadOnly = (type: EmailSourceType) => readOnlyTypes.includes(type);
   const readOnly = isReadOnly(draft.type);
   const folderMailbox = draft.type === 'Microsoft365' && EMAIL_PATTERN.test(draft.mailboxAddress.trim()) ? draft.mailboxAddress.trim() : '';
-  const folders = useFolders(draft.type, draft.account, draft.connectionId, folderMailbox);
+  const folders = useFolders(draft.type, draft.account, draft.connectionId, folderMailbox, !isImap(draft.type));
 
   useEffect(() => {
     if (!open) return;
@@ -74,9 +75,7 @@ export function EmailSourceDialog({ open, source, onClose }: { open: boolean; so
   const editing = Boolean(source);
   const gmail = draft.type === 'Gmail';
   const imap = isImap(draft.type);
-  const imapServer = imapProvider(draft.type);
-  // Sign-in brand: Gmail API and IMAP Gmail sign in with Google; Microsoft 365 and IMAP Outlook with Microsoft.
-  const google = gmail || draft.type === 'ImapGmail';
+  const google = gmail;
   const signInLabel = google ? 'Sign in with Google' : 'Sign in with Microsoft';
   const actions = allowedActions(draft.type, draft.onlyUnread, readOnly);
   const leave = draft.afterImport === 'LeaveInMailbox';
@@ -123,7 +122,12 @@ export function EmailSourceDialog({ open, source, onClose }: { open: boolean; so
   }
 
   async function runTest() {
-    if (!draft.account) { setTest({ succeeded: false, checks: [{ name: 'Authentication', passed: false, detail: 'Sign in first.' }] }); return; }
+    if (isImap(draft.type)) {
+      const found = validateDraft(draft, readOnly);
+      setErrors(found);
+      if (found.account || found.imapHost || found.imapPort || found.password) return;
+      if (!draft.password) { setTest({ succeeded: false, checks: [{ name: 'Authentication', passed: false, detail: 'Enter the password to test the connection.' }] }); return; }
+    } else if (!draft.account) { setTest({ succeeded: false, checks: [{ name: 'Authentication', passed: false, detail: 'Sign in first.' }] }); return; }
     setTesting(true);
     try {
       setTest(await testEmailSource(draft));
@@ -171,7 +175,7 @@ export function EmailSourceDialog({ open, source, onClose }: { open: boolean; so
                 return (
                   <label key={t.value} className={`email-source-form__type${active ? ' email-source-form__type--active' : ''}`}>
                     <input type="radio" name="es-type" value={t.value} checked={active}
-                      onChange={() => { if (!active) switchType(t.value === 'Imap' ? 'ImapOutlook' : t.value); }} />
+                      onChange={() => { if (!active) switchType(t.value); }} />
                     <span><b>{t.label}</b><small>{t.description}</small></span>
                   </label>
                 );
@@ -188,25 +192,29 @@ export function EmailSourceDialog({ open, source, onClose }: { open: boolean; so
             <h3 id="es-connection">Connection</h3>
             {imap ? (
               <div className="email-source-form__imap">
-                <p className="email-source-form__label" id="es-imap-provider">IMAP server *</p>
-                <div className="email-source-form__seg" role="radiogroup" aria-labelledby="es-imap-provider">
-                  {IMAP_PROVIDERS.map((p) => (
-                    <label key={p.value} className={`email-source-form__seg-option${draft.type === p.value ? ' email-source-form__seg-option--active' : ''}`}>
-                      <input type="radio" name="es-imap-provider" value={p.value} checked={draft.type === p.value} disabled={editing}
-                        onChange={() => switchType(p.value)} />
-                      {p.label}
-                    </label>
-                  ))}
+                <label htmlFor="es-host">Server *</label>
+                <input id="es-host" className="email-source-form__input" value={draft.imapHost} placeholder="imap.example.com" autoComplete="off"
+                  aria-invalid={Boolean(errors.imapHost)} aria-describedby={describedBy('imapHost')} onChange={(e) => update({ imapHost: e.target.value })} />
+                <FieldError id="es-imapHost-error" message={errors.imapHost} />
+                <label htmlFor="es-port">Port *</label>
+                <input id="es-port" className="email-source-form__input" inputMode="numeric" value={draft.imapPort}
+                  aria-invalid={Boolean(errors.imapPort)} aria-describedby={describedBy('imapPort')} onChange={(e) => update({ imapPort: e.target.value })} />
+                <FieldError id="es-imapPort-error" message={errors.imapPort} />
+                <label htmlFor="es-username">Username *</label>
+                <input id="es-username" className="email-source-form__input" value={draft.account} autoComplete="off" placeholder="ap@example.com"
+                  aria-invalid={Boolean(errors.account)} aria-describedby={describedBy('account')} onChange={(e) => update({ account: e.target.value })} />
+                <FieldError id="es-account-error" message={errors.account} />
+                <label htmlFor="es-password">Password *</label>
+                <div className="email-source-form__row">
+                  <input id="es-password" className="email-source-form__input" type={showPassword ? 'text' : 'password'} value={draft.password} autoComplete="new-password"
+                    placeholder={draft.passwordSaved ? 'Leave blank to keep the saved password' : ''}
+                    aria-invalid={Boolean(errors.password)} aria-describedby={describedBy('password')} onChange={(e) => update({ password: e.target.value })} />
+                  <button type="button" className="secondary-button" aria-pressed={showPassword} onClick={() => setShowPassword((v) => !v)}>{showPassword ? 'Hide' : 'Show'}</button>
                 </div>
-                <dl className="email-source-form__server" aria-label="IMAP server settings">
-                  <div><dt>Server</dt><dd>{imapServer?.host}</dd></div>
-                  <div><dt>Port</dt><dd>{IMAP_PORT}</dd></div>
-                  <div><dt>Security</dt><dd>SSL/TLS</dd></div>
-                </dl>
-                <p className="muted">{editing ? 'The IMAP server of a saved source cannot change. Add a new source instead.' : 'Server, port and security are set for you. Sign-in uses OAuth, so no password is stored.'}</p>
+                <FieldError id="es-password-error" message={errors.password} />
+                <p className="muted">Security: SSL/TLS. The password is stored securely and is never shown again.</p>
               </div>
-            ) : null}
-            {draft.account ? (
+            ) : draft.account ? (
               <div className="email-source-form__account">
                 <span className="pill p-ok">Connected</span> <b>{draft.account}</b>
                 <button type="button" className="secondary-button" onClick={() => { update({ account: '', connectionId: '' }); setSignInAccount(''); }}>Switch account</button>
@@ -233,7 +241,7 @@ export function EmailSourceDialog({ open, source, onClose }: { open: boolean; so
                   {signingIn ? <button type="button" className="secondary-button" onClick={() => signingIn.abort()}>Cancel sign-in</button> : null}
                 </div>
                 {signingIn ? <p className="muted" role="status">Finish signing in in the window that opened.</p> : null}
-                {!providerReady ? <p className="muted">{google ? 'Google' : 'Microsoft'} {imap ? 'IMAP ' : ''}sign-in is not configured on the server yet.</p> : null}
+                {!providerReady ? <p className="muted">{google ? 'Google' : 'Microsoft'} sign-in is not configured on the server yet.</p> : null}
                 <FieldError id="es-account-error" message={errors.account} />
               </div>
             ) : (
@@ -248,13 +256,13 @@ export function EmailSourceDialog({ open, source, onClose }: { open: boolean; so
                 <FieldError id="es-account-error" message={errors.account} />
               </div>
             )}
+            {imap ? null : (
             <p className="muted">
-              {imap
-                ? `Grants IMAP access to the ${google ? 'Gmail' : 'Outlook'} mailbox of the signed-in account. Importing stops if access is revoked or IMAP is turned off for the mailbox.`
-                : gmail
+              {gmail
                 ? 'Grants permission to read and modify Gmail messages. Importing stops if access is revoked.'
                 : 'Delegated access. Importing stops if this user leaves, changes their password or consent is revoked. Shared mailboxes need Full Access.'}
             </p>
+            )}
             {readOnly ? (
               <p className="schema-editor__banner schema-editor__banner--warning" role="note">
                 Read-only access (testing): Bold IDP only reads mail. Emails stay unchanged in the mailbox, only your own mailbox can be watched,
@@ -272,10 +280,16 @@ export function EmailSourceDialog({ open, source, onClose }: { open: boolean; so
             )}
 
             <label htmlFor="es-folder">{gmail ? 'Label to watch' : 'Folder to watch'}</label>
-            <select id="es-folder" className="review-dialog__select" value={draft.folder} disabled={!draft.account} onChange={(e) => update({ folder: e.target.value })}>
-              {folderOptions.map((f) => <option key={f} value={f}>{f}</option>)}
-            </select>
-            <p className="muted">{draft.account ? (folders.isError ? 'Folders could not be loaded.' : `Loaded from the ${gmail ? 'Gmail account' : 'mailbox'}.`) : 'Sign in to choose.'}</p>
+            {imap ? (
+              <input id="es-folder" className="email-source-form__input" value={draft.folder} aria-invalid={Boolean(errors.folder)}
+                aria-describedby={describedBy('folder')} onChange={(e) => update({ folder: e.target.value })} />
+            ) : (
+              <select id="es-folder" className="review-dialog__select" value={draft.folder} disabled={!draft.account} onChange={(e) => update({ folder: e.target.value })}>
+                {folderOptions.map((f) => <option key={f} value={f}>{f}</option>)}
+              </select>
+            )}
+            <FieldError id="es-folder-error" message={errors.folder} />
+            <p className="muted">{imap ? 'Default: INBOX.' : draft.account ? (folders.isError ? 'Folders could not be loaded.' : `Loaded from the ${gmail ? 'Gmail account' : 'mailbox'}.`) : 'Sign in to choose.'}</p>
           </section>
 
           <section className="email-source-form__section" aria-labelledby="es-import">
@@ -287,9 +301,7 @@ export function EmailSourceDialog({ open, source, onClose }: { open: boolean; so
             <label htmlFor="es-subject">Subject contains</label>
             <input id="es-subject" className="email-source-form__input" value={draft.subjectContains} placeholder="Invoice" onChange={(e) => update({ subjectContains: e.target.value })} />
             <label className="email-source-form__check"><input type="checkbox" checked={draft.onlyUnread} onChange={(e) => update({ onlyUnread: e.target.checked })} /> Only unread messages</label>
-            {imap ? null : (
-              <label className="email-source-form__check"><input type="checkbox" checked={draft.ignoreInlineImages} onChange={(e) => update({ ignoreInlineImages: e.target.checked })} /> Ignore signature logos and inline images <Proposed /></label>
-            )}
+            <label className="email-source-form__check"><input type="checkbox" checked={draft.ignoreInlineImages} onChange={(e) => update({ ignoreInlineImages: e.target.checked })} /> Ignore signature logos and inline images <Proposed /></label>
           </section>
 
           <section className="email-source-form__section" aria-labelledby="es-after">
@@ -329,7 +341,7 @@ export function EmailSourceDialog({ open, source, onClose }: { open: boolean; so
             <h3 id="es-schedule">Schedule</h3>
             <label htmlFor="es-poll">Check for new items every</label>
             <select id="es-poll" className="review-dialog__select" value={draft.pollIntervalMinutes} onChange={(e) => update({ pollIntervalMinutes: Number(e.target.value) })}>
-              {POLL_OPTIONS.map((n) => <option key={n} value={n}>{pollLabel(n)}</option>)}
+              {pollOptions(draft.type).map((n) => <option key={n} value={n}>{pollLabel(n)}</option>)}
             </select>
             {editing ? null : (
               <label className="email-source-form__check"><input type="checkbox" checked={draft.enabled} onChange={(e) => update({ enabled: e.target.checked })} /> Start importing after saving</label>

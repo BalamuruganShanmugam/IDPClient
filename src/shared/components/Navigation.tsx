@@ -5,7 +5,8 @@ import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { clearAuthenticatedUser } from '@/store/authSlice';
 import { clearActiveTenant } from '@/store/tenantSlice';
 import { signOut } from '@/services/auth.service';
-import { canAccess, roleLabel, rolesOf } from '@/app/access/roleAccess';
+import { canAccess } from '@/app/access/roleAccess';
+import { ProfileMenu } from './ProfileMenu';
 import { subscribeToDocumentRepositoryChanges } from '@/services/document.service';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getReviewQueue } from '@/features/review-workspace/api/reviewApi';
@@ -21,6 +22,18 @@ const REVIEW_PATH = /^\/(reviews?(\/|$)|documents\/[^/]+\/review(\/|$))/;
 export function getActiveSection(pathname: string) {
   const inReviews = REVIEW_PATH.test(pathname);
   return { inReviews, inDocuments: pathname.startsWith('/documents/') && !inReviews };
+}
+
+type IconName = Parameters<typeof ReferenceIcon>[0]['name'];
+
+function NavItem({ enabled, to, icon, label }: { enabled: boolean; to: string; icon: IconName; label: string }) {
+  if (!enabled) return null;
+  return (
+    <NavLink className="nav" to={to}>
+      <ReferenceIcon name={icon} />
+      {label}
+    </NavLink>
+  );
 }
 
 export function Navigation() {
@@ -68,8 +81,6 @@ export function Navigation() {
     navigate(AppRoutes.login, { replace: true });
   };
 
-  const roleText = rolesOf(user).map(roleLabel).join(', ');
-
   return (
     <nav className="side" aria-label="Main">
       <div className="logo">
@@ -97,46 +108,16 @@ export function Navigation() {
         </NavLink>
       ) : null}
 
-      {can('integrations') ? (
-        <>
-          <h6>Connect</h6>
-          <NavLink className="nav" to={AppRoutes.integrations}>
-            <ReferenceIcon name="plug" />
-            Integrations
-          </NavLink>
-        </>
-      ) : null}
+      {can('integrations') ? <h6>Connect</h6> : null}
+      <NavItem enabled={can('integrations')} to={AppRoutes.integrations} icon="plug" label="Integrations" />
 
       {can('monitor') || can('analytics') || can('admin') ? <h6>Operate</h6> : null}
-      {can('monitor') ? (
-        <NavLink className="nav" to={AppRoutes.monitor}>
-          <ReferenceIcon name="monitor" />
-          Monitor
-        </NavLink>
-      ) : null}
-      {can('analytics') ? (
-        <NavLink className="nav" to={AppRoutes.analytics}>
-          <ReferenceIcon name="analytics" />
-          Analytics
-        </NavLink>
-      ) : null}
-      {can('admin') ? (
-        <NavLink className="nav" to={AppRoutes.admin}>
-          <ReferenceIcon name="admin" />
-          Administration
-        </NavLink>
-      ) : null}
+      <NavItem enabled={can('monitor')} to={AppRoutes.monitor} icon="monitor" label="Monitor" />
+      <NavItem enabled={can('analytics')} to={AppRoutes.analytics} icon="analytics" label="Analytics" />
+      <NavItem enabled={can('admin')} to={AppRoutes.admin} icon="admin" label="Administration" />
 
       <div className="sp" />
-      {user ? (
-        <div className="who" aria-label="Signed-in user">
-          <span className="who-user" title={user.email}>{user.userName}</span>
-          <span className="who-role">{roleText}</span>
-          <button type="button" className="btn sm who-signout" onClick={() => { void handleSignOut(); }} disabled={signingOut}>
-            {signingOut ? 'Signing out...' : 'Sign out'}
-          </button>
-        </div>
-      ) : null}
+      {user ? <ProfileMenu user={user} signingOut={signingOut} onSignOut={() => { void handleSignOut(); }} /> : null}
     </nav>
   );
 }

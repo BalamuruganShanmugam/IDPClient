@@ -72,7 +72,20 @@ Governance clarification: system packages remain platform-owned and are governed
 - F1 Schema Catalog, Package Workspace, designers, creation, import, export, enable and disable, as in client-specification sections 5 to 13.
 - **Acceptance:** none now. Each item is BLOCKED until its server dependency exists (Dependencies). The client must not assume a package registry, persistence or CRUD API.
 
-## R5 Tables, Groups and Multiple Items in the Schema Editor
+## R5 Admin Schemas Tab Corrections (Schema.md)
+The server package registry and its database store now exist, so these items are built against the real API.
+- R5.1 Access: Schema Designers open Admin and see only its Schemas tab. Users, Roles and Audit are Tenant Administrator only (S-010-IMPL `canAccess`, unchanged).
+- R5.2 Create New Schema: Schema Name (required, unique, 100 characters at most), Description, Document Category (required), Business Area. No Tags. The schema is always created Inactive, then opens in the designer.
+- R5.3 Duplicate Existing Schema: the source information card shows name, category, business area, version, field count and rule count. The name defaults to `<source> - Copy`. The description typed by the user is saved on the copy. The copy is Inactive and opens in the designer.
+- R5.4 Import Package: the Validation Summary rows show `—` until a package is validated. Messages do not show implementation file names.
+- R5.7 The row action menu is never empty. While a schema is inactive, Duplicate and Export stay listed but disabled.
+- R5.8 The prebuilt Document Classifier (document type Unknown) is the fallback for unmatched documents. It can be activated without a keyword, pattern or rule. Every other schema still needs one.
+- R5.6 Popups in the Schemas tab (create, edit, delete, status change, import) close by themselves after 3 seconds. A "saved" message in the designer also closes after 3 seconds; errors and warnings stay until the user acts.
+- R5.5 Designer tabs: General, Fields, Classification, Validation, Settings. No file tree or file names. General shows the stored details. Settings holds the export mapping. Workflow, Testing and Versions are not shown: Workflow and Versions have no feature yet, and test runs are not available from the designer (product decision, 2026-11-30; replaces the eight tabs in Schema.md).
+- R5.6 Inactive schemas can be opened and edited, because new and duplicated schemas start Inactive. Duplicate and Export stay locked until the schema is activated.
+- **Acceptance:** client tests in `catalog/tests`, `import/components` and `workspace/tests`; server integration tests `Create_Blank_Package_Is_Always_Inactive_And_Can_Be_Activated` and `Duplicate_Keeps_The_Requested_Name_And_Description`.
+
+## R6 Tables, Groups and Multiple Items in the Schema Editor
 Follows server FR-7D.1 and the ABBYY Vantage field model.
 - F1 The schema grid is a tree. A Table row lists its columns, and a Group row its fields, as indented rows beneath it; columns never appear as top-level rows. Tables and groups start expanded and can be collapsed and expanded.
 - F2 The grid has a "Multiple Items" column ("Allow multiple items"). It is enabled for simple fields and groups and disabled, with an explanation, for tables and table columns.
@@ -145,7 +158,11 @@ None yet.
 
 # Implementation Log
 
-| Task | Date | Change | Gates |
-|---|---|---|---|
-| IDP-1001 | 2026-12-01 | R5: tree grid with nested table columns and group fields, Multiple Items column, Add column / Add field, move up/down, Add Field dialog with Allow multiple items and Columns/Fields list, nested validation and translation, tests | See PR |
-| IDP-1003 | 2026-12-01 | R5 rule F7: nesting limited to 3 levels and a repeating group inside a group cannot hold tables, repeating groups or multiple-items fields (ABBYY), matching server FR-7D.1 | See PR |
+| Task | Date | Change |
+|---|---|---|
+| T-273473 | 2026-11-26 | R5 (Schema.md): Admin Schemas tab only for Schema Designers; create always Inactive; duplicate keeps description and shows category and business area; import summary placeholders and no file names; eight designer tabs without file names; inactive schemas editable. |
+| T-273473 | 2026-11-27 | Rebuilt on DBProvider (S-010-IMPL kept as is). Schema tab fixes carried over; Schemas tab popups close after 3 seconds. |
+| T-273473 | 2026-11-29 | Server fixes from bold-idp-server 4feb10cf carried to DBProvider: ETag exposed to the browser (designer saves), active schemas can be deleted, activating a schema replaces the active one of the same type, exported prebuilt packages can be imported. Checked every Schema.md operation in a browser. |
+| T-273473 | 2026-11-30 | Removed the Workflow, Testing and Versions tabs; row menu never empty (Duplicate and Export disabled while inactive); Document Classifier can be activated again. |
+| IDP-1001 | 2026-12-01 | R6: tree grid with nested table columns and group fields, Multiple Items column, Add column / Add field, move up/down, Add Field dialog with Allow multiple items and Columns/Fields list, nested validation and translation, tests (gates: see PR) |
+| IDP-1003 | 2026-12-01 | R6 rule F7: nesting limited to 3 levels and a repeating group inside a group cannot hold tables, repeating groups or multiple-items fields (ABBYY), matching server FR-7D.1 (gates: see PR) |

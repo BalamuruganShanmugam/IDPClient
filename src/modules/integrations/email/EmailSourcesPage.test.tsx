@@ -24,10 +24,10 @@ const calls: Array<{ method: string; path: string; body?: unknown }> = [];
 const server = setupServer(
   http.get(/\/api\/v1\/email-sources\/settings$/, () => HttpResponse.json({
     connectorMode: mode,
-    providers: { Microsoft365: mode === 'Live', Gmail: mode === 'Live', ImapOutlook: mode === 'Live', ImapGmail: mode === 'Live' },
+    providers: { Microsoft365: mode === 'Live', Gmail: mode === 'Live' },
     readOnlyProviders: readOnly ? ['Microsoft365'] : [],
   })),
-  http.post(/\/api\/v1\/email-sources\/oauth\/(imap-)?(google|microsoft)\/start$/, async ({ request }) => {
+  http.post(/\/api\/v1\/email-sources\/oauth\/(google|microsoft)\/start$/, async ({ request }) => {
     calls.push({ method: 'POST', path: 'start', body: await request.json() });
     calls.push({ method: 'POST', path: `start:${new URL(request.url).pathname.split('/').slice(-2)[0]}` });
     return HttpResponse.json({ authorizationUrl: 'https://accounts.example/auth?state=st1', state: 'st1' });
@@ -196,48 +196,35 @@ describe('Email sources page (S-009C)', () => {
     expect(await within(dialog).findByText(POPUP_BLOCKED_MESSAGE)).toBeInTheDocument();
   });
 
-  it('adds an IMAP source: Outlook or Gmail server, OAuth sign-in, same actions as Gmail (S-009C v1.2)', async () => {
+  it('adds a generic IMAP source with server, port, username and a masked password', async () => {
     open();
     await userEvent.click(await screen.findByRole('button', { name: 'Add email source' }));
     const dialog = await screen.findByRole('dialog', { name: 'Add email source' });
     await userEvent.click(within(dialog).getByRole('radio', { name: /^IMAP/ }));
 
-    expect(within(dialog).getByRole('radio', { name: 'Outlook' })).toBeChecked();
-    expect(within(dialog).getByText('outlook.office365.com')).toBeInTheDocument();
-    expect(within(dialog).getByText('993')).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: 'Sign in with Microsoft' })).toBeInTheDocument();
-    await userEvent.click(within(dialog).getByRole('radio', { name: 'Gmail' }));
-    expect(within(dialog).getByText('imap.gmail.com')).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Port *')).toHaveValue('993');
+    expect(within(dialog).queryByRole('button', { name: /Sign in with/ })).toBeNull();
+    expect(within(dialog).getByLabelText('Password *')).toHaveAttribute('type', 'password');
+    expect(within(dialog).getByLabelText('Then')).toHaveValue('MarkReadAndMove');
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save and start' }));
+    expect(await within(dialog).findByText('Enter the IMAP server.')).toBeInTheDocument();
+    expect(within(dialog).getByText('Enter the username.')).toBeInTheDocument();
+    expect(within(dialog).getByText('Enter the password.')).toBeInTheDocument();
 
     await userEvent.type(within(dialog).getByLabelText('Name *'), 'IMAP invoices');
-    await userEvent.type(within(dialog).getByLabelText('Google account *'), 'ap@example.com');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Sign in with Google' }));
-    expect(within(dialog).queryByLabelText('Mailbox address *')).toBeNull();
-    expect(within(dialog).getByRole('checkbox', { name: 'Only unread messages' })).toBeChecked();
-    expect(within(dialog).queryByRole('checkbox', { name: /Ignore signature logos/ })).toBeNull();
-
+    await userEvent.type(within(dialog).getByLabelText('Server *'), 'imap.example.com');
+    await userEvent.type(within(dialog).getByLabelText('Username *'), 'ap@example.com');
+    await userEvent.type(within(dialog).getByLabelText('Password *'), 's3cret');
     const action = within(dialog).getByLabelText('Then');
-    expect(within(action).getAllByRole('option').map((o) => o.textContent)).toEqual(['Mark as read and archive', 'Mark as read', 'Archive', 'Move to Trash']);
-    expect(within(dialog).getByLabelText(/Folder for emails that fail/)).toHaveValue('Failed');
+    expect(within(action).getAllByRole('option').map((o) => o.textContent)).toEqual(['Mark as read and move to a folder', 'Mark as read', 'Move to a folder', 'Delete email']);
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save and start' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add email source' })).toBeNull());
     expect(calls.find((c) => c.path === 'create')?.body).toMatchObject({
-      type: 'ImapGmail', account: 'ap@example.com', mailboxAddress: null, onlyUnread: true, afterImport: 'MarkReadAndArchive', importedFolder: null, failedFolder: 'Failed',
+      type: 'Imap', account: 'ap@example.com', imapHost: 'imap.example.com', imapPort: 993, password: 's3cret', connectionId: null,
+      onlyUnread: true, afterImport: 'MarkReadAndMove', importedFolder: 'Processed', failedFolder: 'Failed', folder: 'INBOX',
     });
-  });
-
-  it('starts IMAP Outlook sign-in on the imap-microsoft route in Live mode', async () => {
-    mode = 'Live';
-    const popup = { location: { href: '' }, closed: false, close: vi.fn() };
-    vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
-    open();
-    await userEvent.click(await screen.findByRole('button', { name: 'Add email source' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Add email source' });
-    await userEvent.click(within(dialog).getByRole('radio', { name: /^IMAP/ }));
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Sign in with Microsoft' }));
-    await waitFor(() => expect(calls.map((c) => c.path)).toContain('start:imap-microsoft'));
-    expect(await within(dialog).findByText('po@example.com', {}, { timeout: 3000 })).toBeInTheDocument();
   });
 
   it('offers only Leave in mailbox when Microsoft 365 is read-only on the server', async () => {

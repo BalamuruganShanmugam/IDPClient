@@ -26,8 +26,8 @@ vi.mock('@syncfusion/ej2-react-buttons', () => ({
   CheckBoxComponent: ({ label, checked, change }: { label?: string; checked?: boolean; change?: (args: { checked?: boolean }) => void }) => <label><input type="checkbox" defaultChecked={checked} onChange={(e) => change?.({ checked: e.target.checked })} />{label}</label>,
 }));
 vi.mock('@syncfusion/ej2-react-inputs', () => ({
-  TextBoxComponent: ({ id, value, htmlAttributes, change }: { id?: string; value?: string; htmlAttributes?: Record<string, string>; change?: (args: { value?: string }) => void }) => (
-    <input id={id} value={value ?? ''} {...htmlAttributes} onChange={(e) => change?.({ value: e.target.value })} />
+  TextBoxComponent: ({ id, value, htmlAttributes, input }: { id?: string; value?: string; htmlAttributes?: Record<string, string>; input?: (args: { value?: string }) => void }) => (
+    <input id={id} value={value ?? ''} {...htmlAttributes} onChange={(e) => input?.({ value: e.target.value })} />
   ),
 }));
 vi.mock('@syncfusion/ej2-react-dropdowns', () => ({
@@ -59,96 +59,67 @@ vi.mock('../../workspace/SchemaPackageEditor', () => ({
 
 import { SchemaCatalogLandingPage } from '../pages/SchemaCatalogLandingPage';
 
-describe('Schema creation experience', () => {
+describe('Schema creation experience (Schema.md: Create a New Schema)', () => {
   let server: ReturnType<typeof installFakeSchemaServer>;
-  beforeEach(() => { server = installFakeSchemaServer(); });
+  beforeEach(() => { server = installFakeSchemaServer(); navigate.mockClear(); });
   afterEach(() => server.restore());
 
-  it('creates a blank schema package and opens the workspace', async () => {
+  async function openCreate() {
     render(<MemoryRouter><SchemaCatalogLandingPage /></MemoryRouter>);
     fireEvent.click(await screen.findByRole('button', { name: 'New Schema' }));
-    const dialog = screen.getByRole('dialog', { name: 'Create Schema Package' });
+    return screen.getByRole('dialog', { name: 'Create New Schema' });
+  }
 
-    fireEvent.change(within(dialog).getByLabelText('Package Name'), { target: { value: 'Vendor Contract' } });
-    fireEvent.change(within(dialog).getByLabelText('Description'), { target: { value: 'Custom vendor contract schema' } });
-    fireEvent.change(within(dialog).getByLabelText('Document Category'), { target: { value: 'Invoice' } });
-    fireEvent.change(within(dialog).getByLabelText('Business Area'), { target: { value: 'Finance' } });
-    fireEvent.change(within(dialog).getByLabelText('Tags'), { target: { value: 'vendor, contract' } });
+  it('shows the four business fields with helper text, the Inactive message, and no Tags or file names', async () => {
+    const dialog = await openCreate();
+    for (const label of ['Schema Name', 'Description', 'Document Category', 'Business Area']) expect(within(dialog).getByLabelText(label)).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText('Tags')).toBeNull();
+    expect(within(dialog).getByText(/A new schema will be created with Inactive status\./)).toBeInTheDocument();
+    expect(within(dialog).getByText('A unique name that identifies this schema (maximum 100 characters).')).toBeInTheDocument();
+    expect(dialog.textContent).not.toMatch(/schema\.json|classifier\.json|mapping\.json|validation\.json|manifest\.json/);
+  });
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Create Schema' }));
+  it('keeps Create Schema disabled until Schema Name and Document Category are given', async () => {
+    const dialog = await openCreate();
+    const create = within(dialog).getByRole('button', { name: 'Create Schema' });
+    expect(create).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText('Schema Name'), { target: { value: 'Vendor Contract' } });
+    expect(create).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText('Document Category'), { target: { value: 'Contract' } });
+    expect(create).toBeEnabled();
+  });
 
-    // Stays on the catalog: dialog closes, success toast shows, and the list is reloaded so the new package is in the grid.
-    await waitFor(() => expect(screen.getByTestId('toast')).toHaveTextContent('Vendor Contract was created successfully.'));
-    expect(screen.getByTestId('toast')).toHaveTextContent('Schema Created');
-    expect(screen.queryByRole('dialog', { name: 'Create Schema Package' })).toBeNull();
-    expect(screen.queryByRole('region', { name: 'Schema editor' })).toBeNull();
+  it('rejects a name that is already used', async () => {
+    const dialog = await openCreate();
     await waitFor(() => expect(server.callsTo('GET', /\/api\/v1\/schema-packages$/).length).toBeGreaterThan(1));
-    expect(navigate).not.toHaveBeenCalled();
-    expect(server.callsTo('POST', /schema-packages$/)[0].body).toMatchObject({ packageName: 'Vendor Contract', documentCategory: 'Invoice', businessArea: 'Finance', tags: ['vendor', 'contract'], documentType: 'Vendor Contract', source: 'Tenant Defined' });
+    fireEvent.change(within(dialog).getByLabelText('Schema Name'), { target: { value: 'invoice processing' } });
+    fireEvent.change(within(dialog).getByLabelText('Document Category'), { target: { value: 'Invoice' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create Schema' }));
+    expect(await within(dialog).findByText('Schema Name must be unique.')).toBeInTheDocument();
+    expect(server.callsTo('POST', /schema-packages$/)).toHaveLength(0);
   });
 
-  it('creates a package from duplicate mode and opens the workspace', async () => {
-    render(<MemoryRouter><SchemaCatalogLandingPage /></MemoryRouter>);
-    fireEvent.click(await screen.findByRole('button', { name: 'New Schema' }));
-    const dialog = screen.getByRole('dialog', { name: 'Create Schema Package' });
-
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Duplicate Existing Package' }));
-    fireEvent.change(within(dialog).getByLabelText('Package Name'), { target: { value: 'Invoice USA' } });
-    fireEvent.change(within(dialog).getByLabelText('Description'), { target: { value: 'Regional invoice package' } });
-    await waitFor(() => expect(within(dialog).getByLabelText('Source Package')).toBeInTheDocument());
-    fireEvent.change(within(dialog).getByLabelText('Source Package'), { target: { value: 'invoice-processing' } });
-
+  it('creates the schema and opens it in the designer, not the list', async () => {
+    const dialog = await openCreate();
+    fireEvent.change(within(dialog).getByLabelText('Schema Name'), { target: { value: 'Vendor Contract' } });
+    fireEvent.change(within(dialog).getByLabelText('Description'), { target: { value: 'Custom vendor contract schema' } });
+    fireEvent.change(within(dialog).getByLabelText('Document Category'), { target: { value: 'Contract' } });
+    fireEvent.change(within(dialog).getByLabelText('Business Area'), { target: { value: 'Legal' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create Schema' }));
 
-    expect(await screen.findByRole('region', { name: 'Schema editor' })).toHaveAttribute('data-package', 'invoice-processing-copy');
-    expect(server.callsTo('POST', /\/invoice-processing\/duplicate$/)).toHaveLength(1);
+    expect(await screen.findByRole('region', { name: 'Schema editor' })).toHaveAttribute('data-package', 'vendor-contract');
+    expect(screen.queryByRole('dialog', { name: 'Create New Schema' })).toBeNull();
+    expect(server.callsTo('POST', /schema-packages$/)[0].body).toMatchObject({ packageName: 'Vendor Contract', description: 'Custom vendor contract schema', documentCategory: 'Contract', businessArea: 'Legal', tags: [] });
   });
 
-  it('keeps create disabled until required fields are provided', async () => {
-    render(<MemoryRouter><SchemaCatalogLandingPage /></MemoryRouter>);
-    fireEvent.click(await screen.findByRole('button', { name: 'New Schema' }));
-    const dialog = screen.getByRole('dialog', { name: 'Create Schema Package' });
-
-    expect(within(dialog).getByRole('button', { name: 'Create Schema' })).toBeDisabled();
-    expect(within(dialog).getByText('Complete required fields to enable Create Schema.')).toBeInTheDocument();
-
-    fireEvent.change(within(dialog).getByLabelText('Package Name'), { target: { value: 'Invoice APAC' } });
-    fireEvent.change(within(dialog).getByLabelText('Document Category'), { target: { value: 'Invoice' } });
-    fireEvent.change(within(dialog).getByLabelText('Business Area'), { target: { value: 'Finance' } });
-
-    expect(within(dialog).getByRole('button', { name: 'Create Schema' })).toBeEnabled();
-  });
-
-  it('always opens Blank clean: no values survive close/reopen or a mode switch', async () => {
-    render(<MemoryRouter><SchemaCatalogLandingPage /></MemoryRouter>);
-    fireEvent.click(await screen.findByRole('button', { name: 'New Schema' }));
-    let dialog = screen.getByRole('dialog', { name: 'Create Schema Package' });
-    fireEvent.change(within(dialog).getByLabelText('Package Name'), { target: { value: 'Leftover Name' } });
-    fireEvent.change(within(dialog).getByLabelText('Tags'), { target: { value: 'a, b' } });
+  it('Cancel closes without creating, and reopening starts empty', async () => {
+    let dialog = await openCreate();
+    fireEvent.change(within(dialog).getByLabelText('Schema Name'), { target: { value: 'Leftover Name' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    expect(screen.queryByRole('dialog', { name: 'Create Schema Package' })).toBeNull();
-
+    expect(screen.queryByRole('dialog', { name: 'Create New Schema' })).toBeNull();
+    expect(server.callsTo('POST', /schema-packages$/)).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: 'New Schema' }));
-    dialog = screen.getByRole('dialog', { name: 'Create Schema Package' });
-    expect(within(dialog).getByLabelText('Package Name')).toHaveValue('');
-    expect(within(dialog).getByLabelText('Tags')).toHaveValue('');
-
-    fireEvent.change(within(dialog).getByLabelText('Package Name'), { target: { value: 'Typed In Blank' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Duplicate Existing Package' }));
-    await waitFor(() => expect(within(dialog).getByLabelText('Source Package')).toBeInTheDocument());
-    expect(within(dialog).getByLabelText('Package Name')).not.toHaveValue('Typed In Blank');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Blank Schema' }));
-    expect(within(dialog).getByLabelText('Package Name')).toHaveValue('');
-    expect(within(dialog).queryByLabelText('Source Package')).toBeNull();
-  });
-
-  it('shows source, preview, copy options and new details in order, with a suggested copy name', async () => {
-    render(<MemoryRouter><SchemaCatalogLandingPage /></MemoryRouter>);
-    fireEvent.click(await screen.findByRole('button', { name: 'New Schema' }));
-    const dialog = screen.getByRole('dialog', { name: 'Create Schema Package' });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Duplicate Existing Package' }));
-    await waitFor(() => expect(within(dialog).getByLabelText('Package Name')).toHaveValue('Invoice Processing Copy'));
-    const headings = within(dialog).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
-    expect(headings).toEqual(['1. Source Package', '2. Package Preview', '4. New Package Details']);
+    dialog = screen.getByRole('dialog', { name: 'Create New Schema' });
+    expect(within(dialog).getByLabelText('Schema Name')).toHaveValue('');
   });
 });

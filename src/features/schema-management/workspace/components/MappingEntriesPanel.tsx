@@ -173,7 +173,7 @@ export function ExportMappingPanel({ content, schemaFields, editable, onChange }
       <section aria-label="Field Mapping" style={section}>
         <h3>Field Mapping</h3>
         {config.mappings.length === 0 ? (
-          <p className="note">The schema has no fields yet. Add fields in schema.json to create export mappings.</p>
+          <p className="note">The schema has no fields yet. Add fields on the Fields tab to create export mappings.</p>
         ) : (
           <div style={{ overflowX: 'auto' }}>
             <table role="grid" aria-label="Export field mapping" className="schema-editor__grid e-grid" style={{ width: '100%', borderCollapse: 'collapse' }}>

@@ -30,6 +30,15 @@ export const ROLE_ORDER = ['TenantAdmin', 'SchemaDesigner', 'DocumentProcessor',
 /** Roles that can be limited to selected schemas. Tenant Administrator and Schema Designer always cover all schemas. */
 export const SCHEMA_SCOPED_ROLES = new Set(['DocumentProcessor', 'ManualReviewOperator', 'ProcessingSupervisor']);
 
+/** Order of privilege, highest first. Matches the server's primary-role priority (UserRoles.Priority). */
+const PRIVILEGE_ORDER = ['TenantAdmin', 'ProcessingSupervisor', 'SchemaDesigner', 'ManualReviewOperator', 'DocumentProcessor'];
+
+/** The user's highest-privilege role, shown in the profile. Access still comes from all roles. */
+export function highestRole(user: AccessUser | null | undefined): string {
+  const roles = rolesOf(user);
+  return PRIVILEGE_ORDER.find((role) => roles.includes(role)) ?? roles[0] ?? '';
+}
+
 export function roleLabel(role: string | undefined | null) {
   return role ? ROLE_LABELS[role] ?? role : '';
 }
@@ -66,7 +75,7 @@ export function canAccess(user: AccessUser | null | undefined, section: AppSecti
     case 'integrations':
       return hasAnyRole(user, ['TenantAdmin', 'SchemaDesigner']);
     case 'monitor':
-      return hasAnyRole(user, ['TenantAdmin', 'SchemaDesigner', 'ProcessingSupervisor']);
+      return hasAnyRole(user, ['TenantAdmin', 'SchemaDesigner', 'DocumentProcessor', 'ProcessingSupervisor']);
     case 'analytics':
       return hasAnyRole(user, ['TenantAdmin', 'SchemaDesigner', 'ProcessingSupervisor']);
     case 'adminUsers':

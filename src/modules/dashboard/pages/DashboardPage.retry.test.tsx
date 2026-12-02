@@ -48,6 +48,7 @@ const ROLE_PERMS: Record<string, string[]> = {
   TenantAdmin: ['Review.Read', 'Analytics.Read'],
   DocumentProcessor: [],
   ManualReviewOperator: ['Review.Read', 'Review.Work'],
+  SchemaDesigner: ['Schema.Read', 'Schema.Manage', 'Analytics.Read'],
 };
 
 beforeEach(() => {
@@ -132,9 +133,10 @@ describe('Home (S-011)', () => {
     expect(screen.getByRole('link', { name: 'Extract: 3 documents' })).toHaveAttribute('href', '/monitor?tab=transactions&stage=Extract');
     unmount();
 
+    // Document Processor can open Monitor (product decision 2026-11-30) but not Review: stages link to Monitor, Review is not a link.
     renderPage({ role: 'DocumentProcessor' });
-    expect(await screen.findByLabelText('Extract: 3 documents')).toBeInTheDocument();
-    expect(screen.queryAllByRole('link').filter((l) => /documents$/.test(l.getAttribute('aria-label') ?? ''))).toHaveLength(0);
+    expect(await screen.findByRole('link', { name: 'Extract: 3 documents' })).toHaveAttribute('href', '/monitor?tab=transactions&stage=Extract');
+    expect(screen.queryByRole('link', { name: 'Review: 5 documents' })).toBeNull();
   });
 
   it('lists review and failed documents, with Review only for reviewers (R4)', async () => {
@@ -148,10 +150,11 @@ describe('Home (S-011)', () => {
     expect(within(list).queryByText('done.pdf')).toBeNull();
     unmount();
 
+    // Without review access the card is removed and lists no documents.
     renderPage({ role: 'DocumentProcessor' });
-    const readOnly = (await screen.findByText('Needs your attention')).closest('.card') as HTMLElement;
-    await within(readOnly).findByText('inv.pdf');
-    expect(within(readOnly).queryByRole('button', { name: /Review/ })).toBeNull();
+    await screen.findByRole('heading', { name: /Welcome/ });
+    expect(screen.queryByRole('region', { name: 'Needs your attention' })).toBeNull();
+    expect(screen.queryByText('inv.pdf')).toBeNull();
   });
 
   it('says "All clear." when nothing needs attention', async () => {
@@ -165,9 +168,11 @@ describe('Home (S-011)', () => {
     await screen.findByText('Documents per day');
     await waitFor(() => expect(fetchTimeseries).toHaveBeenCalledWith('documents', '7d'));
     unmount();
+    // A role without this card does not get it, and its data is not requested.
     vi.mocked(fetchTimeseries).mockClear();
     renderPage({ role: 'DocumentProcessor' });
-    await screen.findByText('Documents per day');
+    await screen.findByRole('heading', { name: /Welcome/ });
+    expect(screen.queryByRole('region', { name: 'Documents per day' })).toBeNull();
     expect(fetchTimeseries).not.toHaveBeenCalled();
   });
 });

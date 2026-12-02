@@ -24,6 +24,8 @@ export type MockUser = {
   /** All roles of the user, from the server. Absent for mock/demo users (use `role`). */
   roles?: string[];
   roleAssignments?: RoleAssignment[];
+  /** TEMPORARY (S-RBAC-DEMO): the signed-in roles, kept while the test role switch shows another role. */
+  testRoleOriginal?: Pick<MockUser, 'role' | 'roles' | 'permissions' | 'roleAssignments'>;
 };
 
 type AuthState = {

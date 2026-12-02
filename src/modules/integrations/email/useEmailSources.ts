@@ -23,11 +23,11 @@ export function useEmailActivity() {
   return useQuery({ queryKey: emailSourceKeys.activity, queryFn: () => fetchEmailActivity(), refetchInterval: POLL_MS });
 }
 
-export function useFolders(type: EmailSourceType, account: string, connectionId: string, mailbox: string) {
+export function useFolders(type: EmailSourceType, account: string, connectionId: string, mailbox: string, skip = false) {
   return useQuery({
     queryKey: emailSourceKeys.folders(type, account, connectionId, mailbox),
     queryFn: () => fetchFolders(type, account, connectionId, mailbox),
-    enabled: Boolean(account || connectionId),
+    enabled: !skip && Boolean(account || connectionId),
     retry: false,
   });
 }

@@ -28,16 +28,18 @@ function renderAdmin(roles: string[], permissions: string[]) {
 const tabs = () => screen.getAllByRole('tab').map((t) => t.textContent);
 
 describe('AdminPage', () => {
-  it('shows Users, Roles, Audit and Schemas to a Tenant Administrator', () => {
+  it('a Tenant Administrator can use Users, Roles, Audit and Schemas', () => {
     renderAdmin(['TenantAdmin'], ['Admin.Users.Manage', 'Admin.Audit.Read', 'Schema.Manage', 'Schema.Read']);
     expect(tabs()).toEqual(['Users', 'Roles', 'Audit', 'Schemas']);
     expect(screen.getByText('users panel')).toBeInTheDocument();
   });
 
-  it('shows only Schemas to a Schema Designer', () => {
+  it('a Schema Designer sees only the Schemas tab and it opens first', () => {
     renderAdmin(['SchemaDesigner'], ['Schema.Manage', 'Schema.Read']);
     expect(tabs()).toEqual(['Schemas']);
     expect(screen.getByRole('heading', { name: 'Schema Catalog' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Users' })).toBeNull();
+    expect(screen.queryByText('users panel')).toBeNull();
   });
 
   it('switches to the Roles and Audit tabs', () => {
@@ -48,9 +50,14 @@ describe('AdminPage', () => {
     expect(screen.getByText('audit panel')).toBeInTheDocument();
   });
 
-  it('shows no tabs to a user without administration access', () => {
+  it('several roles add up: Schema Designer plus Tenant Administrator shows every tab', () => {
+    renderAdmin(['SchemaDesigner', 'TenantAdmin'], ['Admin.Users.Manage', 'Admin.Audit.Read', 'Schema.Manage', 'Schema.Read']);
+    expect(tabs()).toEqual(['Users', 'Roles', 'Audit', 'Schemas']);
+  });
+
+  it('a user without administration access sees no tabs and a message', () => {
     renderAdmin(['ManualReviewOperator'], ['Review.Read', 'Review.Work']);
-    expect(screen.queryAllByRole('tab')).toHaveLength(0);
+    expect(screen.queryAllByRole('tab')).toEqual([]);
     expect(screen.getByText('You do not have access to any administration section.')).toBeInTheDocument();
   });
 });

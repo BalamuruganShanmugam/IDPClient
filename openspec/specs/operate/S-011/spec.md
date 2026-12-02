@@ -37,7 +37,7 @@ Out of scope: AI insights and recommendations, Cancel/Restart of transactions, e
 - Charts: STP rate over time (%), Most corrected fields (top 5; error colour from 25%, warning 10-25%, accent below 10%), Documents by source (donut with legend). Empty data shows an empty state.
 
 ### Access
-- Home for every role. Monitor and Analytics for Tenant Administrator, Schema Designer and Processing Supervisor only (`canAccess` in `src/app/access/roleAccess.ts`); others get no nav item and the access-denied page.
+- Home for every role. Each Home card is enabled or greyed out ("Not available for your role") from the user's roles; cards are never removed. Monitor for Tenant Administrator, Schema Designer, Document Processor and Processing Supervisor; Analytics for Tenant Administrator, Schema Designer and Processing Supervisor (`canAccess` in `src/app/access/roleAccess.ts`). Sections a role cannot open stay in the menu, greyed out; a direct address shows the access-denied page. (Product decision 2026-11-30: Monitor stays open for Document Processor; enable/disable instead of hide.)
 
 ## 3. Contract
 `GET /api/v1/analytics/summary|timeseries|corrections|sources`, `GET /api/v1/monitor/pipeline|overview|errors` (and `format=csv`), `GET /api/v1/documents?stage&schema&status&from&to`, `GET /api/v1/documents/{id}/history`, `POST /api/v1/documents/upload`. `analytics/summary` and `monitor/pipeline` need sign-in only (Home shows them to every role, decision with the user); the other endpoints need `Analytics.Read` (403). Tenant isolation is enforced on the server. Failed list items carry an optional `failureReason`.
@@ -48,10 +48,11 @@ Out of scope: AI insights and recommendations, Cancel/Restart of transactions, e
 - Monitor: `src/modules/monitor/pages/MonitorPage.tsx` (tab and Transactions filters in the URL) with `OverviewTab`, `TransactionsTab`, `ErrorsTab`, `EventLogDialog` (React portal `ModalShell`, not Syncfusion Dialog).
 - Analytics: `src/modules/analytics/pages/AnalyticsPage.tsx`.
 - Charts use the existing `src/shared/reference/ReferenceVisuals.tsx` SVG charts (the reference design's own charts; Syncfusion Charts is not a dependency of this client). `LineChart` now handles flat series.
-- `roleAccess.ts`: Monitor no longer includes Document Processor.
+- `roleAccess.ts`: Monitor includes Document Processor again (product decision 2026-11-30).
 - Removed: `MonitorPreview.tsx`, `AnalyticsPreview.tsx` (mock layouts) and the under-development test for these two pages.
 
 # Implementation Log
 | Task | Scope | Notes |
 |---|---|---|
 | FEAT-0001 (IDP-0010) | Home, Monitor and Analytics from real server data; Monitor access without Document Processor | Tests: services, format rules, Home (KPIs, deltas, "—", per-card retry, drop zone, stage links by role, attention list), Monitor (tabs, URL filters, 30 s refresh, event log, Open for review, CSV and truncation), Analytics (range switch, colours, empty states), role access. `harness.py gate run --lane inner` PASS (tests 1036). `tsc -b` and `npm run build` pass. ESLint NOT RUN (no eslint binary in node_modules). End-to-end: server on PostgreSQL with two tenants and two roles (Tenant Administrator, Document Processor); values, 403s, 422 and tenant isolation checked over HTTP; no browser available in the sandbox for a visual check. |
+| T-273473 | 2026-11-30 | Merged with the role-based enable/disable model: Home cards greyed out by role, Monitor open for Document Processor. |

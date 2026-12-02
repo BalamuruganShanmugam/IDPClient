@@ -27,7 +27,9 @@ export type PackageDetails = { package: SchemaPackageDto; etag: string | null };
 
 export async function getPackageDetails(packageId: string): Promise<PackageDetails> {
   const { data, etag } = await schemaRequestWithMeta<ServerSchemaPackage>(schemaPackageEndpoints.detail(packageId));
-  return { package: mapServerPackage(data), etag };
+  const mapped = mapServerPackage(data);
+  // The ETag is the package version. Fall back to the version in the body when the header is not readable (CORS).
+  return { package: mapped, etag: etag ?? (mapped.packageVersion ? `"${mapped.packageVersion}"` : null) };
 }
 
 // Note: Individual artifact GET requests are no longer used as per Swagger contract.

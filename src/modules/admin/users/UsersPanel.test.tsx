@@ -7,7 +7,7 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import authSlice, { setAuthenticatedUser } from '@/store/authSlice';
-import { UsersPanel } from './UsersPanel';
+import { NOTICE_TIMEOUT_MS, UsersPanel } from './UsersPanel';
 import type { AdminUser } from './userAdmin.service';
 
 const john: AdminUser = {
@@ -108,6 +108,22 @@ describe('Admin > Users', () => {
     const dialog = screen.getByRole('dialog', { name: 'Invite user' });
     await userEvent.click(within(dialog).getByRole('button', { name: 'Invite' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Enter name and email on General tab');
+  });
+
+  it('closes a notice by itself after 3 seconds', async () => {
+    renderPanel();
+    await userEvent.click(within(await row('Priya')).getByRole('button', { name: 'Resend invite' }));
+    expect(await screen.findByText('A new invitation email was sent to priya@corp.com. Older links no longer work.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('A new invitation email was sent to priya@corp.com. Older links no longer work.')).toBeNull(), { timeout: NOTICE_TIMEOUT_MS + 1500 });
+  });
+
+  it('keeps a notice open while it holds a link to copy by hand', async () => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) }, configurable: true });
+    renderPanel();
+    await userEvent.click(within(await row('Priya')).getByRole('button', { name: 'Copy invite link' }));
+    expect(await screen.findByLabelText('Link to send')).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, NOTICE_TIMEOUT_MS + 300));
+    expect(screen.getByLabelText('Link to send')).toBeInTheDocument();
   });
 
   it('resend says whether the email went out', async () => {

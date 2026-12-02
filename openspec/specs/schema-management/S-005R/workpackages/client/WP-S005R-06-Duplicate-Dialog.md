@@ -2,145 +2,89 @@
 
 # Name
 
-Duplicate Package Dialog Implementation
+Duplicate Existing Schema Dialog
 
 # Objective
 
-Implement the Duplicate Package Dialog to enable users to create variations of existing schema packages with selective artifact copying.
+Admin > Schemas: selecting **Duplicate** opens a **Duplicate Existing Schema** dialog that creates a separate Inactive schema from an existing one.
 
 # Specification Coverage
 
-Sections 19, 20, 21 of the S-005R specification covering:
-- Duplicate Action
-- Duplicate Dialog
-- Duplicate Result
+Sections 19–21 of the S-005R specification (Duplicate action, dialog, result), as corrected by the Schema Management UI requirements (Schema.md).
 
 # Existing Components Impacted
 
-- DuplicatePackageDialog.tsx (new component)
+- DuplicatePackageDialog.tsx
 - SchemaCatalogGrid.tsx (action menu)
 - SchemaCatalogLandingPage.tsx
 
 # Existing Routes Impacted
 
 - /admin/schemas (Schema Catalog Page)
+- Schema edit/designer route
 
 # Existing Services Impacted
 
 - schemaCatalogApi.ts
-- schemaDuplicationApi.ts (new service)
-
-# Existing State Management Impacted
-
-- Schema catalog selection state
-- Dialog open/close state
-- Form validation state
-- Artifact selection state
+- schemaDuplicationApi.ts
 
 # Existing Syncfusion React Components Impacted
 
 - DialogComponent
-- TextBoxComponent
+- TextBoxComponent (single-line and multiline)
 - DropDownListComponent
-- CheckBoxComponent
 - ButtonComponent
-- FormValidator
 
-# UI Layout Requirements
+# Fields
 
-- Dialog integrated with Schema Catalog action menu
-- Package Name field (required)
-- Description field
-- Artifact selection checkboxes:
-  - Copy Schema
-  - Copy Classifier
-  - Copy Mapping
-  - Copy Validation
-  - Copy Documentation
-  - Copy Test Assets
-- Default selection: All artifacts selected
-- Clear visual hierarchy with appropriate spacing
-- Responsive layout within dialog constraints
+| Field | Control | Required | Behavior |
+|---|---|---:|---|
+| Source Schema | Dropdown | Yes | Select an existing schema to use as a template. |
+| New Schema Name | Text box | Yes | Defaults to source name + ` - Copy` (e.g. `Invoice Processing - Copy`). Unique, max 100 characters. |
+| Description | Multiline text box | No | Enter or update the copied schema's description. |
 
-# UI Behavior Requirements
+# Source Information Card
 
-- Duplicate action in catalog grid row menu opens dialog
-- Pre-populate form with source package name as suggestion
-- Real-time validation as user types
-- Visual feedback for validation errors
-- Auto-focus on Package Name field
-- Clear indication of required fields
-- Checkbox group for artifact selection
-- Default selection of all artifacts
-- Responsive layout within dialog constraints
-
-# User Interaction Flow
-
-1. User selects "Duplicate" from package action menu in Schema Catalog Grid
-2. Duplicate Package Dialog opens with source package pre-selected
-3. User fills Package Name (required)
-4. User optionally fills Description
-5. User reviews artifact selection checkboxes (all selected by default)
-6. User modifies artifact selections as needed
-7. User clicks "Create" button
-8. System validates inputs
-9. System creates new package with copied artifacts
-10. User is navigated to new package in Package Designer
+After a source schema is selected, show a card with its name, category, business area, version, field count and rule count. Example: **Invoice Processing**, **Invoice**, **Finance**, **1.0**, **25** fields, **5** rules.
 
 # Validation Rules
 
-- Package Name:
-  - Required field
-  - 3-100 characters
-  - Unique across all packages
-  - Regex: ^[A-Za-z0-9 _-]{3,100}$
-- Description:
-  - Maximum 500 characters
+- Source Schema: required.
+- New Schema Name: required, unique, max 100 characters.
+- Validate source selection and new name before creating the duplicate; show errors next to the relevant field.
+
+# Actions
+
+- **Cancel** closes the dialog without creating a duplicate.
+- **Create Duplicate** creates a separate schema with **Inactive** status based on the selected source and opens it in the schema designer.
 
 # Error Handling Requirements
 
-- Display validation errors inline with form fields
-- Show server-side validation errors in dedicated area
-- Prevent form submission when validation fails
-- Handle network errors gracefully with user-friendly messages
-- Maintain form state when errors occur
-- Provide clear error recovery paths
-- Handle cases where source package is unavailable
+- Inline field errors; server-side errors shown in a dedicated area.
+- Handle an unavailable source schema with a user-friendly message.
 
 # API Dependencies
 
-- GET /api/schema-packages (to populate source package list)
-- POST /api/schema-packages/{id}/duplicate (for duplication functionality)
+- GET /api/schema-packages (source schema list and summary)
+- POST /api/schema-packages/{id}/duplicate
 
 # Acceptance Criteria
 
-- Duplicate action appears in package action menu
-- Duplicate dialog opens with correct source package context
-- Package Name field is required and validated
-- All artifact selection checkboxes are present
-- Default selection includes all artifacts
-- User can deselect artifacts as needed
-- Form validation works correctly
-- New package is created with selected artifacts only
-- User is navigated to new package in Package Designer
-- Original package remains unchanged
-
-# Dependencies
-
-- Server-side API implementation for package duplication
-- Existing Schema Catalog Grid implementation
-- Package Designer implementation
-
-# Risks
-
-- Performance issues with large artifact sizes
-- Complexity of selective artifact copying
-- Validation of artifact dependencies
-- Navigation issues between dialog and Package Designer
+- Dialog titled **Duplicate Existing Schema** with Source Schema, New Schema Name and Description.
+- New Schema Name defaults to `<source> - Copy`; unique, ≤100 chars.
+- Info card shows name, category, business area, version, field count and rule count after selection.
+- Cancel creates nothing.
+- Create Duplicate creates an **Inactive** schema and opens it in the schema designer.
+- Original schema remains unchanged.
+- No implementation filenames / artifact checkboxes are exposed.
 
 # Out Of Scope
 
-- Bulk duplication functionality
-- Cross-package artifact merging
-- Advanced artifact transformation during duplication
-- Template-based duplication workflows
+- Per-artifact copy selection (removed — implementation artifacts are not user-facing)
+- Bulk duplication and template-based duplication
+
+# Implementation Log
+
+| Date | Change |
+|---|---|
+| Schema.md correction | Renamed to Duplicate Existing Schema; added Source Schema dropdown, ` - Copy` default name, source info card, Inactive status, Create Duplicate action; removed artifact checkboxes. |

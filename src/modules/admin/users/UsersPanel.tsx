@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { roleLabel } from '@/app/access/roleAccess';
 import { errorText } from '@/services/apiClient';
@@ -50,12 +50,21 @@ async function copyText(text: string) {
   }
 }
 
+/** How long a notice stays visible. A notice that holds a link to copy by hand stays until the next action. */
+export const NOTICE_TIMEOUT_MS = 3000;
+
 /** Admin > Users: list, invite, edit, disable/enable, resend or copy the invitation link, delete. */
 export function UsersPanel() {
   const queryClient = useQueryClient();
   const currentUserId = useAppSelector((state) => state.auth.user?.userId);
   const [dialogUser, setDialogUser] = useState<AdminUser | null | undefined>(undefined);
   const [notice, setNotice] = useState<Notice | null>(null);
+
+  useEffect(() => {
+    if (!notice || notice.link) return undefined;
+    const timer = window.setTimeout(() => setNotice(null), NOTICE_TIMEOUT_MS);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   // Status changes happen elsewhere (an invited user accepts in their own browser), so reload on return to the tab.
   const users = useQuery({ queryKey: userAdminKeys.users, queryFn: listUsers, refetchOnWindowFocus: 'always' });

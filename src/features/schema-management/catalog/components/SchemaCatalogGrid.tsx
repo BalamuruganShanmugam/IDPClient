@@ -62,22 +62,28 @@ export function SchemaCatalogGrid({ mode = 'ready' }: { mode?: 'loading' | 'erro
     const toggleAction: AllowedActionModel | null = status === 'Enabled' ? 'disable' : status === 'Disabled' ? 'enable' : null;
     const permissions = { ...row.permissions, allowedActions: toggleAction ? [...actions, toggleAction] : actions };
     response.patchItem(row.packageId, { status, permissions });
-    gridRef.current?.setRowData?.(row.packageId, { status, permissions });
+    // setRowData replaces the whole row, so pass the full record; a partial patch blanks name, version and counts.
+    gridRef.current?.setRowData?.(row.packageId, { ...row, status, permissions });
     redrawCell((value) => value + 1);
   }
 
   async function toggle(row: SchemaPackageDto, enabled: boolean) {
+    // Activating a schema deactivates the schema that currently handles the same document type (one active schema per type).
+    const replaced = enabled ? items.find((item) => item.packageId !== row.packageId && item.status === 'Enabled' && item.documentType.toLowerCase() === row.documentType.toLowerCase()) : undefined;
     try {
       const result = await setSchemaPackageEnabled(row.packageId, enabled);
       applyStatus(row, result?.status ?? (enabled ? 'Enabled' : 'Disabled'));
-      toast.current?.show('Success', enabled ? 'Schema Activated' : 'Schema Deactivated', enabled ? 'Schema package activated successfully.' : 'Schema package deactivated successfully.');
+      if (replaced) applyStatus(replaced, 'Disabled');
+      const message = enabled
+        ? (replaced ? `Schema package activated successfully. ${getSchemaDisplayName(replaced)} was deactivated because only one schema can be active for the ${row.documentType} document type.` : 'Schema package activated successfully.')
+        : 'Schema package deactivated successfully.';
+      toast.current?.show('Success', enabled ? 'Schema Activated' : 'Schema Deactivated', message);
+      if (replaced) void response.refetch();
     } catch (error) {
       setSwitchEpoch((value) => value + 1);
       if (enabled && error instanceof SchemaApiError && error.status === 409) {
-        const name = getSchemaDisplayName(row);
-        const active = items.find((item) => item.packageId !== row.packageId && item.status === 'Enabled' && item.documentType === row.documentType);
-        const current = active ? `\nCurrent Active Schema: ${getSchemaDisplayName(active)} (${getSourceLabel(active.source)})` : '';
-        toast.current?.show('Warning', 'Schema Activation Blocked', `An active schema already exists for this document type.\n\nDeactivate the active schema before activating this package.${current}`);
+        // The server lists what is missing (for example a field or a classifier keyword).
+        toast.current?.show('Warning', 'Schema Activation Blocked', `This schema cannot be activated yet.\n\n${error.message}`);
       } else {
         toast.current?.show('Error', 'Operation Failed', 'Unable to update schema status. Please try again.');
       }
@@ -94,8 +100,10 @@ export function SchemaCatalogGrid({ mode = 'ready' }: { mode?: 'loading' | 'erro
       setRowDialog(null);
       setArchiveReason('');
       await response.refetch();
-    } catch {
-      toast.current?.show('Error', 'Operation Failed', 'Unable to delete schema.');
+    } catch (error) {
+      // Only validation and conflict reasons are shown; server failures keep the generic message.
+      const reason = error instanceof SchemaApiError && (error.status === 400 || error.status === 409) ? ` ${error.message}` : '';
+      toast.current?.show('Error', 'Operation Failed', `Unable to delete schema.${reason}`);
     } finally {
       setDeleting(false);
     }
@@ -103,25 +111,29 @@ export function SchemaCatalogGrid({ mode = 'ready' }: { mode?: 'loading' | 'erro
 
   function actionCell(row: SchemaPackageDto) {
     const policy = getPackageGovernancePolicy(row.permissions);
-    // An inactive schema is locked: Edit, Duplicate, Export and Delete are unavailable until it is activated again.
+    // An inactive schema is locked for Duplicate and Export until it is activated again. Edit stays open: new and duplicated
+    // schemas start inactive and are configured before activation (Schema.md). Delete stays available for inactive custom or
+    // imported schemas. Prebuilt schemas cannot be deleted.
     const locked = row.status === 'Disabled';
     const canDelete = row.source !== 'System' && policy.isActionAllowed('delete');
-    const menu = locked ? [] : [
-      policy.isActionAllowed('duplicate') ? { id: 'duplicate', text: 'Duplicate' } : null,
-      policy.isActionAllowed('export') ? { id: 'export', text: 'Export' } : null,
-      canDelete ? { id: 'delete', text: 'Delete' } : null,
-    ].filter((item): item is { id: string; text: string } => item !== null);
+    // Actions the user may take stay in the menu; while the schema is inactive, Duplicate and Export are listed but disabled,
+    // so the dropdown is never empty (an inactive prebuilt schema has no Delete either).
+    const menu = [
+      policy.isActionAllowed('duplicate') ? { id: 'duplicate', text: 'Duplicate', disabled: locked } : null,
+      policy.isActionAllowed('export') ? { id: 'export', text: 'Export', disabled: locked } : null,
+      canDelete ? { id: 'delete', text: 'Delete', disabled: false } : null,
+    ].filter((item): item is { id: string; text: string; disabled: boolean } => item !== null);
     // The split button rewrites its own DOM (it wraps the button in a new element). Keeping it inside a wrapper React owns
     // lets React remove it cleanly; without the wrapper, leaving the catalog throws a removeChild NotFoundError.
     return (
-      <div className="schema-catalog__actions" title={locked ? 'Activate this schema to use these actions.' : undefined}>
+      <div className="schema-catalog__actions" title={locked ? 'Activate this schema to duplicate or export it.' : undefined}>
       <SplitButtonComponent
         content="Edit"
         items={menu}
         cssClass="e-outline"
-        disabled={locked || (!policy.isActionAllowed('edit') && !policy.isActionAllowed('view'))}
+        disabled={!policy.isActionAllowed('edit') && !policy.isActionAllowed('view')}
         click={() => setEditingId(row.packageId)}
-        select={(args: MenuEventArgs) => setRowDialog({ kind: args.item.id as 'duplicate' | 'export' | 'delete', row })}
+        select={(args: MenuEventArgs) => { if (!args.item.disabled) setRowDialog({ kind: args.item.id as 'duplicate' | 'export' | 'delete', row }); }}
       />
       </div>
     );
@@ -193,7 +205,7 @@ export function SchemaCatalogGrid({ mode = 'ready' }: { mode?: 'loading' | 'erro
 
       <SchemaToast ref={toast} />
       <SchemaCreationDialog open={createOpen} onClose={() => setCreateOpen(false)} onLaunch={(route) => { setCreateOpen(false); setPage(1); void response.refetch(); go(route); }} onCreated={(name) => { setCreateOpen(false); setPage(1); void response.refetch(); toast.current?.show('Success', 'Schema Created', `${name} was created successfully.`); }} />
-      <PackageImportShell open={importOpen} onClose={() => setImportOpen(false)} onOpenPackage={(route) => { setImportOpen(false); setPage(1); void response.refetch(); toast.current?.show('Success', 'Package Imported', 'Schema package imported successfully.'); go(route); }} />
+      <PackageImportShell open={importOpen} onClose={() => setImportOpen(false)} onImported={(result) => { setPage(1); void response.refetch(); toast.current?.show('Success', 'Package Imported', `${result.packageName} was imported${result.status === 'Enabled' ? ' and is active' : ''}.`); }} onOpenPackage={(route) => { setImportOpen(false); go(route); }} />
       {rowDialog?.kind === 'duplicate' && <DuplicatePackageDialog open packageItem={rowDialog.row} onClose={() => setRowDialog(null)} onOpenPackage={(route) => { setRowDialog(null); void response.refetch(); go(route); }} />}
       {rowDialog?.kind === 'export' && <PackageExportDialog packageItem={rowDialog.row} onClose={() => setRowDialog(null)} onDownloaded={() => toast.current?.show('Success', 'Export Ready', 'Package download started.')} onFailed={() => toast.current?.show('Error', 'Operation Failed', 'Package export failed.')} />}
       {rowDialog?.kind === 'delete' && (

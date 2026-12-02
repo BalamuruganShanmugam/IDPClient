@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canAccess, roleLabel, rolesOf, type AccessUser, type AppSection } from './roleAccess';
+import { canAccess, highestRole, roleLabel, rolesOf, type AccessUser, type AppSection } from './roleAccess';
 
 const PERMS: Record<string, string[]> = {
   TenantAdmin: ['Admin.Audit.Read', 'Admin.Users.Manage', 'Review.Assign', 'Review.Audit.Read', 'Review.ForceUnlock', 'Review.Manage', 'Review.Read', 'Review.Work', 'Schema.Manage', 'Schema.Read'],
@@ -19,8 +19,8 @@ describe('role access', () => {
   it('Schema Designer: documents, integrations, monitor, analytics, schemas', () => {
     expect(visible(user('SchemaDesigner'))).toEqual(['documents', 'integrations', 'monitor', 'analytics', 'admin', 'adminSchemas']);
   });
-  it('Document Processor: documents only (S-011: no Monitor or Analytics)', () => {
-    expect(visible(user('DocumentProcessor'))).toEqual(['documents']);
+  it('Document Processor: documents and monitor (product decision 2026-11-30; no Analytics)', () => {
+    expect(visible(user('DocumentProcessor'))).toEqual(['documents', 'monitor']);
   });
   it('Manual Review Operator: documents and review only', () => {
     expect(visible(user('ManualReviewOperator'))).toEqual(['documents', 'review']);
@@ -28,14 +28,13 @@ describe('role access', () => {
   it('Processing Supervisor: documents, review, monitor, analytics', () => {
     expect(visible(user('ProcessingSupervisor'))).toEqual(['documents', 'review', 'monitor', 'analytics']);
   });
-  it('S-011: Monitor and Analytics only for Tenant Administrator, Schema Designer and Processing Supervisor', () => {
+  it('Monitor: every role except Manual Review Operator; Analytics: Tenant Administrator, Schema Designer, Processing Supervisor', () => {
     for (const role of ['TenantAdmin', 'SchemaDesigner', 'ProcessingSupervisor']) {
       expect([canAccess(user(role), 'monitor'), canAccess(user(role), 'analytics')]).toEqual([true, true]);
     }
-    for (const role of ['DocumentProcessor', 'ManualReviewOperator']) {
-      expect([canAccess(user(role), 'monitor'), canAccess(user(role), 'analytics')]).toEqual([false, false]);
-    }
-    expect(canAccess(user('DocumentProcessor', 'ManualReviewOperator'), 'monitor')).toBe(false);
+    expect([canAccess(user('DocumentProcessor'), 'monitor'), canAccess(user('DocumentProcessor'), 'analytics')]).toEqual([true, false]);
+    expect([canAccess(user('ManualReviewOperator'), 'monitor'), canAccess(user('ManualReviewOperator'), 'analytics')]).toEqual([false, false]);
+    expect(canAccess(user('DocumentProcessor', 'ManualReviewOperator'), 'monitor')).toBe(true);
   });
   it('several roles add up', () => {
     expect(visible(user('ManualReviewOperator', 'SchemaDesigner'))).toEqual(['documents', 'review', 'integrations', 'monitor', 'analytics', 'admin', 'adminSchemas']);
@@ -52,5 +51,12 @@ describe('role access', () => {
     expect(roleLabel('ProcessingSupervisor')).toBe('Processing Supervisor');
     expect(rolesOf({ role: 'TenantAdmin' })).toEqual(['TenantAdmin']);
     expect(rolesOf({ role: 'X', roles: ['A', 'B'] })).toEqual(['A', 'B']);
+  });
+  it('highest role follows the privilege order', () => {
+    expect(highestRole(user('ManualReviewOperator', 'SchemaDesigner', 'TenantAdmin'))).toBe('TenantAdmin');
+    expect(highestRole(user('DocumentProcessor', 'ProcessingSupervisor'))).toBe('ProcessingSupervisor');
+    expect(highestRole(user('DocumentProcessor', 'ManualReviewOperator'))).toBe('ManualReviewOperator');
+    expect(highestRole({ role: 'Reviewer' })).toBe('Reviewer');
+    expect(highestRole(null)).toBe('');
   });
 });

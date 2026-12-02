@@ -28,6 +28,8 @@ export type EmailSourceDto = {
   createdOn: string;
   updatedOn: string;
   connectionId?: string | null;
+  imapHost?: string | null;
+  imapPort?: number;
 };
 
 /** `readOnlyProviders`: providers the server signs in with read-only mail access (testing); their emails are left in the mailbox. */
@@ -111,6 +113,10 @@ export function draftFromSource(source: EmailSourceDto): EmailSourceDraft {
     type: source.type,
     account: source.account,
     connectionId: source.connectionId ?? '',
+    imapHost: source.imapHost ?? '',
+    imapPort: String(source.imapPort ?? 993),
+    password: '',
+    passwordSaved: source.type === 'Imap',
     mailboxAddress: source.mailboxAddress ?? '',
     folder: source.folder,
     allowedSenders: (source.allowedSenders ?? []).join(', '),

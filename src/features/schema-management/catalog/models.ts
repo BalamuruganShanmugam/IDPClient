@@ -18,6 +18,9 @@ export type SchemaPackageDto = {
   packagePath?: string;
   fieldCount?: number;
   ruleCount?: number;
+  description?: string;
+  category?: string;
+  businessArea?: string;
   permissions: PackagePermissionResponse;
   // Artifact content included in the package DTO
   schema?: unknown;
@@ -59,7 +62,7 @@ export type SchemaCreateRequest = CustomSchemaCreateRequest;
 export type SchemaCreateResponse = CustomSchemaCreateResponse;
 
 export type GovernanceStatusModel = 'Duplicated' | 'Recommended' | 'ReadOnly';
-export type PackageDuplicateRequest = { sourcePackage: SchemaPackageDto; packageName: string };
+export type PackageDuplicateRequest = { sourcePackage: SchemaPackageDto; packageName: string; description?: string };
 export type PackageDuplicateResponse = { packageId: string; packageName: string; packageSource: 'Tenant Defined'; workspaceRoute: string; governanceStatus: GovernanceStatusModel; permissions: PackagePermissionResponse; sourcePackage: SchemaPackageDto };
 
 export type PackageImportRequest = { fileName: string };
@@ -67,7 +70,7 @@ export type PackageImportWarning = { message: string };
 export type PackageImportError = { message: string };
 export type PackageImportValidationResult = { errors: PackageImportError[]; warnings: PackageImportWarning[]; fieldCount: number; mappingCount: number; conflicts?: PackageImportWarning[] };
 export type PackageImportSummary = { packageSource: SchemaPackageSource; packageVersion: string; schemaVersion: string; fileName: string; validation: PackageImportValidationResult };
-export type PackageImportConfirmation = { workspaceRoute: string; packageId: string; packageName: string };
+export type PackageImportConfirmation = { workspaceRoute: string; packageId: string; packageName: string; status: 'Enabled' | 'Disabled' };
 export type PackageImportResponse = PackageImportSummary & PackageImportConfirmation;
 
 export type PackageExportRequest = { packageId: string };

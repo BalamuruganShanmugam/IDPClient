@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "nextId": 4,
+  "nextId": 5,
   "doneLedger": [
     "T-001",
     "T-002"
@@ -31,12 +31,22 @@
     {
       "id": "T-003",
       "title": "FEAT-0001 / IDP-0010 Home, Monitor and Analytics screens (S-011)",
-      "status": "active",
+      "status": "blocked",
       "needs": [],
       "createdAt": "2026-11-26T13:33:18+00:00",
       "type": "feature",
       "startedAt": "2026-11-26T13:33:18+00:00",
-      "baseSha": "ed9499e4c8407c4ffcac3c2af0139d9fb00cae91"
+      "baseSha": "ed9499e4c8407c4ffcac3c2af0139d9fb00cae91",
+      "blockReason": "Parked by user to start Schema editor task (IDP-SCHEMA-EDITOR)",
+      "blockedAt": "2026-11-30T19:22:22+00:00"
+    },
+    {
+      "id": "T-004",
+      "title": "IDP-SCHEMA-EDITOR Schema edit dialog: rules, classifier, mapping, tests",
+      "status": "todo",
+      "needs": [],
+      "createdAt": "2026-11-30T19:22:24+00:00",
+      "type": "feature"
     }
   ]
 }

@@ -2,23 +2,15 @@
 
 # Name
 
-New Schema Dialog Enhancement
+Create New Schema Dialog
 
 # Objective
 
-Implement the enhanced Create Schema Package Dialog with simplified creation modes and improved user experience while maintaining existing catalog integration.
+Admin > Schemas: selecting **New Schema** opens a **Create New Schema** dialog focused on business information only. No implementation files or technical configuration are exposed.
 
 # Specification Coverage
 
-Sections 8, 9, 10, 11, 12, 13, 14 of the S-005R specification covering:
-- New Schema Button Behavior
-- Create Schema Package Dialog
-- Creation Modes (Blank Schema and Duplicate Existing Package)
-- Blank Schema Creation
-- Package Details Fields
-- Validation Rules
-- Server Behavior
-- Navigation After Creation
+Sections 8–14 of the S-005R specification (New Schema button, creation dialog, fields, validation, server behavior, navigation after creation), as corrected by the Schema Management UI requirements (Schema.md).
 
 # Existing Components Impacted
 
@@ -29,130 +21,86 @@ Sections 8, 9, 10, 11, 12, 13, 14 of the S-005R specification covering:
 # Existing Routes Impacted
 
 - /admin/schemas (Schema Catalog Page)
+- Schema edit/designer route (same page used for editing prebuilt or custom schemas)
 
 # Existing Services Impacted
 
 - schemaCreationApi.ts
 - schemaCatalogApi.ts
 
-# Existing State Management Impacted
-
-- Schema catalog query state
-- Dialog open/close state
-- Form validation state
-
 # Existing Syncfusion React Components Impacted
 
 - DialogComponent
-- TextBoxComponent
+- TextBoxComponent (single-line and multiline)
 - DropDownListComponent
 - ButtonComponent
-- FormValidator
 
-# UI Layout Requirements
+# Fields
 
-- Dialog size: Width 900-1000px, Height 650-700px
-- Two creation modes: Blank Schema and Duplicate Existing Package
-- Blank Schema Card with description
-- Package Details form with:
-  - Package Name (required, 3-100 characters, unique, regex validation)
-  - Description (max 500 characters)
-  - Document Category (required)
-  - Business Area (required)
-  - Tags (maximum 20 tags)
-- Visual indication of files that will be created
-- Clear navigation to Package Designer after creation
+| Field | Control | Required | Behavior |
+|---|---|---:|---|
+| Schema Name | Text box | Yes | Unique, max 100 characters. Example: `Invoice Processing`. |
+| Description | Multiline text box | No | Briefly describe schema purpose and supported document type. Example: `Extract vendor invoice information for AP processing.` |
+| Document Category | Dropdown | Yes | Invoice, Purchase Order, Receipt, Identity Document, Contract, Bank Statement, Shipping Document, Tax Document, Other. |
+| Business Area | Dropdown | No | Finance, Procurement, Operations, Compliance, Human Resources, Legal, Sales, Customer Service, Other. |
 
-# UI Behavior Requirements
-
-- New Schema button opens Create Schema Package Dialog
-- Two-tab interface for creation modes
-- Real-time validation as user types
-- Visual feedback for validation errors
-- Auto-focus on Package Name field
-- Clear indication of required fields
-- Responsive layout within dialog constraints
-- Immediate navigation to Package Designer after successful creation
-
-# User Interaction Flow
-
-1. User clicks "New Schema" button in Schema Catalog
-2. Create Schema Package Dialog opens
-3. User selects creation mode (Blank Schema or Duplicate Existing Package)
-4. If Blank Schema:
-   - User fills Package Details form
-   - System validates inputs in real-time
-   - User clicks "Create" button
-   - System creates blank package with all required files
-   - User is navigated to Package Designer
-5. If Duplicate Existing Package:
-   - User selects existing package
-   - User fills Package Details form
-   - System validates inputs in real-time
-   - User selects artifacts to copy
-   - User clicks "Create" button
-   - System duplicates package with selected artifacts
-   - User is navigated to Package Designer
+- Show helper text for Schema Name, Description, Document Category and Business Area explaining their purpose.
+- **Do not show a Tags field** in the blank-schema creation form.
 
 # Validation Rules
 
-- Package Name:
-  - Required field
-  - 3-100 characters
-  - Unique across all packages
-  - Regex: ^[A-Za-z0-9 _-]{3,100}$
-- Description:
-  - Maximum 500 characters
-- Tags:
-  - Maximum 20 tags
-- Document Category:
-  - Required field
-- Business Area:
-  - Required field
+- Schema Name: required, unique, max 100 characters.
+- Document Category: required.
+- Business Area: optional.
+- Show validation errors next to the relevant field; prevent submission until required values are valid.
+
+# Dialog Message
+
+Show this information message:
+
+> A new schema will be created with Inactive status. After creation, you can configure fields, classification rules, validation rules, workflows, testing, and publishing settings. Set the schema to Active when it is ready for use.
+
+# Actions
+
+- **Cancel** closes the dialog without creating a schema or changing the current page.
+- **Create Schema** creates the schema with **Inactive** status and opens it in the same edit/designer page used when editing an existing prebuilt or custom schema. Do **not** return the user to the schema list after successful creation.
+
+# Implementation Artifacts
+
+- The dialog and blank schema page must not expose `schema.json`, `classifier.json`, `mapping.json`, `validation.json` or `manifest.json` (no "files that will be created" list).
+- These are internal artifacts, available only through package export or an advanced developer mode. The system may generate them behind the scenes on create/configure.
+
+# Schema Designer (after creation)
+
+Tabs: **General**, **Fields**, **Classification**, **Validation**, **Workflow**, **Testing**, **Versions**, **Settings**.
 
 # Error Handling Requirements
 
-- Display validation errors inline with form fields
-- Show server-side validation errors in dedicated area
-- Prevent form submission when validation fails
-- Handle network errors gracefully with user-friendly messages
-- Maintain form state when errors occur
-- Provide clear error recovery paths
+- Inline field errors; server-side errors (e.g. duplicate name) shown in a dedicated area.
+- Maintain form state on errors; user-friendly network error messages.
 
 # API Dependencies
 
-- POST /api/schema-packages (for Blank Schema creation)
-- GET /api/schema-packages (for Duplicate package listing)
-- POST /api/schema-packages/{id}/duplicate (for Duplicate functionality)
+- POST /api/schema-packages (blank schema creation, status Inactive)
 
 # Acceptance Criteria
 
-- New Schema button opens Create Schema Package Dialog
-- Dialog displays two creation modes as tabs
-- Blank Schema mode allows creation of empty package with all required files
-- Duplicate Existing Package mode allows copying of existing packages
-- Form validation works correctly for all required fields
-- Package Name uniqueness is enforced
-- User is navigated to Package Designer after successful creation
-- All existing catalog functionality remains intact
-- Dialog meets specified size requirements
-
-# Dependencies
-
-- Server-side API implementation for package creation
-- Server-side API implementation for package duplication
-- Existing Schema Catalog Grid implementation
-
-# Risks
-
-- Conflicts with existing New Schema implementation
-- Performance issues with large package lists in Duplicate mode
-- Validation complexity with cross-field dependencies
-- Navigation issues between dialog and Package Designer
+- New Schema opens the **Create New Schema** dialog with exactly the four fields above and helper text; no Tags field.
+- Schema Name required, unique, ≤100 chars; Document Category required; Business Area optional.
+- Information message is displayed as specified.
+- Cancel creates nothing and leaves the current page unchanged.
+- Create Schema creates an **Inactive** schema and opens it in the schema designer (not the list).
+- No implementation filenames are shown in the dialog or blank schema page.
+- Existing catalog functionality remains intact.
 
 # Out Of Scope
 
-- Template Library functionality (removed per specification)
-- AI Generate From Sample functionality
-- Advanced package configuration beyond specified fields
-- Lifecycle status management (deferred per specification)
+- Duplicate flow (see WP-S005R-06) and Import Package flow (see WP-S005R-15)
+- Template Library and AI Generate From Sample
+- Tags on blank schema creation
+
+# Implementation Log
+
+| Date | Change |
+|---|---|
+| Schema.md correction | Renamed to Create New Schema; removed Tags, creation-mode tabs and file list; Business Area optional; added helper text, Inactive status message, Cancel behavior, and navigation to designer. |

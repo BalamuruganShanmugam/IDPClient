@@ -103,3 +103,54 @@ Apply S-010-IMPL **before** S-009-IMPL version 1.1 (email and folder intake). S-
 ## 9. Commit
 
 `<ID>: S-010-IMPL sign-in screens, role-based access and user administration`
+
+## 10. Changes after S-010-IMPL
+
+### Home dashboard by role
+
+The Home blocks follow the user's roles and permissions (`src/modules/dashboard/dashboardSections.ts`). The blocks of every role add up, so a user invited with several roles sees the blocks of all of them. The primary role (`user.role`) alone never limits what is shown.
+
+| Block | Shown when the user has |
+|---|---|
+| KPI row | Tenant Administrator, Document Processor or Processing Supervisor |
+| Upload drop zone | Tenant Administrator or Document Processor |
+| Pipeline right now | Tenant Administrator, Document Processor, Processing Supervisor, or schema access (Schema Designer) |
+| Needs your attention | Review access (`canAccess(user, 'review')`, from `Review.Read`) |
+| Documents per day | Tenant Administrator or Processing Supervisor |
+| Schemas card | Schema access (`canAccess(user, 'adminSchemas')`) |
+
+Example: a user with Manual Review Operator and Document Processor sees the KPI row, the upload drop zone, the pipeline and the attention list.
+
+The blocks are read from the store with a subscription, so they change at once when the signed-in roles change (for example with the S-RBAC-DEMO test role switch).
+
+### Notices close after 3 seconds
+
+A notice on Admin › Users (invite, save, resend, disable, enable, delete, reset password) closes after 3 seconds. A notice that holds a link to copy by hand stays until the next action, so the link is not lost.
+
+### Enable and disable instead of show and hide (approved 2026-11-30)
+
+Every user sees the same menu, Admin tabs and Home blocks. What a user's roles do not allow stays in place, greyed out, with the tooltip "Not available for your role", and cannot be opened. Nothing is added or removed when roles change, so the layout stays the same. Opening a disabled address directly still shows the Unauthorized page, and the server checks every request.
+
+| Section | Tenant Administrator | Schema Designer | Document Processor | Manual Review Operator | Processing Supervisor |
+|---|---|---|---|---|---|
+| Home, Documents | Enabled | Enabled | Enabled | Enabled | Enabled |
+| Review | Enabled | Disabled | Disabled | Enabled | Enabled |
+| Integrations | Enabled | Enabled | Disabled | Disabled | Disabled |
+| Monitor | Enabled | Enabled | Enabled | Disabled | Enabled |
+| Analytics | Enabled | Enabled | Disabled | Disabled | Enabled |
+| Administration › Schemas | Enabled | Enabled | Disabled | Disabled | Disabled |
+| Administration › Users, Roles, Audit | Enabled | Disabled | Disabled | Disabled | Disabled |
+
+A user with several roles gets a section when any of the roles allows it. This keeps today's access (`canAccess`); only the presentation changed.
+
+### Signed-in user block
+
+The bottom of the sidebar shows the avatar letter, the name and the highest role only, in this order: Tenant Administrator, Processing Supervisor, Schema Designer, Manual Review Operator, Document Processor (the server's primary-role order). Access still comes from all of the user's roles. The chevron opens the account menu with "Switch role (testing)" (S-RBAC-DEMO, temporary) and Sign out.
+
+# Implementation Log
+
+| Task | Date | Change |
+|---|---|---|
+| T-273473 | 2026-11-27 | Home dashboard blocks from all roles and permissions; Admin › Users notices close after 3 seconds. |
+| T-273473 | 2026-11-29 | Home blocks follow role changes at once; test role switch (S-RBAC-DEMO) added to the sidebar; verified in a browser that Admin › Users notices close after 3 s. |
+| T-273473 | 2026-11-30 | Menu, Admin tabs and Home blocks greyed out instead of hidden; profile shows avatar, name and highest role with an account menu. |

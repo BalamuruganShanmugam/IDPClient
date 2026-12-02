@@ -1,43 +1,28 @@
 // S-009C §3: the same after-import table as the server (EmailIntakeRules.AllowedActions). The server stays the authority.
 
-export type EmailSourceType = 'Microsoft365' | 'Gmail' | 'ImapOutlook' | 'ImapGmail';
+export type EmailSourceType = 'Microsoft365' | 'Gmail' | 'Imap';
 
-/** IMAP sources: Outlook or Gmail over IMAP (port 993, SSL/TLS) with OAuth sign-in. */
-export type ImapProvider = 'ImapOutlook' | 'ImapGmail';
-
-export const isImap = (type: string): type is ImapProvider => type === 'ImapOutlook' || type === 'ImapGmail';
-
-/** Server, port and security are fixed per IMAP provider; the user only picks the provider and signs in. */
-export const IMAP_PROVIDERS: ReadonlyArray<{ value: ImapProvider; label: string; host: string; signIn: string }> = [
-  { value: 'ImapOutlook', label: 'Outlook', host: 'outlook.office365.com', signIn: 'Sign in with Microsoft' },
-  { value: 'ImapGmail', label: 'Gmail', host: 'imap.gmail.com', signIn: 'Sign in with Google' },
-];
+/** Generic IMAP: any server, SSL/TLS only, username and password. No OAuth. */
+export const isImap = (type: string): type is 'Imap' => type === 'Imap';
 
 export const IMAP_PORT = 993;
 
-export const imapProvider = (type: EmailSourceType) => IMAP_PROVIDERS.find((p) => p.value === type);
-
 export type AfterImportAction =
   | 'MarkReadAndMove' | 'MarkRead' | 'Move' | 'MoveToDeletedItems'
-  | 'MarkReadAndArchive' | 'Archive' | 'MoveToTrash'
+  | 'MarkReadAndArchive' | 'Archive' | 'MoveToTrash' | 'Delete'
   | 'LeaveInMailbox';
 
 export const SOURCE_TYPES: ReadonlyArray<{ value: EmailSourceType; label: string; description: string }> = [
   { value: 'Microsoft365', label: 'Microsoft 365 (Outlook)', description: 'A user or shared mailbox in Exchange Online, read through Microsoft Graph.' },
   { value: 'Gmail', label: 'Gmail / Google Workspace', description: 'A Gmail mailbox accessed through the Gmail API.' },
-  { value: 'ImapOutlook', label: 'IMAP (Outlook)', description: 'An Outlook mailbox read over IMAP with Microsoft sign-in.' },
-  { value: 'ImapGmail', label: 'IMAP (Gmail)', description: 'A Gmail mailbox read over IMAP with Google sign-in.' },
+  { value: 'Imap', label: 'IMAP', description: 'Any mailbox that supports IMAP over SSL/TLS, with a username and password.' },
 ];
 
-/** Cards in the Add dialog. The IMAP card covers both IMAP types; the provider is chosen inside the card's section. */
-export const SOURCE_CHOICES: ReadonlyArray<{ value: 'Microsoft365' | 'Gmail' | 'Imap'; label: string; description: string }> = [
-  { value: 'Microsoft365', label: 'Microsoft 365 (Outlook)', description: 'A user or shared mailbox in Exchange Online, read through Microsoft Graph.' },
-  { value: 'Gmail', label: 'Gmail / Google Workspace', description: 'A Gmail mailbox accessed through the Gmail API.' },
-  { value: 'Imap', label: 'IMAP', description: 'An Outlook or Gmail mailbox read over IMAP with OAuth sign-in.' },
-];
+/** Cards in the Add dialog. */
+export const SOURCE_CHOICES = SOURCE_TYPES;
 
-/** Card value of a type: both IMAP types belong to the IMAP card. */
-export const choiceOf = (type: EmailSourceType) => (isImap(type) ? 'Imap' : type);
+/** Card value of a type. */
+export const choiceOf = (type: EmailSourceType) => type;
 
 export const ACTION_LABELS: Record<AfterImportAction, string> = {
   MarkReadAndMove: 'Mark as read and move to a folder',
@@ -48,24 +33,25 @@ export const ACTION_LABELS: Record<AfterImportAction, string> = {
   Archive: 'Archive',
   MoveToTrash: 'Move to Trash',
   LeaveInMailbox: 'Leave in mailbox (read-only access)',
+  Delete: 'Delete email',
 };
 
 const ACTIONS: Record<EmailSourceType, { unread: AfterImportAction[]; all: AfterImportAction[] }> = {
   Microsoft365: { unread: ['MarkReadAndMove', 'MarkRead', 'Move', 'MoveToDeletedItems'], all: ['Move', 'MoveToDeletedItems'] },
   Gmail: { unread: ['MarkReadAndArchive', 'MarkRead', 'Archive', 'MoveToTrash'], all: ['Archive', 'MoveToTrash'] },
-  // IMAP sources offer the same actions as Gmail.
-  ImapOutlook: { unread: ['MarkReadAndArchive', 'MarkRead', 'Archive', 'MoveToTrash'], all: ['Archive', 'MoveToTrash'] },
-  ImapGmail: { unread: ['MarkReadAndArchive', 'MarkRead', 'Archive', 'MoveToTrash'], all: ['Archive', 'MoveToTrash'] },
+  Imap: { unread: ['MarkReadAndMove', 'MarkRead', 'Move', 'Delete'], all: ['Move', 'Delete'] },
 };
 
 export const RETRY_OPTIONS = [1, 3, 5] as const;
 export const POLL_OPTIONS = [5, 15, 60] as const;
+export const IMAP_POLL_OPTIONS = [1, 5, 15, 60] as const;
+export const pollOptions = (type: EmailSourceType): readonly number[] => (isImap(type) ? IMAP_POLL_OPTIONS : POLL_OPTIONS);
 
 export const typeLabel = (type: string) => SOURCE_TYPES.find((t) => t.value === type)?.label ?? type;
 export const actionLabel = (action: string, type?: string) => {
   return ACTION_LABELS[action as AfterImportAction] ?? action;
 };
-export const pollLabel = (minutes: number) => (minutes === 60 ? '1 hour' : `${minutes} minutes`);
+export const pollLabel = (minutes: number) => (minutes === 60 ? '1 hour' : minutes === 1 ? '1 minute' : `${minutes} minutes`);
 
 /**
  * Valid after-import actions for the type and unread setting, default first. Invalid options are never shown.
@@ -76,7 +62,7 @@ export function allowedActions(type: EmailSourceType, onlyUnread: boolean, readO
   return onlyUnread ? ACTIONS[type].unread : ACTIONS[type].all;
 }
 
-/** True when the action moves the email to the imported folder (Microsoft 365 and IMAP). */
+/** True when the action moves the email to the imported folder. */
 export function requiresImportedFolder(action: string) {
   return action === 'MarkReadAndMove' || action === 'Move';
 }
@@ -85,6 +71,7 @@ export const defaultFailedFolder = (type: EmailSourceType) => (type === 'Gmail' 
 
 /** Folder imported emails are moved to by default (types whose default action moves the email). */
 export const defaultImportedFolder = (type: EmailSourceType) => (type === 'Gmail' ? '' : 'Processed');
+export const defaultFolder = (type: EmailSourceType) => (isImap(type) ? 'INBOX' : 'Inbox');
 
 export type EmailSourceDraft = {
   name: string;
@@ -92,6 +79,11 @@ export type EmailSourceDraft = {
   account: string;
   /** Live mode: connection returned by the sign-in popup. Empty with simulated sign-in. */
   connectionId: string;
+  /** Generic IMAP: server, port (text while typing) and password. The password is write-only; an empty one keeps the saved password. */
+  imapHost: string;
+  imapPort: string;
+  password: string;
+  passwordSaved: boolean;
   mailboxAddress: string;
   folder: string;
   allowedSenders: string;
@@ -109,7 +101,8 @@ export type EmailSourceDraft = {
 export function newDraft(type: EmailSourceType = 'Microsoft365'): EmailSourceDraft {
   const onlyUnread = true;
   return {
-    name: '', type, account: '', connectionId: '', mailboxAddress: '', folder: 'Inbox', allowedSenders: '', subjectContains: '',
+    name: '', type, account: '', connectionId: '', imapHost: '', imapPort: String(IMAP_PORT), password: '', passwordSaved: false,
+    mailboxAddress: '', folder: defaultFolder(type), allowedSenders: '', subjectContains: '',
     onlyUnread, ignoreInlineImages: true, afterImport: allowedActions(type, onlyUnread)[0],
     importedFolder: defaultImportedFolder(type), failedFolder: defaultFailedFolder(type),
     maxRetries: 3, pollIntervalMinutes: 5, enabled: true,
@@ -121,7 +114,7 @@ export function changeType(draft: EmailSourceDraft, type: EmailSourceType): Emai
   if (draft.type === type) return draft;
   const onlyUnread = draft.onlyUnread;
   return normalize({
-    ...draft, type, account: '', connectionId: '', mailboxAddress: '', folder: 'Inbox', onlyUnread,
+    ...draft, type, account: '', connectionId: '', imapHost: '', imapPort: String(IMAP_PORT), password: '', passwordSaved: false, mailboxAddress: '', folder: defaultFolder(type), onlyUnread,
     importedFolder: defaultImportedFolder(type), failedFolder: defaultFailedFolder(type),
     afterImport: allowedActions(type, onlyUnread)[0],
   });
@@ -135,6 +128,7 @@ export function normalize(draft: EmailSourceDraft, readOnly = false): EmailSourc
   return next;
 }
 
+const HOST = /^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$|^[0-9a-fA-F:]+$/;
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 /** Client-side checks that mirror the server (S-009C §2). Returns field -> message. */
@@ -143,7 +137,16 @@ export function validateDraft(draft: EmailSourceDraft, readOnly = false): Record
   const name = draft.name.trim();
   if (!name) errors.name = 'Enter a name.';
   else if (name.length > 100) errors.name = 'Use 100 characters or fewer.';
-  if (!draft.account.trim()) errors.account = 'Sign in first.';
+  if (!draft.account.trim()) errors.account = isImap(draft.type) ? 'Enter the username.' : 'Sign in first.';
+  if (isImap(draft.type)) {
+    const host = draft.imapHost.trim();
+    if (!host) errors.imapHost = 'Enter the IMAP server.';
+    else if (!HOST.test(host) || host.length > 255) errors.imapHost = 'Enter a valid server name, such as imap.example.com.';
+    const port = Number(draft.imapPort);
+    if (!/^\d+$/.test(draft.imapPort.trim()) || port < 1 || port > 65535) errors.imapPort = 'Enter a port from 1 to 65535.';
+    if (!draft.password && !draft.passwordSaved) errors.password = 'Enter the password.';
+    if (!draft.folder.trim()) errors.folder = 'Enter the folder to watch.';
+  }
   if (draft.type === 'Microsoft365' && !EMAIL.test(draft.mailboxAddress.trim())) errors.mailboxAddress = 'Enter a valid mailbox address.';
   if (!allowedActions(draft.type, draft.onlyUnread, readOnly).includes(draft.afterImport)) errors.afterImport = 'Choose an available action.';
   if (draft.afterImport === 'LeaveInMailbox') return errors; // nothing is created or moved in the mailbox
@@ -167,9 +170,12 @@ export function toRequest(draft: EmailSourceDraft) {
     name: draft.name.trim(),
     type: draft.type,
     account: draft.account.trim(),
-    connectionId: draft.connectionId || null,
+    connectionId: isImap(draft.type) ? null : draft.connectionId || null,
+    ...(isImap(draft.type)
+      ? { imapHost: draft.imapHost.trim(), imapPort: Number(draft.imapPort), password: draft.password || null }
+      : {}),
     mailboxAddress: draft.type === 'Microsoft365' ? draft.mailboxAddress.trim() : null,
-    folder: draft.folder.trim() || 'Inbox',
+    folder: draft.folder.trim() || defaultFolder(draft.type),
     allowedSenders: parseSenders(draft.allowedSenders),
     subjectContains: draft.subjectContains.trim() || null,
     onlyUnread: draft.onlyUnread,
@@ -184,6 +190,6 @@ export function toRequest(draft: EmailSourceDraft) {
 }
 
 /** Route segment of the sign-in provider on the server. */
-const PROVIDER_ROUTES: Record<EmailSourceType, string> = { Microsoft365: 'microsoft', Gmail: 'google', ImapOutlook: 'imap-microsoft', ImapGmail: 'imap-google' };
+const PROVIDER_ROUTES: Partial<Record<EmailSourceType, string>> = { Microsoft365: 'microsoft', Gmail: 'google' };
 
 export const providerRoute = (type: EmailSourceType) => PROVIDER_ROUTES[type] ?? 'microsoft';

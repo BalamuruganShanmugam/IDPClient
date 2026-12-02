@@ -93,11 +93,12 @@ export function installFakeSchemaServer() {
       // Real server shape: the full package, with the id under summary.id (no packageId / workspaceRoute).
       return json(201, { summary: { id, documentType: request.documentType, schemaName: request.documentType, packagePath: `packages/${id}`, source: 'TenantDefined', status: 'Disabled', packageVersion: '1.0.0', schemaVersion: '1.0', fieldCount: 0, ruleCount: 0, canEdit: true, allowedActions: ['Edit', 'Export', 'Duplicate', 'Enable', 'Delete'] }, schema: { schemaName: request.documentType, documentType: request.documentType, fields: [] } });
     }
+    // Shapes match the real API: ImportValidationResult and ImportPackageResponse.
     if (path === `${root}/import/validate` && method === 'POST') {
-      return json(200, { errors: [], warnings: [{ code: 'MAPPING_PLACEHOLDER', message: 'One mapping is a placeholder.' }], conflicts: [], preview: { packageVersion: '1.0.0', schemaVersion: '1.0', fieldCount: 12, mappingCount: 4 } });
+      return json(200, { isValid: true, errors: [], warnings: [{ code: 'MappingPlaceholder', message: 'One mapping is a placeholder.', target: 'mappings/mapping-001.json', category: 'Mapping', severity: 'Warning' }], conflicts: [], package: { documentType: 'Invoice', schemaName: 'Imported Invoice Package', packageVersion: '1.0.0', schemaVersion: '1.0', fieldCount: 12, ruleCount: 3 } });
     }
     if (path === `${root}/import` && method === 'POST') {
-      return json(200, { packageId: 'imported-invoice-001', packageName: 'Imported Invoice Package', workspaceRoute: '/admin/schemas/imported-invoice-001', packageSource: 'Imported', packageVersion: '1.0.0', schemaVersion: '1.0', fileName: (body as FormData).get('file') instanceof File ? ((body as FormData).get('file') as File).name : 'package.zip', validation: { errors: [], warnings: [{ message: 'One mapping is a placeholder.' }], fieldCount: 12, mappingCount: 4 } });
+      return json(201, { package: { summary: { id: 'imported-invoice-001', documentType: 'Invoice', schemaName: 'Imported Invoice Package', source: 'Imported', status: 'Enabled', packageVersion: '1.0.0', schemaVersion: '1.0', fieldCount: 12 }, mappings: [{}, {}, {}, {}] }, warnings: [{ message: 'One mapping is a placeholder.', target: 'mappings/mapping-001.json' }] });
     }
     const match = path.match(/^\/api\/v1\/schema-packages\/([^/]+)(\/[a-z-]+)?$/);
     if (match) {
@@ -143,7 +144,7 @@ export function installFakeSchemaServer() {
       if (action === '/validate' && method === 'POST' && validateResponse !== null) return json(200, validateResponse);
       if (action === '/duplicate' && method === 'POST') {
         const copyId = `${target.packageId}-copy`;
-        return json(201, { packageId: copyId, packageName: (body as { packageName: string }).packageName, packageSource: 'Tenant Defined', workspaceRoute: `/admin/schemas/${copyId}`, governanceStatus: 'Duplicated', permissions: target.permissions });
+        return json(201, { packageId: copyId, packageName: (body as { schemaName: string }).schemaName, packageSource: 'Tenant Defined', workspaceRoute: `/admin/schemas/${copyId}`, governanceStatus: 'Duplicated', permissions: target.permissions });
       }
       if (action === '/export' && method === 'GET') {
         if (!target.permissions.allowedActions.includes('export')) return json(403, { title: 'Forbidden', detail: 'Export is not permitted for this package.' });
