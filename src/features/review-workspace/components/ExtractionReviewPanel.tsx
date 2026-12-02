@@ -27,6 +27,8 @@ export type ReviewFieldCard = {
   schemaPath?: string | null;
   rowIndex?: number | null;
   required?: boolean;
+  /** REQ-3: the document's own label for this field, shown when it differs from the field's label. */
+  sourceLabel?: string | null;
 };
 
 type FilterKey = 'all' | 'needsReview' | 'lowConfidence' | 'modified' | 'validated';
@@ -159,6 +161,9 @@ export function ExtractionReviewPanel({
               {required ? <span className="review-form__required" aria-label="required"> *</span> : null}
             </span>
             {context ? <span className="muted extraction-card__context">{context}</span> : null}
+            {field.sourceLabel && field.sourceLabel !== label
+              ? <span className="muted extraction-card__context" title={`On the document this field is labelled "${field.sourceLabel}".`}>Document label: {field.sourceLabel}</span>
+              : null}
           </header>
           <p className="extraction-card__label muted">Value</p>
           <input

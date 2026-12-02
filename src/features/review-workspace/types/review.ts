@@ -56,6 +56,8 @@ export interface ExtractionField {
   /** 1-based row inside a table, repeating group or multiple-items field. */
   rowIndex?: number | null;
   required?: boolean;
+  /** REQ-3: the label as written on the document when schema matching renamed the field. */
+  sourceLabel?: string | null;
 }
 
 /** One node of the schema as the review data form shows it (ABBYY Vantage Manual Review). */
@@ -176,6 +178,8 @@ export interface ReviewWorkspaceResponse {
   fields: ExtractionField[];
   validation?: { issues?: ReviewValidationIssue[] } | null;
   structure?: ReviewSchemaNode[] | null;
+  /** REQ-2: the package version this review is pinned to. */
+  packageVersion?: string | null;
 }
 
 export interface FieldChange {

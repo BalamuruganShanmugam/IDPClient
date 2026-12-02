@@ -109,6 +109,11 @@ Follows ABBYY Vantage Manual Review on the S005R FR-7D.1 schema, using the works
 - Not included: adding or deleting table rows (drafts can only change existing fields), drawing field regions, per-character confidence, changing the document type.
 - **Acceptance:** `test/components/structuredReviewForm.test.tsx` passes and the existing review-workspace tests pass.
 
+# R-Requirements IDP-1008 (best value, version pinning, schema matching)
+- F1 (REQ-1) The server sends only a single-value field's best value; the pane shows nothing else for that field.
+- F2 (REQ-2) The header's Version shows the package version the review is pinned to (`packageVersion`), falling back to the schema version.
+- F3 (REQ-3) A field renamed by schema matching shows "Document label: <label>" with a tooltip, when the label differs from the field's label.
+
 # Dependencies
 
 | ID | Dependency | Type | Blocking |
@@ -185,3 +190,4 @@ Every requirement, constraint and decision above is cited from an approved sourc
 |---|---|---|---|
 | IDP-1003 | 2026-12-01 | R-ABBYY structured data form: tables, groups, multiple-items fields, column hiding and menu, required markers, rule-error list, Next error, arrow-key grid navigation | See PR |
 | IDP-1004 | 2026-12-01 | Review pane: schema fields only, unextracted optional fields hidden, table cells as flat cards with table and row, no grid or column menu, viewer highlights only shown fields | See PR |
+| IDP-1008 | 2026-12-02 | Pinned package version in the review header; document label on matched fields | See PR |

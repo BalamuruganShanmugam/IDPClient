@@ -23,6 +23,8 @@ export type ReviewWorkspaceViewData = {
   structure: ReviewSchemaNode[];
   /** Rule errors to list under the data form. */
   issues: ReviewValidationIssue[];
+  /** REQ-2: the pinned package version, when the server sends it. */
+  packageVersion: string | null;
 };
 
 export function useReviewWorkspaceViewQuery(reviewId?: string) {
@@ -39,6 +41,7 @@ export function useReviewWorkspaceViewQuery(reviewId?: string) {
         rowVersion: res.etag ?? res.data.review.rowVersion,
         structure: res.data.structure ?? [],
         issues: res.data.validation?.issues ?? [],
+        packageVersion: res.data.packageVersion ?? null,
       };
     },
     enabled: Boolean(reviewId),

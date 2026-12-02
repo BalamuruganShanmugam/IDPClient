@@ -35,6 +35,7 @@ export type ExtractionFieldViewModel = {
   schemaPath: string | null;
   rowIndex: number | null;
   required: boolean;
+  sourceLabel: string | null;
 };
 
 /** Bands per client spec §8.8: >=90 high, >=75 medium, else low; missing -> none. */
@@ -71,6 +72,7 @@ export function toExtractionFieldViewModel(
     schemaPath: field.schemaPath ?? null,
     rowIndex: field.rowIndex ?? null,
     required: field.required ?? false,
+    sourceLabel: field.sourceLabel ?? null,
   };
 }
 

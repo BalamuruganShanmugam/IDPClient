@@ -154,3 +154,11 @@ describe('rule errors on table cells (FR-7D.6)', () => {
     expect(issuesFor(rows[1], [issue])).toEqual([issue]);
   });
 });
+
+describe('document label (REQ-3)', () => {
+  it('shows the document label when schema matching renamed the field', () => {
+    const fields = [card('d1', 'InvoiceNumber', 'INV-1', { schemaPath: 'InvoiceNumber', required: true, sourceLabel: 'Inv #' })];
+    render(<ExtractionReviewPanel fields={fields} structure={STRUCTURE} issues={[]} selectedFieldId={null} editable saving={false} onSelect={() => undefined} onChange={() => undefined} />);
+    expect(screen.getByText('Document label: Inv #')).toHaveAttribute('title', 'On the document this field is labelled "Inv #".');
+  });
+});
