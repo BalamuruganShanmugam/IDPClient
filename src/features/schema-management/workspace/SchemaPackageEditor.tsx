@@ -43,7 +43,6 @@ const savedLabel = (kind: ArtifactKind) => ALL_TABS.find((item) => item.kind ===
 
 
 // Server messages that mean a deleted or renamed field is still used by a rule, mapping or test.
-const STILL_USED = /unknown (schema )?field|not in (the )?schema|still used/i;
 
 function describeError(error: unknown, label: string): string {
   if (error instanceof SchemaApiError) {
@@ -79,7 +78,6 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [breakingChanges, setBreakingChanges] = useState<string[] | null>(null);
   const [resetDialog, setResetDialog] = useState<{ changes: string[] } | null>(null);
-  const [fieldInUse, setFieldInUse] = useState<string[] | null>(null);
   // A schema save that changes fields first shows what it does across the application; `notRenamed` holds guessed renames the
   // person marked as a removal plus a new field.
   const [impact, setImpact] = useState<{ data: SchemaChangeImpact; notRenamed: string[] } | null>(null);
@@ -357,8 +355,8 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
       setImpact(null);
     } catch (error) {
       if (error instanceof SchemaApiError && error.status === 409 && error.title === 'BreakingChange') setBreakingChanges(error.problems);
-      else if (kind === 'schema' && error instanceof SchemaApiError && error.status === 422 && error.problems.some((item) => STILL_USED.test(item))) setFieldInUse(error.problems);
       else setBanner({ tone: 'error', text: describeError(error, savedLabel(kind)) });
+      setImpact(null);
     } finally {
       setSaving(false);
     }
@@ -659,14 +657,6 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
               .catch((error: unknown) => setBanner({ tone: 'error', text: describeError(error, 'Schema') }))
               .finally(() => setSaving(false));
           }} />
-      )}
-      {fieldInUse && (
-        <section role="alertdialog" aria-modal="true" aria-label="Field in use dialog" className="schema-editor__confirm">
-          <h2>This field is still in use</h2>
-          <p>Update or remove these business rules first, then delete the field. Nothing was saved.</p>
-          <ul>{fieldInUse.map((item) => <li key={item}>{item}</li>)}</ul>
-          <ButtonComponent type="button" cssClass="e-primary" onClick={() => setFieldInUse(null)}>OK</ButtonComponent>
-        </section>
       )}
     </section>
   );

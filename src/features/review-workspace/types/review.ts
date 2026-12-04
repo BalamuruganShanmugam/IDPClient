@@ -26,7 +26,8 @@ export type ReviewAuditEventType =
   | 'ReviewDraftSaved'
   | 'FieldModified'
   | 'ReviewApproved'
-  | 'ReviewRejected';
+  | 'ReviewRejected'
+  | 'ReviewSuperseded';
 
 export interface LocationMetadata {
   pageNumber: number;

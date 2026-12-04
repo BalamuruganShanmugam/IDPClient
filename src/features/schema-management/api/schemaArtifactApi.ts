@@ -77,6 +77,8 @@ export type SchemaChangeImpact = {
   destinations: DestinationImpact[];
   documents: { underReview: number; withSavedEdits: number; openNow: number };
   reprocesses: boolean;
+  /** Renamed fields are renamed in business rules; rules using a removed field are removed. */
+  rules?: string[] | null;
 };
 
 /** What saving this schema would change, without saving it. */

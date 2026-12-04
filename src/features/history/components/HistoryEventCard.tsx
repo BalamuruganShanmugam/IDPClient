@@ -21,6 +21,9 @@ function eventLabel(eventType: string) {
     // V1: approving completes the review; there is no Approved state to name.
     case 'ReviewApproved': return 'Review Completed';
     case 'ReviewRejected': return 'Review Rejected';
+    // A schema change closes the review without a decision and sends the document back for processing.
+    case 'ReviewSuperseded': return 'Review Replaced (Schema Changed)';
+    case 'ReprocessRequested': return 'Reprocessing Requested';
     case 'FieldValidated': return 'Field Validated';
     case 'FieldCorrected': return 'Field Corrected';
     case 'ExportQueued': return 'Export Queued';

@@ -14,7 +14,8 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 /**
  * Shown before a schema save that changes fields. Lists the field changes (a guessed rename can be turned into removed + added),
- * each destination whose field mapping follows, and the documents under review that are processed again.
+ * the business rules that follow them, each destination whose field mapping follows, and the documents under review that are
+ * processed again.
  */
 export function SchemaChangeDialog({ impact, notRenamed, busy, onToggleRename, onCancel, onConfirm }: Props) {
   const { changes, destinations, documents } = impact;
@@ -42,6 +43,13 @@ export function SchemaChangeDialog({ impact, notRenamed, busy, onToggleRename, o
           ))}
         </ul>
       </div>
+
+      {impact.rules && impact.rules.length > 0 ? (
+        <div>
+          <h3 style={{ fontSize: 14, margin: '4px 0' }}>Business rules</h3>
+          <ul aria-label="Business rule changes" style={{ margin: 0, paddingLeft: 18 }}>{impact.rules.map((r) => <li key={r}>{r}</li>)}</ul>
+        </div>
+      ) : null}
 
       <div>
         <h3 style={{ fontSize: 14, margin: '4px 0' }}>Destinations</h3>

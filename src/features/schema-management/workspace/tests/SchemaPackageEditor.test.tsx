@@ -130,6 +130,7 @@ describe('SchemaPackageEditor', () => {
       destinations: [{ id: 'd1', name: 'ERP API', type: 'RESTWebhook', enabled: true, notes: ['invoiceNumber renamed to invoiceNo; still sent as "invoiceNumber".'] }],
       documents: { underReview: 3, withSavedEdits: 1, openNow: 0 },
       reprocesses: true,
+      rules: ["Rule 'total-check' now uses the new field name: invoiceNo != ''"],
     });
     server.previewSchemaChanges('invoice-processing', impact, { destinations: 1, documents: 3 });
     server.setReprocessing([{ documentId: 'doc-1', fileName: 'inv-1.pdf', schemaName: 'Invoice Processing', status: 'Processing', stage: 'OCRProcessing', progress: 25, queuedAt: '2026-12-04T10:00:00Z' }]);
@@ -140,6 +141,7 @@ describe('SchemaPackageEditor', () => {
     const dialog = await screen.findByRole('alertdialog', { name: 'Schema change dialog' });
     expect(within(dialog).getByText('Renamed: invoiceNumber to invoiceNo')).toBeInTheDocument();
     expect(within(dialog).getByText('ERP API')).toBeInTheDocument();
+    expect(within(dialog).getByRole('list', { name: 'Business rule changes' })).toHaveTextContent("Rule 'total-check' now uses the new field name");
     expect(within(dialog).getByText(/still sent as "invoiceNumber"/)).toBeInTheDocument();
     expect(within(dialog).getByText(/3 documents/)).toBeInTheDocument();
     expect(within(dialog).getByRole('alert')).toHaveTextContent('1 review has saved edits that will be replaced.');
@@ -174,16 +176,13 @@ describe('SchemaPackageEditor', () => {
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled();
   });
 
-  it('shows one dialog listing what still uses a field, and saves nothing', async () => {
+  it('never shows the field-in-use dialog: a server refusal is a plain error message', async () => {
     await open();
-    server.rejectFieldInUse('invoice-processing', ['Unknown schema field in mapping: InvoiceNumber (x5)', 'Expected field not in schema: InvoiceNumber']);
+    server.rejectFieldInUse('invoice-processing', ["Rule 'r1' expression is invalid: Unexpected ')'."]);
     fireEvent.change(screen.getByLabelText('Field alias for invoiceNumber'), { target: { value: 'Mine' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add alias to invoiceNumber' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Save changes' }));
-    const dialog = await screen.findByRole('alertdialog', { name: 'Field in use dialog' });
-    expect(within(dialog).getByText('Unknown schema field in mapping: InvoiceNumber (x5)')).toBeInTheDocument();
-    expect(within(dialog).getByText('Expected field not in schema: InvoiceNumber')).toBeInTheDocument();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'OK' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent("Rule 'r1' expression is invalid");
     expect(screen.queryByRole('alertdialog', { name: 'Field in use dialog' })).toBeNull();
   });
 
