@@ -13,7 +13,7 @@ type Props = {
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /**
- * Shown before a schema save that changes fields. Lists the field changes (a guessed rename can be turned into removed + added),
+ * Shown before a schema save that changes anything extraction uses: fields, aliases, confidence thresholds, required flags or rules. Lists the field changes (a guessed rename can be turned into removed + added),
  * the business rules that follow them, each destination whose field mapping follows, and the documents under review that are
  * processed again.
  */
@@ -24,11 +24,11 @@ export function SchemaChangeDialog({ impact, notRenamed, busy, onToggleRename, o
   return (
     <section role="alertdialog" aria-modal="true" aria-label="Schema change dialog" className="schema-editor__confirm" style={{ width: 'min(640px, 94vw)', maxHeight: '86vh', overflow: 'auto' }}>
       <h2 style={{ margin: 0 }}>Apply these schema changes?</h2>
-      <p style={{ margin: 0 }}>Saving updates the {impact.schemaName} schema everywhere it is used.</p>
+      <p style={{ margin: 0 }}>Saving updates the {impact.schemaName} schema everywhere it is used. Extraction and review use these settings, so documents under review are processed again.</p>
 
       <div>
-        <h3 style={{ fontSize: 14, margin: '4px 0' }}>Field changes</h3>
-        <ul aria-label="Field changes" style={{ margin: 0, paddingLeft: 18 }}>
+        <h3 style={{ fontSize: 14, margin: '4px 0' }}>Schema changes</h3>
+        <ul aria-label="Schema changes" style={{ margin: 0, paddingLeft: 18 }}>
           {changes.map((c) => (
             <li key={`${c.kind}:${c.path}`}>
               {c.text}

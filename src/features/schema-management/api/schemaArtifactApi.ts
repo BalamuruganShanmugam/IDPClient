@@ -69,7 +69,11 @@ export async function saveArtifact(packageId: string, kind: ArtifactKind, conten
   return { destinationsUpdated: count('X-Destinations-Updated'), documentsReprocessing: count('X-Documents-Reprocessing') };
 }
 
-export type SchemaFieldChange = { kind: 'Added' | 'Removed' | 'Renamed' | 'TypeChanged'; path: string; newPath?: string | null; oldType?: string | null; newType?: string | null; text: string };
+/** SettingsChanged: aliases, confidence threshold, required or display name. RuleChanged: a business rule added, removed or edited (path is its id). */
+export type SchemaFieldChange = {
+  kind: 'Added' | 'Removed' | 'Renamed' | 'TypeChanged' | 'SettingsChanged' | 'RuleChanged';
+  path: string; newPath?: string | null; oldType?: string | null; newType?: string | null; detail?: string | null; text: string;
+};
 export type DestinationImpact = { id: string; name: string; type: string; enabled: boolean; notes: string[] };
 export type SchemaChangeImpact = {
   schemaName: string;

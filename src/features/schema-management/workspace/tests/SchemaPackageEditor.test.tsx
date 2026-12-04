@@ -168,6 +168,28 @@ describe('SchemaPackageEditor', () => {
     expect(screen.queryByRole('alertdialog', { name: 'Schema change dialog' })).toBeNull();
   });
 
+  it('asks before saving an alias change too, because documents under review are processed again', async () => {
+    await open();
+    server.previewSchemaChanges('invoice-processing', () => ({
+      schemaName: 'Invoice Processing',
+      changes: [{ kind: 'SettingsChanged', path: 'invoiceNumber', detail: 'aliases', text: 'Settings changed: invoiceNumber (aliases)' }],
+      destinations: [],
+      documents: { underReview: 2, withSavedEdits: 0, openNow: 0 },
+      reprocesses: true,
+    }), { destinations: 0, documents: 2 });
+    fireEvent.change(screen.getByLabelText('Field alias for invoiceNumber'), { target: { value: 'Inv No' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add alias to invoiceNumber' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+    const dialog = await screen.findByRole('alertdialog', { name: 'Schema change dialog' });
+    expect(within(dialog).getByRole('list', { name: 'Schema changes' })).toHaveTextContent('Settings changed: invoiceNumber (aliases)');
+    expect(within(dialog).getByText(/2 documents/)).toBeInTheDocument();
+    expect(within(dialog).getByText('No destination field mapping needs to change.')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('checkbox')).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save and apply' }));
+    expect(await screen.findByText(/2 documents are being processed again\./)).toBeInTheDocument();
+  });
+
   it('keeps the edit and sends nothing more when the confirmation is cancelled', async () => {
     await open();
     server.requireBreakingConfirmation('invoice-processing', ['Type changed: Total (String to Number)']);
