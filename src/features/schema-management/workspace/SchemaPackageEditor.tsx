@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { ButtonComponent, CheckBoxComponent } from '@syncfusion/ej2-react-buttons';
 import { DropDownListComponent } from '@syncfusion/ej2-react-dropdowns';
 import { TextBoxComponent } from '@syncfusion/ej2-react-inputs';
-import { getPackageDetails, saveArtifact, type ArtifactKind, type SchemaArtifactContent, type SchemaFieldRecord } from '../api/schemaArtifactApi';
+import { getPackageDetails, resetPackage, saveArtifact, type ArtifactKind, type SchemaArtifactContent, type SchemaFieldRecord } from '../api/schemaArtifactApi';
 import { SchemaApiError } from '../api/schemaHttpClient';
 import { getPackageGovernancePolicy } from '../governance/packageGovernancePolicy';
 import type { SchemaPackageDto } from '../catalog/models';
@@ -13,8 +13,9 @@ import { SchemaRulesSection, validateSchemaRules } from './components/SchemaRule
 import { DestinationMappingPanel, validateDestinationMapping } from './components/DestinationMappingPanel';
 import { TestsPanel, validateTests } from './components/TestsPanel';
 import { ClassifierAdvancedRules, validateAdvancedRules } from './components/ClassifierAdvancedRules';
+import { KeywordsInput } from './components/KeywordsInput';
 import { AddFieldDialog } from './components/AddFieldDialog';
-import { EMPTY_FIELD_FORM, FIELD_TYPE_LABELS, canAllowMultipleItems, childFieldsFromForm, defaultChildrenFor, defaultFieldName, fieldTypeOptions, isContainerType, isValidFieldName, normalizeField, normalizeFieldType, toDescription, toHint, validateSchemaFields, withDisplayOrder, type FieldContext, type FieldFormState } from './schemaFieldModel';
+import { EMPTY_FIELD_FORM, FIELD_TYPE_LABELS, childFieldsFromForm, defaultChildrenFor, defaultFieldName, fieldTypeOptions, isContainerType, isValidFieldName, normalizeField, normalizeFieldType, toKeywords, validateSchemaFields, withDisplayOrder, type FieldContext, type FieldFormState } from './schemaFieldModel';
 import { mappingFields } from './schemaFieldPaths';
 import { addField as addFieldAt, fieldKey, getField, moveField, namePath, removeField as removeFieldAt, siblingsOf, updateField as updateFieldAt, type FieldPath } from './schemaFieldTree';
 
@@ -51,6 +52,9 @@ const savedLabel = (kind: ArtifactKind) => ALL_TABS.find((item) => item.kind ===
 
 
 
+// Server messages that mean a deleted or renamed field is still used by a rule, mapping or test.
+const STILL_USED = /unknown (schema )?field|not in (the )?schema|still used/i;
+
 function describeError(error: unknown, label: string): string {
   if (error instanceof SchemaApiError) {
     if (error.status === 412) return `${label} was changed by someone else since you opened it. Reload the page to get the latest version, then redo your edit.`;
@@ -83,6 +87,9 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
   const [saving, setSaving] = useState(false);
   const [banner, setBanner] = useState<Banner>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [breakingChanges, setBreakingChanges] = useState<string[] | null>(null);
+  const [resetDialog, setResetDialog] = useState<{ changes: string[] } | null>(null);
+  const [fieldInUse, setFieldInUse] = useState<string[] | null>(null);
 
   const policy = pkg ? getPackageGovernancePolicy(pkg.permissions) : null;
   // Override policy to always allow editing for all schemas
@@ -176,7 +183,7 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
     return Array.isArray(list) ? list.filter((field) => String(field.name ?? '').trim()).map((field) => ({ name: String(field.name).trim(), displayName: typeof field.displayName === 'string' ? field.displayName : undefined, type: field.type, required: field.required })) : [];
   }, [pkg]);
 
-  // FR-7D.6: mappings name top-level fields and group members by path (tables, lists and repeating groups map whole).
+  // FR-7D.6: mappings name top-level fields and group members by path (tables map whole).
   const savedSchemaFields: SchemaFieldRecord[] = useMemo(() => {
     const list = (pkg?.schema as SchemaArtifactContent | undefined)?.fields;
     return Array.isArray(list) ? list : [];
@@ -273,11 +280,7 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
       displayName,
       type,
       required: newField.required,
-      description: toDescription(newField.description),
-      hint: toDescription(newField.description),
-      pattern: '',
-      allowedValues: [],
-      ...(newField.multipleItems && canAllowMultipleItems(type, addTarget.context) ? { multipleItems: true } : {}),
+      keywords: newField.keywords,
       ...(container ? { children: childFieldsFromForm(newField.children) } : {}),
     });
     if (siblings.some((field) => String(field.displayName ?? '').trim().toLowerCase() === displayName.toLowerCase())) {
@@ -324,7 +327,7 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
     if (!nextKind) setBanner(null);
   }
 
-  async function save() {
+  async function save(confirmBreakingChanges = false) {
     let payload: unknown = content;
     if (mode === 'json') {
       try { payload = typeof content === 'string' ? jsonText : JSON.parse(jsonText); } catch { setBanner({ tone: 'error', text: 'The JSON is not valid. Fix it before saving.' }); return; }
@@ -353,15 +356,37 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
     setSaving(true);
     setBanner(null);
     try {
-      await saveArtifact(packageId, kind, payload, packageEtag);
+      await saveArtifact(packageId, kind, payload, packageEtag, confirmBreakingChanges);
       // The server bumps the versions and the ETag on every real change, so reload both.
       const details = await getPackageDetails(packageId);
       setPkg(details.package);
       setPackageEtag(details.etag);
       await loadArtifact(kind);
       setBanner({ tone: 'success', text: `${savedLabel(kind)} saved. Package version is now ${details.package.packageVersion}.` });
+      setBreakingChanges(null);
     } catch (error) {
-      setBanner({ tone: 'error', text: describeError(error, savedLabel(kind)) });
+      if (error instanceof SchemaApiError && error.status === 409 && error.title === 'BreakingChange') setBreakingChanges(error.problems);
+      else if (kind === 'schema' && error instanceof SchemaApiError && error.status === 422 && error.problems.some((item) => STILL_USED.test(item))) setFieldInUse(error.problems);
+      else setBanner({ tone: 'error', text: describeError(error, savedLabel(kind)) });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function reset(confirmBreakingChanges: boolean) {
+    setSaving(true);
+    setBanner(null);
+    try {
+      await resetPackage(packageId, confirmBreakingChanges);
+      const details = await getPackageDetails(packageId);
+      setPkg(details.package);
+      setPackageEtag(details.etag);
+      if (kind) await loadArtifact(kind);
+      setResetDialog(null);
+      setBanner({ tone: 'success', text: `Schema reset to its default. Package version is now ${details.package.packageVersion}.` });
+    } catch (error) {
+      if (error instanceof SchemaApiError && error.status === 409 && error.title === 'BreakingChange') setResetDialog({ changes: error.problems });
+      else { setResetDialog(null); setBanner({ tone: 'error', text: describeError(error, 'Reset') }); }
     } finally {
       setSaving(false);
     }
@@ -399,7 +424,6 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
       const children = Array.isArray(field.children) ? field.children : [];
       const key = fieldKey(field);
       const expanded = container && !collapsed.has(key);
-      const multipleAllowed = canAllowMultipleItems(type, context);
       const childNoun = type === 'table' ? 'column' : 'field';
       const siblingCount = siblingsOf(fields, path).length;
       const displayName = String(field.displayName ?? '').trim() || generateDisplayName(String(field.name ?? ''));
@@ -408,11 +432,13 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
           <tr data-depth={depth} className={depth > 0 ? 'schema-editor__child-row' : undefined} style={{ borderBottom: '1px solid #e5e7eb', background: depth > 0 ? 'rgba(127, 127, 127, 0.05)' : undefined }}>
             <td className="e-rowcell">
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, paddingLeft: depth * 24 }}>
-                {container ? (
-                  <button type="button" className="schema-editor__toggle-row" aria-expanded={expanded} aria-label={`${expanded ? 'Collapse' : 'Expand'} ${label}`} onClick={() => toggleCollapsed(field)} style={{ border: 'none', background: 'none', cursor: 'pointer', width: 20 }}>
-                    {expanded ? '▾' : '▸'}
-                  </button>
-                ) : <span aria-hidden="true" style={{ width: depth > 0 ? 20 : 0 }} />}
+                <span style={{ display: 'inline-flex', width: 20, justifyContent: 'center' }}>
+                  {container ? (
+                    <button type="button" className="schema-editor__toggle-row" aria-expanded={expanded} aria-label={`${expanded ? 'Collapse' : 'Expand'} ${label}`} onClick={() => toggleCollapsed(field)} style={{ border: 'none', background: 'none', cursor: 'pointer', width: 20 }}>
+                      {expanded ? '▾' : '▸'}
+                    </button>
+                  ) : <span aria-hidden="true" style={{ width: depth > 0 ? 20 : 0 }} />}
+                </span>
                 <TextBoxComponent
                   value={String(field.name ?? '')}
                   readonly={false}
@@ -443,14 +469,6 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
               />
               {container && <div className="note" style={{ fontSize: 12, marginTop: 4 }}>{children.length} {childNoun}{children.length === 1 ? '' : 's'}</div>}
             </td>
-            <td className="e-rowcell" style={{ textAlign: 'center' }} title={multipleAllowed ? '' : context === 'column' ? 'Each cell of a column holds one value.' : 'Table rows always repeat.'}>
-              <CheckBoxComponent
-                checked={Boolean(field.multipleItems) && multipleAllowed}
-                disabled={!multipleAllowed}
-                aria-label={`${label} allows multiple items`}
-                change={(args: { checked?: boolean }) => updateField(path, { multipleItems: Boolean(args.checked) })}
-              />
-            </td>
             <td className="e-rowcell" style={{ textAlign: 'center' }}>
               <CheckBoxComponent
                 checked={Boolean(field.required)}
@@ -460,27 +478,41 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
               />
             </td>
             <td className="e-rowcell">
-              <TextBoxComponent
-                value={toHint(field)}
-                placeholder="Enter description..."
-                readonly={false}
-                cssClass="w-full"
-                htmlAttributes={{ 'aria-label': `Description for ${label}` }}
-                change={(args: { value?: string }) => updateField(path, { hint: args.value ?? '', description: args.value ?? '' })}
+              <input
+                type="number"
+                className="e-input"
+                min={50}
+                max={100}
+                step={1}
+                placeholder="90"
+                style={{ width: 68 }}
+                aria-label={`${label} confidence threshold`}
+                value={field.confidenceThreshold ?? 90}
+                onChange={(e) => {
+                  const raw = e.target.value.trim();
+                  if (!raw) return updateField(path, { confidenceThreshold: 90 });
+                  const n = Number(raw);
+                  if (!Number.isNaN(n)) updateField(path, { confidenceThreshold: Math.min(100, Math.max(50, Math.round(n))) });
+                }}
               />
+            </td>
+            <td className="e-rowcell">
+              <KeywordsInput label={label} keywords={toKeywords(field)} onChange={(keywords) => updateField(path, { keywords })} />
             </td>
             <td className="e-rowcell" style={{ whiteSpace: 'nowrap' }}>
               <span style={{ display: 'inline-flex', gap: 4, flexWrap: 'wrap', justifyContent: 'center' }}>
                 <ButtonComponent type="button" cssClass="e-flat" disabled={index === 0} onClick={() => setFields(moveField(fields, path, -1))} aria-label={`Move ${label} up`}>↑</ButtonComponent>
                 <ButtonComponent type="button" cssClass="e-flat" disabled={index === siblingCount - 1} onClick={() => setFields(moveField(fields, path, 1))} aria-label={`Move ${label} down`}>↓</ButtonComponent>
-                {container && (
-                  <ButtonComponent
-                    type="button"
-                    cssClass="e-outline"
-                    onClick={() => openAddField({ parentPath: path, context: type === 'table' ? 'column' : 'group', parentName: label })}
-                    aria-label={`Add ${childNoun} to ${label}`}
-                  >{type === 'table' ? 'Add column' : 'Add field'}</ButtonComponent>
-                )}
+                <span style={{ display: 'inline-flex' }}>
+                  {container && (
+                    <ButtonComponent
+                      type="button"
+                      cssClass="e-outline"
+                      onClick={() => openAddField({ parentPath: path, context: type === 'table' ? 'column' : 'group', parentName: label })}
+                      aria-label={`Add ${childNoun} to ${label}`}
+                    >{type === 'table' ? 'Add column' : 'Add field'}</ButtonComponent>
+                  )}
+                </span>
                 <ButtonComponent type="button" cssClass="e-outline" onClick={() => removeField(path)} aria-label={`Delete ${label}`}>Delete</ButtonComponent>
               </span>
             </td>
@@ -502,7 +534,7 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
         </div>
         <div className="schema-editor__actions">
           <span title={canReset ? '' : 'The server does not offer reset for this package.'}>
-            <ButtonComponent type="button" cssClass="e-outline" disabled={!canReset}>Reset to default</ButtonComponent>
+            <ButtonComponent type="button" cssClass="e-outline" disabled={!canReset || saving} onClick={() => setResetDialog({ changes: [] })}>Reset to default</ButtonComponent>
           </span>
           <ButtonComponent type="button" cssClass="e-outline" onClick={cancel}>Cancel</ButtonComponent>
           <span title={saveHint}>
@@ -574,7 +606,7 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
                 <table role="grid" className="schema-editor__grid e-grid" style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <thead>
                     <tr>
-                      {['Field Name', 'Display Name', 'Field Type', 'Multiple Items', 'Required', 'Description', 'Actions'].map((header) => (
+                      {['Field Name', 'Display Name', 'Field Type', 'Required', 'Confidence %', 'Field Aliases', 'Actions'].map((header) => (
                         <th key={header} scope="col" style={{ textAlign: 'left', padding: '8px 16px', borderBottom: '1px solid #e5e7eb' }}>{header}</th>
                       ))}
                     </tr>
@@ -615,6 +647,37 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
           <p>Your edits to this file have not been saved.</p>
           <ButtonComponent type="button" onClick={() => { setConfirmDiscard(false); onClose(); }}>Discard changes</ButtonComponent>
           <ButtonComponent type="button" cssClass="e-primary" onClick={() => setConfirmDiscard(false)}>Keep editing</ButtonComponent>
+        </section>
+      )}
+      {resetDialog && (
+        <section role="alertdialog" aria-modal="true" aria-label="Reset to default dialog" className="schema-editor__confirm">
+          <h2>Reset this schema to its default?</h2>
+          <p>All changes to this built-in schema, including fields, rules and mappings, are replaced by the shipped definition.</p>
+          {resetDialog.changes.length > 0 && (
+            <>
+              <p>These changes affect documents already processed. Existing documents keep their stored values, but a removed, renamed or retyped field no longer appears in review or export.</p>
+              <ul>{resetDialog.changes.map((change) => <li key={change}>{change}</li>)}</ul>
+            </>
+          )}
+          <ButtonComponent type="button" onClick={() => setResetDialog(null)}>Cancel</ButtonComponent>
+          <ButtonComponent type="button" cssClass="e-primary" disabled={saving} onClick={() => void reset(resetDialog.changes.length > 0)}>{resetDialog.changes.length > 0 ? 'Reset anyway' : 'Reset to default'}</ButtonComponent>
+        </section>
+      )}
+      {breakingChanges && (
+        <section role="alertdialog" aria-modal="true" aria-label="Confirm schema changes dialog" className="schema-editor__confirm">
+          <h2>These changes affect documents already processed</h2>
+          <p>Existing documents keep their stored values, but a removed, renamed or retyped field no longer appears in review or export.</p>
+          <ul>{breakingChanges.map((change) => <li key={change}>{change}</li>)}</ul>
+          <ButtonComponent type="button" onClick={() => setBreakingChanges(null)}>Cancel</ButtonComponent>
+          <ButtonComponent type="button" cssClass="e-primary" disabled={saving} onClick={() => void save(true)}>Save anyway</ButtonComponent>
+        </section>
+      )}
+      {fieldInUse && (
+        <section role="alertdialog" aria-modal="true" aria-label="Field in use dialog" className="schema-editor__confirm">
+          <h2>This field is still in use</h2>
+          <p>Remove or update these rules, mappings and tests first, then delete the field. Nothing was saved.</p>
+          <ul>{fieldInUse.map((item) => <li key={item}>{item}</li>)}</ul>
+          <ButtonComponent type="button" cssClass="e-primary" onClick={() => setFieldInUse(null)}>OK</ButtonComponent>
         </section>
       )}
     </section>

@@ -66,7 +66,21 @@ describe('SchemaPackageEditor', () => {
     expect(files.getByRole('button', { name: /^tests\/ \(\d+\)$/ })).toBeInTheDocument();
     expect(files.getByRole('button', { name: 'README.md' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Schema editor' }).textContent).not.toMatch(/manifest\.json|validation\.json|mapping\.json|packages\//);
-    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Field Name', 'Display Name', 'Field Type', 'Multiple Items', 'Required', 'Description', 'Actions']);
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Field Name', 'Display Name', 'Field Type', 'Required', 'Confidence %', 'Field Aliases', 'Actions']);
+  });
+
+  it('resets a built-in schema after confirmation and keeps Reset off for custom schemas', async () => {
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Reset to default' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Reset to default dialog' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Reset to default' }));
+    expect(await screen.findByText(/Schema reset to its default/)).toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog', { name: 'Reset to default dialog' })).toBeNull();
+  });
+
+  it('does not offer Reset for a custom schema', async () => {
+    await open(vi.fn(), 'receipt-processing');
+    expect(screen.getByRole('button', { name: 'Reset to default' })).toBeDisabled();
   });
 
   it('opens README.md as Markdown text with the tuning note, saves it, and opens tests in the tests editor', async () => {
@@ -101,25 +115,87 @@ describe('SchemaPackageEditor', () => {
 
   it('saves with If-Match header and reloads package details', async () => {
     await open();
-    fireEvent.change(screen.getByLabelText('Description for invoiceNumber'), { target: { value: 'Unique invoice reference' } });
+    fireEvent.change(screen.getByLabelText('Field alias for invoiceNumber'), { target: { value: 'Unique invoice reference' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add alias to invoiceNumber' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(server.callsTo('PUT', /\/invoice-processing\/schema$/)).toHaveLength(1));
     const put = server.callsTo('PUT', /\/schema$/)[0];
     expect(put.headers['If-Match'] ?? put.headers['if-match']).toBe('"1"');
-    expect((put.body as { fields: Array<{ hints?: string[] }> }).fields.some((field) => field.hints?.[0] === 'Unique invoice reference')).toBe(true);
+    expect((put.body as { fields: Array<{ hints?: string[] }> }).fields.some((field) => field.hints?.includes('Unique invoice reference'))).toBe(true);
     expect(await screen.findByRole('status')).toHaveTextContent('Fields saved. Package version is now 1.0.1.');
     // The saved message closes by itself after 3 seconds.
     await waitFor(() => expect(screen.queryByText(/Fields saved\./)).toBeNull(), { timeout: 4500 });
     expect(server.callsTo('GET', /\/invoice-processing$/)).toHaveLength(2);
   });
 
+  it('asks to confirm removed fields, then saves with the confirmation header', async () => {
+    await open();
+    server.requireBreakingConfirmation('invoice-processing', ['Removed: InvoiceNumber']);
+    fireEvent.change(screen.getByLabelText('Field alias for invoiceNumber'), { target: { value: 'Mine' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add alias to invoiceNumber' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Save changes' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Confirm schema changes dialog' });
+    expect(within(dialog).getByText('Removed: InvoiceNumber')).toBeInTheDocument();
+    expect(server.callsTo('PUT', /\/schema$/)).toHaveLength(1);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save anyway' }));
+    await waitFor(() => expect(server.callsTo('PUT', /\/schema$/)).toHaveLength(2));
+    const second = server.callsTo('PUT', /\/schema$/)[1];
+    expect(second.headers['X-Confirm-Breaking-Changes'] ?? second.headers['x-confirm-breaking-changes']).toBe('true');
+    expect(await screen.findByRole('status')).toHaveTextContent('Fields saved.');
+    expect(screen.queryByRole('alertdialog', { name: 'Confirm schema changes dialog' })).toBeNull();
+  });
+
+  it('keeps the edit and sends nothing more when the confirmation is cancelled', async () => {
+    await open();
+    server.requireBreakingConfirmation('invoice-processing', ['Type changed: Total (String to Number)']);
+    fireEvent.change(screen.getByLabelText('Field alias for invoiceNumber'), { target: { value: 'Mine' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add alias to invoiceNumber' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Save changes' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Confirm schema changes dialog' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('alertdialog', { name: 'Confirm schema changes dialog' })).toBeNull();
+    expect(server.callsTo('PUT', /\/schema$/)).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled();
+  });
+
+  it('shows one dialog listing what still uses a field, and saves nothing', async () => {
+    await open();
+    server.rejectFieldInUse('invoice-processing', ['Unknown schema field in mapping: InvoiceNumber (x5)', 'Expected field not in schema: InvoiceNumber']);
+    fireEvent.change(screen.getByLabelText('Field alias for invoiceNumber'), { target: { value: 'Mine' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add alias to invoiceNumber' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Save changes' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Field in use dialog' });
+    expect(within(dialog).getByText('Unknown schema field in mapping: InvoiceNumber (x5)')).toBeInTheDocument();
+    expect(within(dialog).getByText('Expected field not in schema: InvoiceNumber')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'OK' }));
+    expect(screen.queryByRole('alertdialog', { name: 'Field in use dialog' })).toBeNull();
+  });
+
+  it('adds several keywords, ignores blanks and repeats, and removes one', async () => {
+    await open();
+    const keyword = (text: string) => {
+      fireEvent.change(screen.getByLabelText('Field alias for invoiceNumber'), { target: { value: text } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add alias to invoiceNumber' }));
+    };
+    keyword('Invoice No');
+    keyword('  ');
+    keyword('invoice no');
+    keyword('Inv #');
+    const list = within(screen.getByLabelText('Field Aliases for invoiceNumber'));
+    expect(list.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Invoice No×', 'Inv #×']);
+    expect(screen.getByLabelText('Field alias for invoiceNumber')).toHaveValue('');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove alias Invoice No from invoiceNumber' }));
+    expect(list.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Inv #×']);
+  });
+
   it('reports a stale version (412) and keeps the edit', async () => {
     await open();
     server.bumpVersion('invoice-processing');
-    fireEvent.change(screen.getByLabelText('Description for invoiceNumber'), { target: { value: 'Mine' } });
+    fireEvent.change(screen.getByLabelText('Field alias for invoiceNumber'), { target: { value: 'Mine' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add alias to invoiceNumber' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Save changes' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('was changed by someone else');
-    expect((screen.getByLabelText('Description for invoiceNumber') as HTMLInputElement).value).toBe('Mine');
+    expect(within(screen.getByLabelText('Field Aliases for invoiceNumber')).getByText('Mine')).toBeInTheDocument();
   });
 
   it('supports adding and deleting schema fields', async () => {
@@ -128,9 +204,11 @@ describe('SchemaPackageEditor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add Field' }));
     fireEvent.change(screen.getByLabelText('Field Name'), { target: { value: 'invoiceTotal' } });
     fireEvent.change(screen.getByLabelText('Display Name'), { target: { value: 'Invoice Total' } });
-    fireEvent.change(screen.getByLabelText('Field Type'), { target: { value: 'currency' } });
+    fireEvent.change(screen.getByLabelText('Field Type'), { target: { value: 'number' } });
     fireEvent.click(screen.getByLabelText('Required'));
-    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Total invoice amount' } });
+    fireEvent.change(screen.getByLabelText('Field alias for new field'), { target: { value: 'Total' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add alias to new field' }));
+    expect(within(screen.getByLabelText('Field Aliases for new field')).getByText('Total')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     expect(screen.getAllByRole('row').length).toBe(rowsBefore + 1);
     fireEvent.click(screen.getByLabelText('Delete invoiceTotal'));
@@ -193,13 +271,23 @@ describe('SchemaPackageEditor', () => {
 
     it('asks before leaving the Schema file with unsaved edits, and keeps them when the user declines', async () => {
       await open();
-      fireEvent.change(screen.getByLabelText('Description for invoiceNumber'), { target: { value: 'edited' } });
+      fireEvent.change(screen.getByLabelText('Field alias for invoiceNumber'), { target: { value: 'edited' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add alias to invoiceNumber' }));
       confirmSpy.mockReturnValueOnce(false);
       fireEvent.click(fileButton('classifier.json'));
       expect(confirmSpy).toHaveBeenCalledWith('You have unsaved changes. Discard them and open another tab?');
-      expect(screen.getByLabelText('Description for invoiceNumber')).toHaveValue('edited');
+      expect(within(screen.getByLabelText('Field Aliases for invoiceNumber')).getByText('edited')).toBeInTheDocument();
       expect(screen.queryByRole('region', { name: 'Classification Summary' })).toBeNull();
     });
+  });
+
+  it('saves a per-field confidence threshold (50–100%)', async () => {
+    await open();
+    fireEvent.change(screen.getByLabelText('invoiceNumber confidence threshold'), { target: { value: '80' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(server.callsTo('PUT', /\/invoice-processing\/schema$/)).toHaveLength(1));
+    const saved = server.callsTo('PUT', /\/schema$/)[0].body as { fields: Array<{ confidenceThreshold?: number }> };
+    expect(saved.fields[0].confidenceThreshold).toBe(80);
   });
 
   describe('mappings/destination.json', () => {
@@ -346,53 +434,37 @@ describe('SchemaPackageEditor', () => {
     async function openClassifier() {
       const onClose = await open();
       fireEvent.click(fileButton('classifier.json'));
-      await screen.findByRole('region', { name: 'Classification Summary' });
+      await screen.findByRole('region', { name: 'Classification Fields' });
       return onClose;
     }
-    const summary = () => screen.getByRole('region', { name: 'Classification Summary' });
 
-    it('defaults to the required schema fields at High weight, 70% minimum score and auto assign on', async () => {
+    it('defaults to the required schema fields without a Weight column', async () => {
       await openClassifier();
       const table = screen.getByRole('table', { name: 'Classification fields' });
-      expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Field Name', 'Use For Classification', 'Weight']);
+      expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Field Name', 'Use For Classification']);
       // invoice-processing: invoiceNumber and invoiceDate are required, the other eight are not.
       expect(screen.getByLabelText('Use invoiceNumber for classification')).toBeChecked();
-      expect(screen.getByLabelText('Weight for invoiceNumber')).toHaveValue('High');
       expect(screen.getByLabelText('Use dueDate for classification')).not.toBeChecked();
-      expect(screen.getByLabelText('Weight for dueDate')).toBeDisabled();
-      expect(screen.getByRole('slider', { name: 'Minimum Match Score' })).toHaveValue('70');
-      expect(screen.getByRole('checkbox', { name: 'Auto Assign Schema' })).toBeChecked();
-      expect(summary()).toHaveTextContent('Fields Enabled2');
-      expect(summary()).toHaveTextContent('High Weight2');
-      expect(summary()).toHaveTextContent('Minimum Score70%');
-      expect(summary()).toHaveTextContent('Auto AssignEnabled');
+      expect(screen.queryByLabelText('Weight for invoiceNumber')).not.toBeInTheDocument();
     });
 
-    it('enables a field, sets its weight, score and auto assign, tracks dirty state and saves the classifier artifact', async () => {
+    it('enables a field, tracks dirty state and saves the classifier artifact', async () => {
       await openClassifier();
       expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
       fireEvent.click(screen.getByLabelText('Use dueDate for classification'));
-      fireEvent.change(screen.getByLabelText('Weight for dueDate'), { target: { value: 'Low' } });
-      fireEvent.change(screen.getByRole('slider', { name: 'Minimum Match Score' }), { target: { value: '85' } });
-      fireEvent.click(screen.getByRole('checkbox', { name: 'Auto Assign Schema' }));
-      expect(summary()).toHaveTextContent('Fields Enabled3');
-      expect(summary()).toHaveTextContent('Low Weight1');
-      expect(summary()).toHaveTextContent('Minimum Score85%');
-      expect(summary()).toHaveTextContent('Auto AssignDisabled');
       expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled();
       fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
       await waitFor(() => expect(server.callsTo('PUT', /\/invoice-processing\/classifier$/)).toHaveLength(1));
       const put = server.callsTo('PUT', /\/classifier$/)[0];
       expect(put.headers['If-Match'] ?? put.headers['if-match']).toBe('"1"');
-      const body = put.body as { minimumMatchScore: number; autoAssignSchema: boolean; classificationFields: Array<{ fieldName: string; enabled: boolean; weight: string }> };
-      expect(body).toMatchObject({ minimumMatchScore: 85, autoAssignSchema: false });
+      const body = put.body as { classificationFields: Array<{ fieldName: string; enabled: boolean; weight: string }> };
       expect(body.classificationFields).toHaveLength(10);
-      expect(body.classificationFields).toContainEqual({ fieldName: 'dueDate', enabled: true, weight: 'Low' });
+      expect(body.classificationFields).toContainEqual({ fieldName: 'dueDate', enabled: true, weight: 'Medium' });
       expect(body.classificationFields).toContainEqual({ fieldName: 'invoiceNumber', enabled: true, weight: 'High' });
       expect(await screen.findByRole('status')).toHaveTextContent('Classification saved.');
     });
 
-    it('keeps the field-based settings and adds advanced rules (keywords, patterns, phrases) saved with the classifier', async () => {
+    it('keeps the field-based settings and adds advanced rules (keywords) saved with the classifier', async () => {
       await openClassifier();
       expect(screen.getByRole('table', { name: 'Classification fields' })).toBeInTheDocument();
       const advanced = within(screen.getByRole('region', { name: 'Advanced Rules' }));
@@ -401,40 +473,20 @@ describe('SchemaPackageEditor', () => {
         fireEvent.click(advanced.getByRole('button', { name: 'Add' }));
       }
       fireEvent.click(advanced.getByRole('button', { name: 'Remove cash' }));
-      fireEvent.click(advanced.getByRole('button', { name: 'Add pattern' }));
-      fireEvent.change(advanced.getByLabelText('Pattern 1'), { target: { value: 'Receipt\\s*#?\\d+' } });
-      fireEvent.click(advanced.getByRole('button', { name: 'Add phrase' }));
-      fireEvent.change(advanced.getByLabelText('Phrase 1'), { target: { value: 'Thank you for shopping' } });
-      fireEvent.change(advanced.getByLabelText('Sample document text'), { target: { value: 'Thank you for shopping\nReceipt #1001\nTotal 21.60' } });
-      fireEvent.click(advanced.getByRole('button', { name: 'Test classifier' }));
-      const matches = advanced.getByRole('list', { name: 'Advanced rule matches' });
-      expect(matches).toHaveTextContent('Keywords matched: receipt, thank you');
-      expect(matches).toHaveTextContent('Patterns matched: Receipt\\s*#?\\d+');
-      expect(matches).toHaveTextContent('Phrases matched: Thank you for shopping');
       fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
       await waitFor(() => expect(server.callsTo('PUT', /\/invoice-processing\/classifier$/)).toHaveLength(1));
       const body = server.callsTo('PUT', /classifier$/)[0].body as Record<string, unknown>;
       expect(body).toMatchObject({
         keywords: [{ term: 'receipt' }, { term: 'thank you' }, { term: 'subtotal' }],
-        regexPatterns: ['Receipt\\s*#?\\d+'],
-        examplePhrases: ['Thank you for shopping'],
-        minimumMatchScore: 70,
-        autoAssignSchema: true,
       });
       expect((body.classificationFields as unknown[]).length).toBe(10);
     });
 
-    it('offers suggested rules for the document type and blocks saving an invalid pattern', async () => {
+    it('offers suggested keywords for the document type', async () => {
       await openClassifier();
       const advanced = within(screen.getByRole('region', { name: 'Advanced Rules' }));
       fireEvent.click(advanced.getByRole('button', { name: /^Add suggested rules for Invoice/ }));
       expect(advanced.getByText('bill to')).toBeInTheDocument();
-      expect(advanced.getByLabelText('Pattern 1')).toHaveValue('INV-\\d+');
-      fireEvent.change(advanced.getByLabelText('Pattern 1'), { target: { value: '([' } });
-      expect(advanced.getByText(/Not a valid regular expression/)).toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-      expect(await screen.findByText(/Pattern "\(\[" is not a valid regular expression\./)).toBeInTheDocument();
-      expect(server.callsTo('PUT', /classifier$/)).toHaveLength(0);
     });
 
     it('requires at least one enabled field and blocks Save with a message', async () => {
@@ -442,7 +494,6 @@ describe('SchemaPackageEditor', () => {
       fireEvent.click(screen.getByLabelText('Use invoiceNumber for classification'));
       fireEvent.click(screen.getByLabelText('Use invoiceDate for classification'));
       expect(screen.getAllByText('At least one field must be enabled for document classification.').length).toBeGreaterThan(0);
-      expect(within(screen.getByRole('list', { name: 'Classifier validation summary' })).getByText('At least one field must be enabled for document classification.')).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
       expect(await screen.findByText(/Fix the classifier settings before saving\./)).toBeInTheDocument();
       expect(server.callsTo('PUT', /classifier$/)).toHaveLength(0);
@@ -470,7 +521,8 @@ describe('SchemaPackageEditor', () => {
     const onClose = await open();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(onClose).toHaveBeenCalledTimes(1);
-    fireEvent.change(screen.getByLabelText('Description for invoiceNumber'), { target: { value: 'edited' } });
+    fireEvent.change(screen.getByLabelText('Field alias for invoiceNumber'), { target: { value: 'edited' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add alias to invoiceNumber' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('alertdialog', { name: 'Discard changes dialog' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));

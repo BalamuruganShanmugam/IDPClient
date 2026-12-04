@@ -136,7 +136,7 @@ export type DocumentExtractionDto = {
 
 export type ReviewValidationStatus = 'Valid' | 'Warning' | 'Error' | 'Missing';
 
-export type ReviewFieldFormat = 'text' | 'date' | 'number' | 'currency' | 'identifier';
+export type ReviewFieldFormat = 'text' | 'date' | 'number' | 'identifier';
 
 export type DocumentReviewFieldDto = {
   fieldName: string;

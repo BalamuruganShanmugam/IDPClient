@@ -7,11 +7,7 @@ import { disabledState, enabledState } from '../packageManagement';
 import { getPackageGovernancePolicy } from '../../governance/packageGovernancePolicy';
 import type { SchemaDefinitionModel, SchemaFieldError, SchemaFieldModel, SchemaFieldType, SchemaSaveResponse, SchemaDesignerState } from '../models';
 
-const fieldTypes: SchemaFieldType[] = ['string', 'number', 'decimal', 'integer', 'date', 'boolean', 'currency', 'table'];
-
-function joinValues(values: string[]) {
-  return values.length ? values.join(', ') : '—';
-}
+const fieldTypes: SchemaFieldType[] = ['string', 'number', 'decimal', 'integer', 'date', 'boolean', 'table'];
 
 function fieldErrorMessage(field: SchemaFieldModel, serverErrors: SchemaFieldError[]) {
   return serverErrors.find((error) => error.fieldId === field.id || error.fieldName === field.name)?.message ?? '';
@@ -23,8 +19,6 @@ function createNewField(order: number): SchemaFieldModel {
     name: '',
     dataType: 'string',
     required: false,
-    pattern: '',
-    allowedValues: [],
     displayOrder: order,
   };
 }
@@ -66,7 +60,7 @@ export function SchemaDefinitionDesigner({ state: initialState, onStateChange }:
   }
 
   function openEdit(field: SchemaFieldModel) {
-    setDraft({ ...field, allowedValues: [...field.allowedValues] });
+    setDraft({ ...field });
     setDialogMode('edit');
   }
 
@@ -112,8 +106,6 @@ export function SchemaDefinitionDesigner({ state: initialState, onStateChange }:
     'Field Name',
     'Data Type',
     'Required',
-    'Pattern',
-    'Allowed Values',
     'Display Order',
     'Actions',
   ];
@@ -149,10 +141,8 @@ export function SchemaDefinitionDesigner({ state: initialState, onStateChange }:
                 <ColumnDirective field="name" headerText={columns[0]} />
                 <ColumnDirective field="dataType" headerText={columns[1]} />
                 <ColumnDirective field="required" headerText={columns[2]} />
-                <ColumnDirective field="pattern" headerText={columns[3]} />
-                <ColumnDirective field="allowedValues" headerText={columns[4]} template={(field: SchemaFieldModel) => joinValues(field.allowedValues)} />
-                <ColumnDirective field="displayOrder" headerText={columns[5]} />
-                <ColumnDirective headerText={columns[6]} template={(field: SchemaFieldModel, index: number) => (
+                <ColumnDirective field="displayOrder" headerText={columns[3]} />
+                <ColumnDirective headerText={columns[4]} template={(field: SchemaFieldModel, index: number) => (
                   <div>
                     <button type="button" aria-label={`Edit ${field.name}`} onClick={() => openEdit(field)}>Edit</button>
                     <button type="button" aria-label={`Delete ${field.name}`} onClick={() => openDelete(field)}>Delete</button>
@@ -182,10 +172,6 @@ export function SchemaDefinitionDesigner({ state: initialState, onStateChange }:
                 {fieldTypes.map((item) => <option key={item} value={item}>{item}</option>)}
               </select>
               <label><input type="checkbox" checked={draft.required} onChange={(event) => setDraft({ ...draft, required: event.target.checked })} /> Required</label>
-              <label htmlFor="field-pattern">Pattern</label>
-              <input id="field-pattern" aria-label="Pattern" value={draft.pattern} onChange={(event) => setDraft({ ...draft, pattern: event.target.value })} />
-              <label htmlFor="field-values">Allowed Values</label>
-              <input id="field-values" aria-label="Allowed Values" value={draft.allowedValues.join(', ')} onChange={(event) => setDraft({ ...draft, allowedValues: event.target.value.split(',').map((value) => value.trim()).filter(Boolean) })} />
               <label htmlFor="field-order">Display Order</label>
               <input id="field-order" aria-label="Display Order" type="number" value={draft.displayOrder} onChange={(event) => setDraft({ ...draft, displayOrder: Number(event.target.value) })} />
             </div>

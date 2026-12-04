@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { saveReviewDraft } from '../api/reviewApi';
-import type { FieldChange } from '../types/review';
+import type { FieldChange, RowOperation } from '../types/review';
 import { ReviewApiError } from '../api/reviewHttpClient';
 import { newCorrelationId } from '../api/reviewHttpClient';
 import { reviewQueryKeys } from '../queries/reviewWorkspaceView.queries';
@@ -37,7 +37,8 @@ export type DraftEditor = {
   /** Unsaved plus already-saved actions. A saved Validate/Edit stays resolved even if the server still reports NeedsReview. */
   resolvedActions: Record<string, 'Validate' | 'Edit'>;
   clearDirty: (fieldId: string) => void;
-  save: () => Promise<DraftSaveOutcome | null>;
+  /** Saves the typed values; `rowOperations` also adds or deletes table rows in the same call. */
+  save: (rowOperations?: RowOperation[]) => Promise<DraftSaveOutcome | null>;
   /** Field errors from the last 422, keyed by fieldId ('fields[Name]' -> row). */
   fieldErrors: Record<string, string>;
 };
@@ -73,10 +74,11 @@ export function useReviewDraftEditor(reviewId: string | undefined): DraftEditor 
   const lastFieldErrorsRef = useRef<Record<string, string>>({});
 
   const saveMutation = useMutation({
-    mutationFn: async (changes: FieldChange[]) => {
+    mutationFn: async ({ changes, rowOperations }: { changes: FieldChange[]; rowOperations?: RowOperation[] }) => {
       if (!reviewId) throw new Error('reviewId is required');
       return saveReviewDraft(reviewId, {
         modifiedFields: changes,
+        ...(rowOperations && rowOperations.length > 0 ? { rowOperations } : {}),
         notes: undefined,
         rowVersion: session.rowVersion ?? '',
         correlationId: newCorrelationId(),
@@ -84,13 +86,13 @@ export function useReviewDraftEditor(reviewId: string | undefined): DraftEditor 
     },
   });
 
-  const save = useCallback(async (): Promise<DraftSaveOutcome | null> => {
+  const save = useCallback(async (rowOperations?: RowOperation[]): Promise<DraftSaveOutcome | null> => {
     // §22: serialize — one save in flight at a time.
     if (savingRef.current) return null;
     // Only fields we hold a typed value for (dirty ids can outlive a remount, their values cannot).
     const dirty = session.dirtyFields.filter((fieldId) => fieldId in dirtyOverridesRef.current);
     if (!reviewId) return null;
-    if (dirty.length === 0) {
+    if (dirty.length === 0 && !rowOperations?.length) {
       // Nothing real to send. A leftover id the editor holds no value for would otherwise stay "unsaved" forever
       // (Save could never clear it), so drop it now.
       if (session.dirtyFields.length > 0) dispatch(reviewSessionActions.clearDirtyFields());
@@ -107,7 +109,7 @@ export function useReviewDraftEditor(reviewId: string | undefined): DraftEditor 
       }));
       const savedNow: Record<string, 'Validate' | 'Edit'> = {};
       for (const fieldId of dirty) savedNow[fieldId] = actionsRef.current[fieldId] ?? 'Edit';
-      const res = await saveMutation.mutateAsync(changes);
+      const res = await saveMutation.mutateAsync({ changes, rowOperations });
       const outcome: DraftSaveOutcome = {
         kind: 'saved',
         savedAt: res.data.savedAt,

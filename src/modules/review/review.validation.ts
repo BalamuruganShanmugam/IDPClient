@@ -14,7 +14,7 @@ const fieldRulePatterns: Array<{ match: RegExp; required?: boolean; maxLength?: 
   { match: /invoice\s*(no|number)/i, required: true, maxLength: 40, pattern: '^[A-Za-z0-9._/-]+$', format: 'identifier' },
   { match: /date/i, required: true, format: 'date' },
   { match: /currency/i, required: true, maxLength: 3, pattern: '^[A-Z]{3}$', format: 'identifier' },
-  { match: /total|amount|tax|net/i, required: true, format: 'currency' },
+  { match: /total|amount|tax|net/i, required: true, format: 'number' },
   { match: /reference|po/i, maxLength: 40, pattern: '^[A-Za-z0-9._/-]+$', format: 'identifier' },
 ];
 
@@ -101,7 +101,7 @@ function createFallbackFields(workspace: DocumentWorkspaceDto): DocumentReviewFi
       confidence: 93,
       validationStatus: 'Valid',
       isRequired: true,
-      format: 'currency',
+      format: 'number',
       pageNumber: 1,
       editable: true,
       boundingBoxReference: 'page-1-box-net',
@@ -114,7 +114,7 @@ function createFallbackFields(workspace: DocumentWorkspaceDto): DocumentReviewFi
       validationStatus: 'Warning',
       validationMessage: 'Confirm tax amount before approval.',
       isRequired: true,
-      format: 'currency',
+      format: 'number',
       pageNumber: 1,
       editable: true,
       boundingBoxReference: 'page-1-box-tax',
@@ -126,7 +126,7 @@ function createFallbackFields(workspace: DocumentWorkspaceDto): DocumentReviewFi
       confidence: 96,
       validationStatus: 'Valid',
       isRequired: true,
-      format: 'currency',
+      format: 'number',
       pageNumber: 1,
       editable: true,
       boundingBoxReference: 'page-1-box-total',
@@ -212,13 +212,6 @@ export function validateReviewField(field: DocumentReviewFieldDto): DocumentRevi
 
   if (field.format === 'date' && Number.isNaN(Date.parse(value))) {
     return { ...updated, validationStatus: 'Error', validationMessage: 'Enter a valid date.' };
-  }
-
-  if (field.format === 'currency') {
-    const numericValue = Number(value.replace(/,/g, ''));
-    if (Number.isNaN(numericValue)) {
-      return { ...updated, validationStatus: 'Error', validationMessage: 'Enter a valid amount.' };
-    }
   }
 
   if (field.format === 'number') {

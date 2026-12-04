@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Inject, PdfViewerComponent, Annotation, BookmarkView, FormFields, LinkAnnotation, Magnification, Navigation, Print, ThumbnailView, TextSearch, Toolbar } from '@syncfusion/ej2-react-pdfviewer';
+import { Inject, PdfViewerComponent, Annotation, FormFields, LinkAnnotation, Magnification, Navigation, Toolbar } from '@syncfusion/ej2-react-pdfviewer';
 import type { ExtractedFieldDto } from '@/features/documents/models';
 import { getFieldAccentColor, getPageSize, toAnnotationBounds, type CoordinateUnit } from '@/features/review-workspace/services/AnnotationMappingService';
 import { navigateToPage } from '@/features/review-workspace/services/DocumentNavigationService';
@@ -193,12 +193,14 @@ export function PdfViewerSurface({ documentUrl, documentId, documentName, onText
         id="document-viewer-pdf"
         style={{ height: '100%', minHeight: '72vh' }}
         documentPath={state.data}
+        enableNavigationToolbar={false}
+        toolbarSettings={{ showTooltip: true, toolbarItems: ['PageNavigationTool', 'MagnificationTool'] }}
         resourceUrl={pdfViewerResourceUrl ?? 'https://cdn.syncfusion.com/ej2/35.1.37/dist/ej2-pdfviewer-lib'}
         documentLoad={handleDocumentLoad}
         annotationSelect={handleAnnotationSelect}
         textSelectionEnd={(args: { textContent?: string }) => { if (args?.textContent) onTextSelected(args.textContent); }}
       >
-        <Inject services={[Toolbar, Magnification, Navigation, LinkAnnotation, BookmarkView, ThumbnailView, Print, TextSearch, Annotation, FormFields]} />
+        <Inject services={[Toolbar, Magnification, Navigation, LinkAnnotation, Annotation, FormFields]} />
       </PdfViewerComponent>
     </div>
   );

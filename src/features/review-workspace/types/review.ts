@@ -48,12 +48,14 @@ export interface ExtractionField {
   locationMetadata: LocationMetadata | null;
   /** V1 optional field-review metadata; absent on older servers. */
   reviewReason?: string | null;
+  /** Server-derived lifecycle: AutoAccepted for a value accepted by threshold, Validated only after a reviewer confirmed it. */
+  reviewState?: string | null;
   originalValue?: string | null;
   reviewedBy?: string | null;
   reviewedAt?: string | null;
   /** Place on the package schema (S005R FR-7D.1): dotted path such as `LineItems.Amount`; null when unplaced. Absent on older servers. */
   schemaPath?: string | null;
-  /** 1-based row inside a table, repeating group or multiple-items field. */
+  /** 1-based row inside a table. */
   rowIndex?: number | null;
   required?: boolean;
   /** REQ-3: the label as written on the document when schema matching renamed the field. */
@@ -65,9 +67,8 @@ export interface ReviewSchemaNode {
   path: string;
   name: string;
   displayName: string;
-  kind: 'field' | 'multiple' | 'table' | 'group';
+  kind: 'field' | 'table' | 'group';
   required: boolean;
-  multipleItems: boolean;
   children: ReviewSchemaNode[];
 }
 
@@ -190,8 +191,16 @@ export interface FieldChange {
   locationMetadata?: LocationMetadata;
 }
 
+/** Add a row to a table, or delete one (1-based `rowIndex`). Sent with the draft and applied by the server. */
+export interface RowOperation {
+  operation: 'Add' | 'Delete';
+  tablePath: string;
+  rowIndex?: number;
+}
+
 export interface SaveReviewDraftRequest {
   modifiedFields: FieldChange[];
+  rowOperations?: RowOperation[];
   notes?: string;
   rowVersion: string;
   correlationId: string;

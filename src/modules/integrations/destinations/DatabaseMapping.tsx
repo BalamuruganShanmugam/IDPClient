@@ -10,11 +10,11 @@ type Props = {
   columns: DiscoveredColumn[];
   busy: boolean;
   onDiscover: () => void;
-  /** The schema's tables, groups and multiple-items fields; each is exported to its own table. */
+  /** The schema's tables; each is exported to its own table. */
   childSources?: ChildSource[];
 };
 
-const KIND_LABEL: Record<ChildSource['kind'], string> = { table: 'table', group: 'group', multiple: 'multiple items' };
+const KIND_LABEL: Record<ChildSource['kind'], string> = { table: 'table' };
 
 const formatSelect = (label: string, value: string, disabled: boolean, onChange: (v: string) => void) => (
   <select aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
@@ -120,7 +120,7 @@ export function DatabaseMapping({ fields: schemaFields, cfg, set, columns, busy,
 
       {childSources.length > 0 && (
         <div className="card" style={{ marginTop: 12, background: 'var(--bg)' }}>
-          <h3 style={{ fontSize: 13, margin: '0 0 4px' }}>Tables, Groups and Repeating Fields</h3>
+          <h3 style={{ fontSize: 13, margin: '0 0 4px' }}>Tables and Groups</h3>
           <p className="note" style={{ margin: 0 }}>Each one is saved to its own table, one row per table row or value, linked to the document by a key column. Clear a table name to skip it.</p>
           <div className="grid c2" style={{ marginTop: 10 }}>
             <div className="f"><label htmlFor="dw-child-link">Key Value (document field)</label>
@@ -141,12 +141,6 @@ export function DatabaseMapping({ fields: schemaFields, cfg, set, columns, busy,
                     <input id={`dw-ct-${source.name}`} type="text" className="mono" placeholder="Not saved" value={setting.table} onChange={(e) => update({ table: e.target.value })} /></div>
                   <div className="f"><label htmlFor={`dw-ck-${source.name}`}>Key Column</label>
                     <input id={`dw-ck-${source.name}`} type="text" className="mono" disabled={skipped} value={setting.keyColumn} onChange={(e) => update({ keyColumn: e.target.value })} /></div>
-                  {source.itemGroup && (
-                    <div className="f"><label htmlFor={`dw-ci-${source.name}`}>Item Number Column</label>
-                      <input id={`dw-ci-${source.name}`} type="text" className="mono" disabled={skipped} value={setting.itemColumn ?? ''}
-                        title={`The ${source.itemGroup} item each row belongs to, so rows link to their parent item.`}
-                        onChange={(e) => update({ itemColumn: e.target.value })} /></div>
-                  )}
                 </div>
                 {!skipped && (
                   <div className="tw" style={{ marginTop: 8 }}>

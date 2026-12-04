@@ -44,8 +44,8 @@ export type WorkspaceModel = {
   permissions: PackagePermissionResponse;
 };
 
-export type SchemaFieldType = 'string' | 'number' | 'decimal' | 'integer' | 'date' | 'boolean' | 'currency' | 'table';
-export type SchemaFieldModel = { id: string; name: string; dataType: SchemaFieldType; required: boolean; pattern: string; allowedValues: string[]; displayOrder: number };
+export type SchemaFieldType = 'string' | 'number' | 'decimal' | 'integer' | 'date' | 'boolean' | 'table';
+export type SchemaFieldModel = { id: string; name: string; dataType: SchemaFieldType; required: boolean; displayOrder: number };
 export type SchemaDefinitionModel = { fields: SchemaFieldModel[] };
 export type SchemaDesignerState = { packageId: string; packageSource: WorkspaceModel['source']; archived: boolean; packageState: 'Enabled' | 'Disabled'; definition: SchemaDefinitionModel; serverErrors: SchemaFieldError[]; dirty: boolean; jsonView: boolean; permissions: PackagePermissionResponse };
 export type SchemaSaveRequest = { packageId: string; definition: SchemaDefinitionModel };

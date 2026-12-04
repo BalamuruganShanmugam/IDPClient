@@ -11,6 +11,7 @@ export const schemaPackageEndpoints = {
   duplicate: (packageId: string) => `${base}/${encodeURIComponent(packageId)}/duplicate`,
   validate: (packageId: string) => `${base}/${encodeURIComponent(packageId)}/validate`,
   artifact: (packageId: string, kind: string) => `${base}/${encodeURIComponent(packageId)}/${kind}`,
+  reset: (packageId: string) => `${base}/${encodeURIComponent(packageId)}/reset`,
   restore: (packageId: string) => `${base}/${encodeURIComponent(packageId)}/restore`,
   export: (packageId: string) => `${base}/${encodeURIComponent(packageId)}/export`,
   exportDownload: (packageId: string) => `${base}/${encodeURIComponent(packageId)}/export/download`,

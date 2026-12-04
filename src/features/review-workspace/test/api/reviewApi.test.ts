@@ -154,6 +154,16 @@ describe('reviewMappers (WP-CS004R-02)', () => {
     expect(field.fieldValue).toBe('original');
   });
 
+  it('shows a value accepted by threshold as Auto Accepted, not Validated', async () => {
+    const { toExtractionFieldViewModel } = await import('../../mappers/reviewMappers');
+    const vm = toExtractionFieldViewModel({
+      fieldId: 'f1', fieldName: 'N', fieldValue: 'v', confidence: 0.9, source: 'extraction', pageNumber: 1,
+      validationStatus: 'Validated' as const, reviewState: 'AutoAccepted', locationMetadata: null,
+    }, {});
+    expect(vm.reviewStatus).toBe('AutoAccepted');
+    expect(vm.validationStatusLabel).toBe('Auto Accepted');
+  });
+
   it('maps queue items with isLocked and assignee', async () => {
     const { toQueueItemViewModel } = await import('../../mappers/reviewMappers');
     const vm = toQueueItemViewModel({

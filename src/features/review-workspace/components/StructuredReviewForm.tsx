@@ -1,24 +1,37 @@
 // Structured data form for the review workspace (S005R FR-7D.1, IDP-1004), in schema order:
 // - simple fields as cards; a field that was not extracted is shown only when the schema marks it required;
-// - table cells as flat cards, row by row, each labelled with its table and row ("Line Items · Row 2 · Amount");
-//   a repeating group's members the same way ("Accounts · Item 2 · Account Number");
-// - groups and multiple-items fields as collapsible sections, hidden when nothing in them is shown;
+// - tables as one grid each (TableReviewGrid) that scrolls sideways inside the pane;
+// - groups as collapsible sections, hidden when nothing in them is shown;
 // - fields that match no schema field are not shown (the server leaves them out of the review scope, FR-7D.3).
 import { useState, type ReactNode } from 'react';
 import type { ReviewSchemaNode } from '../types/review';
 import type { ReviewFieldCard } from './ExtractionReviewPanel';
-import { containersOf, isNodeShown, nodeHasError, rowLabel, type FormModel, type FormNode } from '../services/reviewFormModel';
+import { TableReviewGrid, type CellInfo } from './TableReviewGrid';
+import { containersOf, isNodeShown, nodeHasError, type FormModel, type FormNode } from '../services/reviewFormModel';
 
 type Props = {
   model: FormModel;
   selectedFieldId?: string | null;
   hasError: (card: ReviewFieldCard) => boolean;
+  /** "Needs Review" filter: keeps the form's structure but shows only fields and table rows that need review. */
+  onlyNeedsReview?: (card: ReviewFieldCard) => boolean;
   renderCard: (card: ReviewFieldCard, label: string, required: boolean) => ReactNode;
+  /** Table review: the grid in place of one card per cell. */
+  table: {
+    editable: boolean;
+    saving: boolean;
+    cellInfo: (card: ReviewFieldCard) => CellInfo;
+    renderCell: (card: ReviewFieldCard, column: ReviewSchemaNode) => ReactNode;
+    onSelect: (card: ReviewFieldCard) => void;
+    onValidateRow: (cards: ReviewFieldCard[]) => void;
+    onAddRow?: (tablePath: string) => void;
+    onDeleteRow?: (tablePath: string, rowIndex: number, position: number) => void;
+  };
 };
 
 const Required = ({ on }: { on: boolean }) => (on ? <span className="review-form__required" aria-label="required"> *</span> : null);
 
-export function StructuredReviewForm({ model, selectedFieldId, hasError, renderCard }: Props) {
+export function StructuredReviewForm({ model, selectedFieldId, hasError, onlyNeedsReview, renderCard, table }: Props) {
   // Open/closed choices the operator made; groups start open. A section holding the selected field is always open.
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const forcedOpen = new Set(selectedFieldId ? containersOf(model, selectedFieldId) : []);
@@ -37,8 +50,17 @@ export function StructuredReviewForm({ model, selectedFieldId, hasError, renderC
     </button>
   );
 
+  // With the filter on, a node is shown only when it holds something pending.
+  const pending = (node: FormNode): boolean => {
+    if (!onlyNeedsReview) return true;
+    if (node.kind === 'field') return node.field ? onlyNeedsReview(node.field) : node.node.required;
+    if (node.kind === 'table') return nodeHasError(node, hasError) || node.rows.some((r) => Object.values(r.cells).some((c) => onlyNeedsReview(c)))
+      || node.rows.some((r) => node.columns.some((c) => c.required && !r.cells[c.path]));
+    return node.children.some(pending);
+  };
+
   const render = (node: FormNode, prefix: string | null): ReactNode => {
-    if (!isNodeShown(node)) return null;
+    if (!isNodeShown(node) || !pending(node)) return null;
     const title = node.node.displayName || node.node.name;
     const label = prefix ? `${prefix} · ${title}` : title;
     if (node.kind === 'field') {
@@ -51,30 +73,24 @@ export function StructuredReviewForm({ model, selectedFieldId, hasError, renderC
       );
     }
     if (node.kind === 'table') {
-      // Flat cards, one per cell, row by row: no grid in the review pane.
+      const tableTitle = prefix ? `${prefix} · ${node.tableTitle}` : node.tableTitle;
+      const open = isOpen(node.node.path);
       return (
-        <div key={`${node.node.path}#rows`} className="review-form__rows">
-          {node.rows.flatMap((row) => node.columns.filter((c) => row.cells[c.path]).map((column) => {
-            const card = row.cells[column.path];
-            return <div key={card.fieldId}>{renderCard(card, rowLabel(prefix ? `${prefix} · ${node.tableTitle}` : node.tableTitle, node.rowNoun, row.rowIndex, column.displayName || column.name), column.required)}</div>;
-          }))}
-        </div>
+        <section key={`${node.node.path}#rows`} className="review-form__group" aria-label={`Table ${node.tableTitle}`}>
+          {header(node.node.path, open, node.tableTitle, 'table', nodeHasError(node, hasError), node.node.required)}
+          {open && (
+            <div className="review-form__children">
+              <TableReviewGrid title={tableTitle} tablePath={node.node.path} columns={node.columns} rows={node.rows} reviewOnly={Boolean(onlyNeedsReview)} selectedFieldId={selectedFieldId} {...table} />
+            </div>
+          )}
+        </section>
       );
     }
     const open = isOpen(node.node.path);
     const error = nodeHasError(node, hasError);
-    if (node.kind === 'multiple') {
-      const count = node.items.length;
-      return (
-        <section key={node.node.path} className="review-form__group" aria-label={`Multiple items ${title}`}>
-          {header(node.node.path, open, title, `${count} value${count === 1 ? '' : 's'}`, error, node.node.required)}
-          {open && <div className="review-form__children">{node.items.map((item, i) => <div key={item.fieldId}>{renderCard(item, `${label} ${i + 1}`, node.node.required)}</div>)}</div>}
-        </section>
-      );
-    }
     return (
       <section key={node.node.path} className="review-form__group" aria-label={`Group ${title}`}>
-        {header(node.node.path, open, title, node.node.multipleItems ? 'repeating group' : 'group', error, node.node.required)}
+        {header(node.node.path, open, title, 'group', error, node.node.required)}
         {open && <div className="review-form__children">{node.children.map((child) => render(child, child.kind === 'table' && child.node.path === node.node.path ? prefix : label))}</div>}
       </section>
     );

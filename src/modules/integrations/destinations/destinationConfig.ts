@@ -14,7 +14,7 @@ export function kindFromApi(destinationType: string): DestinationKind | null {
 export function defaultsFor(kind: DestinationKind): Record<string, string> {
   if (kind === 'REST API') return { format: 'JSON', method: 'POST', url: '', authType: 'Bearer Token', tokenUrl: '', clientId: '', secret: '', headers: '{}' };
   if (kind === 'SFTP') return { host: '', port: '22', authType: 'SSH Key', username: '', secret: '', destDir: '', format: 'JSON', namingPattern: '{docType}_{id}_{date:yyyyMMdd_HHmmss}.{ext}', includeOriginalPdf: 'true' };
-  return { dbType: 'SQL Server', authMode: 'sql', trustServerCertificate: 'false', server: '', database: '', user: '', secret: '', mode: 'create', table: 'ProcessedInvoices', schema: 'dbo', columnMap: '{}', columnNames: '{}', schemaMappings: '{}', columnFormats: '{}', addMissingColumns: 'false', linkField: 'invoiceNumber', childTables: '{}' };
+  return { dbType: 'SQL Server', authMode: 'sql', trustServerCertificate: 'false', server: '', database: '', user: '', secret: '', mode: 'create', table: 'ProcessedInvoices', schema: 'dbo', columnMap: '{}', columnNames: '{}', schemaMappings: '{}', columnFormats: '{}', addMissingColumns: 'true', linkField: 'invoiceNumber', childTables: '{}' };
 }
 
 export function validate(kind: DestinationKind, name: string, cfg: Record<string, string>): string | null {
@@ -154,13 +154,12 @@ export function setMappingKey(cfg: Record<string, string>, schema: string, key: 
 }
 
 /**
- * Child tables, following ABBYY FlexiCapture database export: every schema table, group and multiple-items field is exported to
- * its own table, one row per table row or item, linked to the main row by the document key (linkField) written to `keyColumn`.
+ * Child tables, following ABBYY FlexiCapture database export: every schema table is exported to
+ * its own table, one row per table row, linked to the main row by the document key (linkField) written to `keyColumn`.
  * Stored in "childTables" keyed by the schema path of the source. An empty `table` skips that source.
  */
 export type ChildTableSetting = { table: string; keyColumn: string; columnMap: Record<string, string>; formats: Record<string, string>; itemColumn?: string };
-/** `itemGroup`: the repeating group whose item number the rows carry (the source itself, or the group it sits in); absent otherwise. */
-export type ChildSourceRef = { name: string; columns: { name: string }[]; itemGroup?: string };
+export type ChildSourceRef = { name: string; columns: { name: string }[] };
 
 export function readChildTables(cfg: Record<string, string>): Record<string, ChildTableSetting> {
   try { return JSON.parse(cfg.childTables || '{}') as Record<string, ChildTableSetting>; } catch { return {}; }
@@ -175,8 +174,6 @@ export function defaultChildTable(cfg: Record<string, string>, source: ChildSour
     keyColumn: suggestColumn(cfg.linkField || 'invoiceNumber'),
     columnMap: Object.fromEntries(source.columns.map((c) => [c.name, suggestColumn(c.name)])),
     formats: {},
-    // ABBYY nesting: rows of a repeating group, and of a table or list inside one, carry the group item they belong to.
-    ...(source.itemGroup ? { itemColumn: `${suggestColumn(source.itemGroup.split('.').pop() ?? source.itemGroup)}Item` } : {}),
   };
 }
 

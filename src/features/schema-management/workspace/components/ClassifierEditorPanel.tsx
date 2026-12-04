@@ -36,19 +36,18 @@ export function readAutoAssign(content: unknown): boolean {
 export function withClassifierDefaults(content: unknown, schemaFields: ClassifierSchemaField[]): ClassifierContent {
   return {
     ...(content as ClassifierContent),
-    minimumMatchScore: readMinimumMatchScore(content),
-    autoAssignSchema: readAutoAssign(content),
     classificationFields: resolveClassificationFields(content, schemaFields),
+    minimumMatchScore: readMinimumMatchScore(content),
   };
 }
 
 export function validateClassifier(content: unknown, schemaFields: ClassifierSchemaField[]): { summary: string[] } {
   const summary: string[] = [];
   const fields = resolveClassificationFields(content, schemaFields);
-  if (!fields.some((field) => field.enabled)) summary.push(NO_FIELDS_MESSAGE);
   const score = readMinimumMatchScore(content);
-  if (!(score >= 50 && score <= 100)) summary.push('Minimum Match Score must be between 50% and 100%.');
+  if (!fields.some((field) => field.enabled)) summary.push(NO_FIELDS_MESSAGE);
   if (fields.some((field) => field.enabled && !isWeight(field.weight))) summary.push('Weight is required for every enabled field.');
+  if (score < 50 || score > 100) summary.push('Minimum Match Score must be between 50 and 100.');
   return { summary };
 }
 
@@ -58,11 +57,8 @@ export function ClassifierEditorPanel({ content, schemaFields, editable, onChang
   content: ClassifierContent; schemaFields: ClassifierSchemaField[]; editable: boolean; onChange: (next: ClassifierContent) => void;
 }) {
   const fields = resolveClassificationFields(content, schemaFields);
-  const score = readMinimumMatchScore(content);
-  const autoAssign = readAutoAssign(content);
-  const { summary } = validateClassifier(content, schemaFields);
   const enabled = fields.filter((field) => field.enabled);
-  const count = (weight: ClassificationWeight) => enabled.filter((field) => field.weight === weight).length;
+  const minimumMatchScore = readMinimumMatchScore(content);
 
   function update(patch: ClassifierContent) { onChange(withClassifierDefaults({ ...content, ...patch }, schemaFields)); }
   function patchField(name: string, patch: Partial<ClassificationField>) {
@@ -82,7 +78,7 @@ export function ClassifierEditorPanel({ content, schemaFields, editable, onChang
             <table aria-label="Classification fields" className="schema-editor__grid e-grid" style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr>
-                  {['Field Name', 'Use For Classification', 'Weight'].map((header) => (
+                  {['Field Name', 'Use For Classification'].map((header) => (
                     <th key={header} scope="col" style={{ textAlign: 'left', padding: '6px 16px', borderBottom: '1px solid #e5e7eb' }}>{header}</th>
                   ))}
                 </tr>
@@ -98,13 +94,6 @@ export function ClassifierEditorPanel({ content, schemaFields, editable, onChang
                         <input type="checkbox" aria-label={`Use ${label} for classification`} checked={field.enabled} disabled={!editable}
                           onChange={(event) => patchField(field.fieldName, { enabled: event.target.checked })} />
                       </td>
-                      <td className="e-rowcell" style={{ width: 160 }}>
-                        <select className="e-input" aria-label={`Weight for ${label}`} value={field.enabled ? field.weight : ''} disabled={!editable || !field.enabled}
-                          onChange={(event) => patchField(field.fieldName, { weight: event.target.value as ClassificationWeight })}>
-                          {!field.enabled && <option value="">-</option>}
-                          {WEIGHTS.map((weight) => <option key={weight} value={weight}>{weight}</option>)}
-                        </select>
-                      </td>
                     </tr>
                   );
                 })}
@@ -117,33 +106,19 @@ export function ClassifierEditorPanel({ content, schemaFields, editable, onChang
 
       <section aria-label="Minimum Match Score" style={sectionStyle}>
         <h3>Minimum Match Score</h3>
-        <input type="range" min={50} max={100} step={1} aria-label="Minimum Match Score" value={score} disabled={!editable}
-          onChange={(event) => update({ minimumMatchScore: Number(event.target.value) })} style={{ width: 320, maxWidth: '100%' }} />
-        <strong style={{ marginLeft: 12 }}>{score}%</strong>
-        <p className="note">A document must achieve at least this score before the schema can be automatically selected.</p>
-      </section>
-
-      <section aria-label="Auto Assign Schema" style={sectionStyle}>
-        <h3>Auto Assign Schema</h3>
-        <label style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
-          <input type="checkbox" aria-label="Auto Assign Schema" checked={autoAssign} disabled={!editable}
-            onChange={(event) => update({ autoAssignSchema: event.target.checked })} />
-          Enabled
-        </label>
-        <p className="note">Automatically assign this schema when the classification score exceeds the configured threshold.</p>
-      </section>
-
-      <section aria-label="Classification Summary" style={sectionStyle}>
-        <h3>Classification Summary</h3>
-        <dl style={{ display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '4px 16px', margin: 0 }}>
-          <dt>Fields Enabled</dt><dd>{enabled.length}</dd>
-          <dt>High Weight</dt><dd>{count('High')}</dd>
-          <dt>Medium Weight</dt><dd>{count('Medium')}</dd>
-          <dt>Low Weight</dt><dd>{count('Low')}</dd>
-          <dt>Minimum Score</dt><dd>{score}%</dd>
-          <dt>Auto Assign</dt><dd>{autoAssign ? 'Enabled' : 'Disabled'}</dd>
-        </dl>
-        {summary.length > 0 && <ul aria-label="Classifier validation summary" className="note" style={{ color: '#b91c1c' }}>{summary.map((m) => <li key={m}>{m}</li>)}</ul>}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 8 }}>
+          <input
+            type="range"
+            min={50}
+            max={100}
+            aria-label="Minimum Match Score"
+            value={minimumMatchScore}
+            disabled={!editable}
+            onChange={(event) => update({ minimumMatchScore: Number(event.target.value) })}
+          />
+          <span>{minimumMatchScore}%</span>
+        </div>
+        <p className="note" style={{ marginTop: 4 }}>At least this share of the checked fields and keywords must be found.</p>
       </section>
     </div>
   );

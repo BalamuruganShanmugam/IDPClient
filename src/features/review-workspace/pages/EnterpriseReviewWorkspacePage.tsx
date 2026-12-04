@@ -276,6 +276,13 @@ export function EnterpriseReviewWorkspacePage() {
               onSelect={onFieldSelected}
               onChange={(field, value) => draft.setFieldValue(field.fieldId, field.fieldName, value)}
               onValidate={(field) => draft.validateField(field.fieldId, field.fieldValue)}
+              onReopen={(field) => { if (draft.pendingActions[field.fieldId] === 'Validate') draft.clearDirty(field.fieldId); }}
+              onAddRow={(tablePath) => { setSaveNotice(null); void draft.save([{ operation: 'Add', tablePath }]).then((result) => setSaveNotice(saveDraftNotice(result))); }}
+              onDeleteRow={(tablePath, rowIndex, position) => {
+                if (!window.confirm(`Delete row ${position}? This removes the row from the review.`)) return;
+                setSaveNotice(null);
+                void draft.save([{ operation: 'Delete', tablePath, rowIndex }]).then((result) => setSaveNotice(saveDraftNotice(result)));
+              }}
               structure={data.structure}
               issues={data.issues}
             />

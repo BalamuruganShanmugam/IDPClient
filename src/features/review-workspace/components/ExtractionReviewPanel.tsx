@@ -77,6 +77,9 @@ export function ExtractionReviewPanel({
   onSelect,
   onChange,
   onValidate,
+  onReopen,
+  onAddRow,
+  onDeleteRow,
   structure = [],
   issues = [],
 }: {
@@ -94,10 +97,17 @@ export function ExtractionReviewPanel({
   onChange: (field: ReviewFieldCard, value: string) => void;
   /** V1 Validate action: the reviewer confirms the extracted value is correct. */
   onValidate?: (field: ReviewFieldCard) => void;
+  /** Called when the reviewer chooses Edit on a validated field, so an unsaved validation can be withdrawn. */
+  onReopen?: (field: ReviewFieldCard) => void;
+  /** Table row operations; the page saves them with the draft. Without them the grid cannot add or delete rows. */
+  onAddRow?: (tablePath: string) => void;
+  onDeleteRow?: (tablePath: string, rowIndex: number, position: number) => void;
 }) {
   const listRef = useRef<HTMLDivElement | null>(null);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<FilterKey>('all');
+  // A validated field is read-only until the reviewer chooses Edit on it.
+  const [reopened, setReopened] = useState<Set<string>>(new Set());
   const inputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const [focusRequest, setFocusRequest] = useState<{ id: string; seq: number } | null>(null);
 
@@ -105,10 +115,13 @@ export function ExtractionReviewPanel({
   const shown = useMemo(() => reviewableFields(fields, structure), [fields, structure]);
   const model = useMemo(() => buildFormModel(structure, shown), [structure, shown]);
   const ordered = useMemo(() => (structure.length > 0 ? formOrder(model) : shown), [structure.length, model, shown]);
-  const sequence = useMemo(() => errorSequence(ordered, issues), [ordered, issues]);
+  const sequence = useMemo(() => errorSequence(ordered, issues, (f) =>
+    Boolean(fieldErrors[f.fieldId] ?? fieldErrors[f.fieldName]) || (Boolean(f.required) && !(f.fieldValue ?? '').trim())), [ordered, issues, fieldErrors]);
   const ruleMessages = (field: ReviewFieldCard) => issuesFor(field, issues).map((i) => i.message);
   const hasError = (field: ReviewFieldCard) => hasFormatError(field) || ruleMessages(field).length > 0 || Boolean(fieldErrors[field.fieldId] ?? fieldErrors[field.fieldName]);
-  const structured = structure.length > 0 && filter === 'all' && !search.trim();
+  const structured = structure.length > 0 && (filter === 'all' || filter === 'needsReview') && !search.trim();
+  // "Needs Review": status, rule or save error, or an empty required value.
+  const needsReview = (f: ReviewFieldCard) => matches(f, 'needsReview') || hasError(f) || (Boolean(f.required) && !(f.fieldValue ?? '').trim());
 
   // ABBYY navigation: format errors first, then rule errors, in data-form order.
   const goTo = (field: ReviewFieldCard) => {
@@ -128,7 +141,8 @@ export function ExtractionReviewPanel({
     const term = search.trim().toLowerCase();
     return shown.filter((f) => matches(f, filter)
       && (!term || f.fieldName.toLowerCase().includes(term) || (f.fieldValue ?? '').toLowerCase().includes(term)));
-  }, [shown, filter, search]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown, filter, search, issues, fieldErrors]);
 
   // Viewer -> Extraction: bring the selected card into view (works for first/middle/last of long lists).
   useEffect(() => {
@@ -170,7 +184,7 @@ export function ExtractionReviewPanel({
             className="extraction-card__input"
             aria-label={`${field.fieldName} value`}
             value={field.fieldValue ?? ''}
-            readOnly={!editable}
+            readOnly={!editable || (status === 'Validated' && !reopened.has(field.fieldId))}
             disabled={saving}
             aria-invalid={Boolean(error) || rules.length > 0 || missingRequired}
             data-field-input={field.fieldId}
@@ -200,6 +214,25 @@ export function ExtractionReviewPanel({
               Reviewed by {field.reviewedBy}{field.reviewedAt ? ` on ${new Date(field.reviewedAt).toLocaleString()}` : ''}
             </p>
           ) : null}
+          {editable && status === 'Validated' && !reopened.has(field.fieldId) ? (
+            <div className="extraction-card__actions">
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={saving}
+                aria-label={`Edit ${field.fieldName}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setReopened((current) => new Set(current).add(field.fieldId));
+                  onReopen?.(field);
+                  onSelect(field);
+                  setFocusRequest((r) => ({ id: field.fieldId, seq: (r?.seq ?? 0) + 1 }));
+                }}
+              >
+                Edit
+              </button>
+            </div>
+          ) : null}
           {editable && status === 'NeedsReview' ? (
             <div className="extraction-card__actions">
               <button
@@ -224,6 +257,36 @@ export function ExtractionReviewPanel({
           ) : null}
         </article>
       );
+  }
+
+  // A table cell is a bare input inside the grid; it follows the same read-only, error and focus rules as a card input.
+  function renderTableCell(field: ReviewFieldCard, column: ReviewSchemaNode) {
+    const status = resolveFieldStatus(field);
+    const error = fieldErrors[field.fieldId] ?? fieldErrors[field.fieldName];
+    const rules = ruleMessages(field);
+    const missingRequired = column.required && !(field.fieldValue ?? '').trim();
+    return (
+      <input
+        className="review-table__input"
+        aria-label={`${column.displayName || column.name}, row ${field.rowIndex ?? ''}`}
+        value={field.fieldValue ?? ''}
+        readOnly={!editable || (status === 'Validated' && !reopened.has(field.fieldId))}
+        disabled={saving}
+        aria-invalid={Boolean(error) || rules.length > 0 || missingRequired}
+        title={rules[0] ?? error ?? undefined}
+        data-field-input={field.fieldId}
+        ref={(node) => { inputRefs.current[field.fieldId] = node; }}
+        onFocus={() => onSelect(field)}
+        onClick={(e) => e.stopPropagation()}
+        onDoubleClick={() => {
+          if (status === 'Validated' && !reopened.has(field.fieldId)) {
+            setReopened((current) => new Set(current).add(field.fieldId));
+            onReopen?.(field);
+          }
+        }}
+        onChange={(e) => onChange(field, e.target.value)}
+      />
+    );
   }
 
   return (
@@ -274,7 +337,18 @@ export function ExtractionReviewPanel({
             model={model}
             selectedFieldId={selectedFieldId}
             hasError={hasError}
+            onlyNeedsReview={filter === 'needsReview' ? needsReview : undefined}
             renderCard={(field, label, required) => renderCard(field, label, required)}
+            table={{
+              editable,
+              saving,
+              cellInfo: (card) => ({ status: resolveFieldStatus(card), messages: ruleMessages(card), error: hasError(card) }),
+              renderCell: renderTableCell,
+              onSelect,
+              onAddRow,
+              onDeleteRow,
+              onValidateRow: (cards) => cards.filter((c) => resolveFieldStatus(c) === 'NeedsReview').forEach((c) => onValidate?.(c)),
+            }}
           />
         ) : visible.map((field) => renderCard(field, field.fieldName, Boolean(field.required)))}
       </div>

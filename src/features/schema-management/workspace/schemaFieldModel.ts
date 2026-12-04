@@ -1,21 +1,21 @@
 import type { SchemaFieldRecord } from '../api/schemaArtifactApi';
 import { generateDisplayName } from './fieldDefaults';
 
-export const FIELD_TYPES = ['string', 'number', 'currency', 'date', 'boolean', 'address', 'array', 'object', 'table'] as const;
+export const FIELD_TYPES = ['string', 'number', 'date', 'boolean', 'object', 'table'] as const;
 const LEGACY_FIELD_TYPE_MAP: Record<string, (typeof FIELD_TYPES)[number]> = {
   integer: 'number',
   decimal: 'number',
-  money: 'currency',
+  money: 'number',
+  currency: 'number',
+  address: 'string',
+  array: 'string',
   enum: 'string',
 };
 export const FIELD_TYPE_LABELS: Record<(typeof FIELD_TYPES)[number], string> = {
   string: 'String',
   number: 'Number',
-  currency: 'Currency',
   date: 'Date',
   boolean: 'Boolean',
-  address: 'Address',
-  array: 'Array (legacy)',
   object: 'Group',
   table: 'Table',
 };
@@ -30,18 +30,13 @@ export type FieldContext = 'top' | 'group' | 'column';
 
 /** Types that hold other fields: a table holds columns, a group (`object`) holds fields, tables and groups. */
 export const CONTAINER_TYPES: readonly FieldType[] = ['table', 'object'];
-/** Simple types offered for new fields. `array` is legacy: "Allow multiple items" on a simple field replaces it. */
-export const SIMPLE_TYPES: readonly FieldType[] = ['string', 'number', 'currency', 'date', 'boolean', 'address'];
+/** Simple types offered for new fields. `array`, `currency` and `address` are legacy and load as string, number and string. */
+export const SIMPLE_TYPES: readonly FieldType[] = ['string', 'number', 'date', 'boolean'];
 /** ABBYY Vantage: at most 3 levels, counting the top level and table columns. */
 export const MAX_DEPTH = 3;
 
 export function isContainerType(type: unknown): boolean {
   return CONTAINER_TYPES.includes(normalizeFieldType(type));
-}
-
-/** Whether "Allow multiple items" applies. Not on a table (its rows repeat) and not on a column (one value per cell). */
-export function canAllowMultipleItems(type: unknown, context: FieldContext): boolean {
-  return context !== 'column' && normalizeFieldType(type) !== 'table';
 }
 
 export type ChildFormRow = { name: string; type: string; required: boolean };
@@ -51,8 +46,7 @@ export const EMPTY_FIELD_FORM: {
   displayName: string;
   type: string;
   required: boolean;
-  description: string;
-  multipleItems: boolean;
+  keywords: string[];
   children: ChildFormRow[];
   childrenEdited: boolean;
 } = {
@@ -60,8 +54,7 @@ export const EMPTY_FIELD_FORM: {
   displayName: '',
   type: 'string',
   required: false,
-  description: '',
-  multipleItems: false,
+  keywords: [],
   children: [],
   childrenEdited: false,
 };
@@ -81,46 +74,50 @@ export function isValidFieldName(value: string): boolean {
   return /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(value.trim());
 }
 
-export function toDescription(value: string): string {
-  return value.trim();
+/** Splits comma-separated text into trimmed keywords, dropping blanks and repeats (ignoring case). */
+export function parseKeywords(values: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const value of values) {
+    for (const part of value.split(',')) {
+      const keyword = part.trim();
+      if (keyword && !seen.has(keyword.toLowerCase())) {
+        seen.add(keyword.toLowerCase());
+        out.push(keyword);
+      }
+    }
+  }
+  return out;
 }
 
-export function toHint(field: SchemaFieldRecord): string {
-  return typeof field.description === 'string' ? field.description : String(field.hint ?? '');
+/** The field's keywords. A schema saved with the old single description or hint text is read as keywords. */
+export function toKeywords(field: SchemaFieldRecord): string[] {
+  if (Array.isArray(field.keywords)) return parseKeywords(field.keywords.filter((k): k is string => typeof k === 'string'));
+  return parseKeywords([typeof field.description === 'string' ? field.description : String(field.hint ?? '')]);
 }
 
 export function normalizeField(field: SchemaFieldRecord): SchemaFieldRecord {
   const normalizedType = normalizeFieldType(field.type);
-  const description = toHint(field);
+  const { hint: _hint, description: _description, multipleItems: _multipleItems, pattern: _pattern, allowedValues: _allowedValues, ...withoutLegacy } = field;
   const normalized: SchemaFieldRecord = {
-    ...field,
+    ...withoutLegacy,
     type: normalizedType,
-    hint: description,
-    description,
+    keywords: toKeywords(field),
+    confidenceThreshold: typeof field.confidenceThreshold === 'number' ? field.confidenceThreshold : 90,
   };
   const existingDisplayName = typeof field.displayName === 'string' ? field.displayName.trim() : '';
   if (!existingDisplayName && typeof field.name === 'string' && field.name.trim()) normalized.displayName = generateDisplayName(field.name);
-  if (normalizedType !== 'string') {
-    delete normalized.allowedValues;
-  }
   if (isContainerType(normalizedType)) {
-    const columns = normalizedType === 'table';
-    normalized.children = (Array.isArray(field.children) ? field.children : []).map((child) => {
-      const next = normalizeField(child);
-      // ABBYY: a column has every field property except "Allow multiple items".
-      if (columns && next.multipleItems) next.multipleItems = false;
-      return next;
-    });
-    if (columns && normalized.multipleItems) normalized.multipleItems = false;
+    normalized.children = (Array.isArray(field.children) ? field.children : []).map((child) => normalizeField(child));
   } else {
     delete normalized.children;
   }
   return normalized;
 }
 
-/** Type choices for a field in the given place. A field that already uses `array` keeps it selectable so it is not silently changed. */
+/** Type choices for a field in the given place. A saved legacy `array` field opens as String. */
 export function fieldTypeOptions(context: FieldContext = 'top', current?: unknown) {
-  const allowed: FieldType[] = context === 'column' ? [...SIMPLE_TYPES] : [...SIMPLE_TYPES, 'table', 'object'];
+  const allowed: FieldType[] = context === 'column' ? [...SIMPLE_TYPES] : [...SIMPLE_TYPES, 'table'];
   const currentType = current === undefined ? undefined : normalizeFieldType(current);
   if (currentType && !allowed.includes(currentType)) allowed.push(currentType);
   return allowed.map((value) => ({ value, label: FIELD_TYPE_LABELS[value] }));
@@ -138,16 +135,16 @@ export function defaultChildrenFor(type: unknown, fieldName: string): ChildFormR
     return [
       { name: 'Date', type: 'date', required: true },
       { name: 'Description', type: 'string', required: false },
-      { name: 'Amount', type: 'currency', required: true },
-      { name: 'Balance', type: 'currency', required: false },
+      { name: 'Amount', type: 'number', required: true },
+      { name: 'Balance', type: 'number', required: false },
     ];
   }
   if (/items$/i.test(fieldName.trim())) {
     return [
       { name: 'Description', type: 'string', required: true },
       { name: 'Quantity', type: 'number', required: false },
-      { name: 'UnitPrice', type: 'currency', required: false },
-      { name: 'Amount', type: 'currency', required: true },
+      { name: 'UnitPrice', type: 'number', required: false },
+      { name: 'Amount', type: 'number', required: true },
     ];
   }
   return [{ name: 'Column1', type: 'string', required: false }];
@@ -159,10 +156,7 @@ export function childFieldsFromForm(rows: ChildFormRow[]): SchemaFieldRecord[] {
     name: row.name.trim(),
     type: row.type,
     required: row.required,
-    description: '',
-    hint: '',
-    pattern: '',
-    allowedValues: [],
+    keywords: [],
     displayOrder: index + 1,
   }));
 }
@@ -199,17 +193,10 @@ export function validateSchemaFields(fields: SchemaFieldRecord[]): string[] {
       const children = Array.isArray(field.children) ? field.children : [];
       if (depth > MAX_DEPTH) { errors.push(`${path} is nested too deeply. At most ${MAX_DEPTH} levels are allowed.`); return; }
       if (parentType === 'table') {
-        if (isContainerType(type) || type === 'array') errors.push(`Column ${path} must be a simple field. Tables and groups cannot be table columns.`);
-        if (field.multipleItems) errors.push(`Column ${path} cannot allow multiple items.`);
+        if (isContainerType(type)) errors.push(`Column ${path} must be a simple field. Tables and groups cannot be table columns.`);
       }
       if (type === 'table' && children.length === 0) errors.push(`Table ${path} needs at least one column.`);
-      if (type === 'table' && field.multipleItems) errors.push(`Table ${path} cannot allow multiple items. Its rows already repeat.`);
       if (type === 'object' && children.length === 0) errors.push(`Group ${path} needs at least one field.`);
-      // ABBYY: a repeating group inside another group cannot hold tables, repeating groups or multiple-items fields.
-      if (type === 'object' && field.multipleItems && depth >= 2) {
-        children.filter((c) => normalizeFieldType(c.type) === 'table' || normalizeFieldType(c.type) === 'array' || c.multipleItems)
-          .forEach((c) => errors.push(`${path}.${c.name}: a repeating group inside another group cannot hold tables, repeating groups or multiple-items fields.`));
-      }
       if (isContainerType(type)) visit(children, path, type, depth + 1);
     });
   };

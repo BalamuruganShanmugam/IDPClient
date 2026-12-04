@@ -6,12 +6,17 @@ export type SchemaFieldError = { fieldName?: string; message: string };
 export class SchemaApiError extends Error {
   readonly status: number;
   readonly fieldErrors: SchemaFieldError[];
+  /** The problem title, such as `BreakingChange`, and the plain-text list the server sent in `errors`. */
+  readonly title?: string;
+  readonly problems: string[];
 
-  constructor(status: number, message: string, fieldErrors: SchemaFieldError[] = []) {
+  constructor(status: number, message: string, fieldErrors: SchemaFieldError[] = [], title?: string, problems: string[] = []) {
     super(message);
     this.name = 'SchemaApiError';
     this.status = status;
     this.fieldErrors = fieldErrors;
+    this.title = title;
+    this.problems = problems;
   }
 }
 
@@ -20,9 +25,12 @@ type RequestOptions = { method?: 'GET' | 'POST' | 'PUT' | 'DELETE'; query?: Reco
 async function readError(response: Response): Promise<SchemaApiError> {
   const fallback = `Request failed with status ${response.status}`;
   try {
-    const problem = await response.json() as { title?: string; detail?: string; message?: string; errors?: Array<{ field?: string; message?: string }> };
-    const fieldErrors = (problem.errors ?? []).filter((item) => item.message).map((item) => ({ fieldName: item.field, message: item.message as string }));
-    return new SchemaApiError(response.status, problem.detail ?? problem.message ?? problem.title ?? fallback, fieldErrors);
+    const problem = await response.json() as { title?: string; detail?: string; message?: string; errors?: Array<{ field?: string; message?: string } | string> };
+    const errors = problem.errors ?? [];
+    const objects = errors.filter((item): item is { field?: string; message?: string } => typeof item === 'object' && item !== null);
+    const fieldErrors = objects.filter((item) => item.message).map((item) => ({ fieldName: item.field, message: item.message as string }));
+    const problems = errors.filter((item): item is string => typeof item === 'string');
+    return new SchemaApiError(response.status, problem.detail ?? problem.message ?? problem.title ?? fallback, fieldErrors, problem.title, problems);
   } catch {
     return new SchemaApiError(response.status, fallback);
   }

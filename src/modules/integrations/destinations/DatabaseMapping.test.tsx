@@ -46,7 +46,7 @@ describe('DatabaseMapping', () => {
   it('offers the auto-create option for an existing table', async () => {
     render(<Harness mode="existing" />);
     await userEvent.click(screen.getByLabelText(/Create missing columns automatically/));
-    expect(cfgOf().addMissingColumns).toBe('true');
+    expect(cfgOf().addMissingColumns).toBe('false');
   });
 });
 

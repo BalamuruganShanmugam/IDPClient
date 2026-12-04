@@ -17,7 +17,7 @@ vi.mock('../api/schemaDesignerApi', () => ({
         {
           id: 'field-2',
           name: 'Invoice Amount',
-          dataType: 'currency',
+          dataType: 'number',
           required: true,
           pattern: '',
           allowedValues: [],

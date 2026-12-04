@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Inject, PdfViewerComponent, BookmarkView, Magnification, Navigation, Print, ThumbnailView, TextSearch, Toolbar, Annotation } from '@syncfusion/ej2-react-pdfviewer';
+import { Inject, PdfViewerComponent, Magnification, Navigation, Toolbar, Annotation } from '@syncfusion/ej2-react-pdfviewer';
 import { WorkspaceViewerLoadFailed } from './WorkspaceErrorStates';
 import type { ReviewWorkspaceDocumentContentDto } from '../models';
 import type { SelectedFieldState } from '../store/reviewWorkspaceSelectionSlice';
 import { buildHighlightDescriptor } from '../services/HighlightService';
 import { loadDocument } from '../services/DocumentViewerService';
 import { focusViewer, navigateToPage } from '../services/DocumentNavigationService';
-import { getFieldAnnotationColor, getPageSize, toAnnotationBounds, type AnnotatableField, type CoordinateUnit } from '../services/AnnotationMappingService';
+import { getFieldAccentColor, getFieldAnnotationColor, getPageSize, tableOutlines, toAnnotationBounds, type AnnotatableField, type CoordinateUnit } from '../services/AnnotationMappingService';
 import { HighlightOverlayLayer } from './HighlightOverlayLayer';
 import { useViewerSynchronization } from '../services/ViewerSynchronizationService';
 
@@ -89,6 +89,25 @@ export function DocumentViewerPanel({
     if (!viewer || !fields) return;
     const map = new Map<string, string>();
     try {
+      // Table boxes first (under the cells): one around the table, a thin band per row.
+      tableOutlines(fields).forEach((outline) => {
+        if (typeof viewer.annotation?.addAnnotation !== 'function') return;
+        const bounds = toAnnotationBounds(outline.loc, coordinateUnit, getPageSize(args?.pageData, outline.pageNumber));
+        if (!bounds || bounds.width <= 0 || bounds.height <= 0) return;
+        viewer.annotation.addAnnotation('Rectangle', {
+          offset: { x: bounds.left - 2, y: bounds.top - 2 },
+          pageNumber: outline.pageNumber,
+          width: bounds.width + 4,
+          height: bounds.height + 4,
+          strokeColor: getFieldAccentColor(outline.tablePath),
+          thickness: outline.rowIndex == null ? 2 : 1,
+          opacity: outline.rowIndex == null ? 1 : 0.5,
+          isLock: true,
+          allowedInteractions: [],
+          subject: outline.rowIndex == null ? `${outline.tablePath} table` : `${outline.tablePath} row ${outline.rowIndex}`,
+          customData: { tableOutline: outline.tablePath },
+        });
+      });
       fields.forEach((field) => {
         const loc = field.locationMetadata;
         if (!loc || typeof viewer.annotation?.addAnnotation !== 'function') return;
@@ -205,12 +224,14 @@ export function DocumentViewerPanel({
         ref={viewerRef}
         id="review-workspace-pdf"
         style={{ width: '100%', height: '100%' }}
+        enableNavigationToolbar={false}
+        toolbarSettings={{ showTooltip: true, toolbarItems: ['PageNavigationTool', 'MagnificationTool'] }}
         resourceUrl={pdfViewerResourceUrl ?? 'https://cdn.syncfusion.com/ej2/35.1.37/dist/ej2-pdfviewer-lib'}
         resourcesLoaded={() => setViewerResourceLoaded(true)}
         documentLoad={handleDocumentLoad}
         annotationSelect={handleAnnotationSelect}
       >
-        <Inject services={[Toolbar, Magnification, Navigation, BookmarkView, ThumbnailView, Print, TextSearch, Annotation]} />
+        <Inject services={[Toolbar, Magnification, Navigation, Annotation]} />
       </PdfViewerComponent>
       {!viewerResourceLoaded || (!documentUrl && isDocumentContentLoading) ? (
         <div className="review-workspace__viewer-loading" aria-live="polite">

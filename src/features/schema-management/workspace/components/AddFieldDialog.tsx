@@ -1,10 +1,10 @@
 import { ButtonComponent } from '@syncfusion/ej2-react-buttons';
 import type { Dispatch, SetStateAction } from 'react';
 import { generateDisplayName, inferFieldType } from '../fieldDefaults';
+import { KeywordsInput } from './KeywordsInput';
 import {
   FIELD_TYPE_LABELS,
   SIMPLE_TYPES,
-  canAllowMultipleItems,
   defaultChildrenFor,
   fieldTypeOptions,
   isContainerType,
@@ -36,7 +36,6 @@ export function AddFieldDialog({ newField, setNewField, typeOverridden, setTypeO
   function withType(current: FieldFormState, type: string): FieldFormState {
     const next = { ...current, type };
     if (!isContainerType(type)) return { ...next, children: [], childrenEdited: false };
-    if (type === 'table') next.multipleItems = false;
     if (!current.childrenEdited || current.children.length === 0) next.children = defaultChildrenFor(type, current.name);
     return next;
   }
@@ -102,28 +101,11 @@ export function AddFieldDialog({ newField, setNewField, typeOverridden, setTypeO
             />
             <span>Required</span>
           </label>
-          {canAllowMultipleItems(newField.type, context) ? (
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8 }} title={container ? 'The whole group repeats, for example one group per account.' : 'The field can hold several values, for example several PO numbers.'}>
-              <input
-                type="checkbox"
-                aria-label="Allow multiple items"
-                checked={newField.multipleItems}
-                onChange={(event) => setNewField((current) => ({ ...current, multipleItems: event.target.checked }))}
-              />
-              <span>Allow multiple items</span>
-            </label>
-          ) : (
-            <span className="note" style={{ fontSize: 12 }}>{context === 'column' ? 'Each cell holds one value.' : 'Table rows always repeat.'}</span>
-          )}
         </div>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 6, gridColumn: '1 / span 2' }}>
-          <span>Description</span>
-          <input
-            aria-label="Description"
-            value={newField.description}
-            onChange={(event) => setNewField((current) => ({ ...current, description: event.target.value }))}
-          />
-        </label>
+        <div style={{ gridColumn: '1 / span 2' }}>
+          <span>Field Aliases</span>
+          <KeywordsInput label="new field" keywords={newField.keywords} onChange={(keywords) => setNewField((current) => ({ ...current, keywords }))} />
+        </div>
       </div>
 
       {container && (

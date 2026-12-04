@@ -54,6 +54,8 @@ export function installFakeSchemaServer() {
     return artifacts[key];
   };
   const etagOf = (id: string) => `"${versions[id] ?? 1}"`;
+  const breakingChanges: Record<string, string[]> = {};
+  const inUse: Record<string, string[]> = {};
   const bumpVersionAndPackage = (target: SchemaPackageDto) => {
     versions[target.packageId] = (versions[target.packageId] ?? 1) + 1;
     const [major = 1, minor = 0, patch = 0] = target.packageVersion.split('.').map((part) => Number(part));
@@ -113,6 +115,10 @@ export function installFakeSchemaServer() {
         target.permissions = { canEdit: false, allowedActions: ['export', 'restore'] };
         return json(200, { packageId: target.packageId, status: 'Archived' });
       }
+      if (action === '/reset' && method === 'POST') {
+        if (!target.permissions.allowedActions.includes('reset')) return json(422, { title: 'Immutable', detail: 'Only built-in schemas have a default to reset to.' });
+        return json(200, withCounts(target));
+      }
       if (action === '/restore' && method === 'POST') {
         if (target.status !== 'Archived') return json(409, { title: 'Conflict', detail: 'Only archived packages can be restored.' });
         target.status = 'Disabled';
@@ -137,6 +143,12 @@ export function installFakeSchemaServer() {
         const ifMatch = headers['If-Match'] ?? headers['if-match'];
         if (!ifMatch) return json(428, { title: 'Precondition Required', detail: 'If-Match header is required.' });
         if (ifMatch !== etagOf(target.packageId)) return json(412, { title: 'Precondition Failed', detail: 'The package has changed.' });
+        const used = inUse[target.packageId];
+        if (artifact === 'schema' && used) return json(422, { title: 'Invalid', detail: used.join(' '), errors: used });
+        const breaking = breakingChanges[target.packageId];
+        if (artifact === 'schema' && breaking && !(headers['X-Confirm-Breaking-Changes'] ?? headers['x-confirm-breaking-changes'])) {
+          return json(409, { title: 'BreakingChange', detail: breaking.join(' '), errors: breaking });
+        }
         artifacts[`${target.packageId}/${artifact}`] = body;
         bumpVersionAndPackage(target);
         return json(204, null, { ETag: etagOf(target.packageId) });
@@ -160,6 +172,8 @@ export function installFakeSchemaServer() {
     setValidateResponse(body: unknown) { validateResponse = body; },
     failNext(method: string, match: RegExp, status: number, message: string) { forced = { method, match, status, message }; },
     callsTo(method: string, pattern: RegExp) { return calls.filter((call) => call.method === method && pattern.test(call.path)); },
+    rejectFieldInUse(packageId: string, messages: string[]) { inUse[packageId] = messages; },
+    requireBreakingConfirmation(packageId: string, changes: string[]) { breakingChanges[packageId] = changes; },
     bumpVersion(packageId: string) { versions[packageId] = (versions[packageId] ?? 1) + 1; },
     restore() { spy.mockRestore(); },
   };

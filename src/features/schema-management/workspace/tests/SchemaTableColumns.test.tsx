@@ -33,22 +33,22 @@ vi.mock('@syncfusion/ej2-react-grids', async () => {
 
 import { SchemaPackageEditor } from '../SchemaPackageEditor';
 
-type SavedField = { name: string; dataType?: string; multipleItems?: boolean; displayOrder?: number; children?: SavedField[] };
+type SavedField = { name: string; dataType?: string; displayOrder?: number; children?: SavedField[] };
 
 const SCHEMA_WITH_TABLE = JSON.stringify({
   fields: [
     { name: 'InvoiceNumber', type: 'string', required: true },
-    { name: 'PoNumbers', type: 'string', multipleItems: true },
+    { name: 'PoNumbers', type: 'string' },
     { name: 'LineItems', type: 'table', children: [
       { name: 'Description', type: 'string', required: true },
       { name: 'Quantity', type: 'number' },
-      { name: 'Amount', type: 'currency', required: true },
+      { name: 'Amount', type: 'number', required: true },
     ] },
   ],
 });
 
 // FR-7D.1: tables with columns, groups and "Allow multiple items", following the ABBYY Vantage field model.
-describe('SchemaPackageEditor tables, groups and multiple items', () => {
+describe('SchemaPackageEditor tables and groups', () => {
   let server: ReturnType<typeof installFakeSchemaServer>;
   beforeEach(() => { server = installFakeSchemaServer(); });
   afterEach(() => { server.restore(); vi.restoreAllMocks(); });
@@ -85,36 +85,28 @@ describe('SchemaPackageEditor tables, groups and multiple items', () => {
     expect(screen.getByLabelText('Name of LineItems.Quantity')).toBeInTheDocument();
   });
 
-  it('offers Allow multiple items on simple fields only, never on a table or its columns', async () => {
-    await openWith();
-    expect(screen.getByLabelText('PoNumbers allows multiple items')).toBeEnabled();
-    expect(screen.getByLabelText('PoNumbers allows multiple items')).toBeChecked();
-    expect(screen.getByLabelText('LineItems allows multiple items')).toBeDisabled();
-    expect(screen.getByLabelText('LineItems.Amount allows multiple items')).toBeDisabled();
-  });
-
   it('limits column types to simple fields', async () => {
     await openWith();
     const options = Array.from((screen.getByLabelText('Type of LineItems.Amount') as HTMLSelectElement).options).map((o) => o.value);
     expect(options).not.toContain('table');
     expect(options).not.toContain('object');
-    expect(Array.from((screen.getByLabelText('Type of InvoiceNumber') as HTMLSelectElement).options).map((o) => o.value)).toEqual(expect.arrayContaining(['table', 'object']));
+    expect(Array.from((screen.getByLabelText('Type of InvoiceNumber') as HTMLSelectElement).options).map((o) => o.value)).toEqual(expect.arrayContaining(['table']));
+    expect(Array.from((screen.getByLabelText('Type of InvoiceNumber') as HTMLSelectElement).options).map((o) => o.value)).not.toContain('object');
   });
 
   it('adds a column to a table from its row and saves it as a child with its own type', async () => {
     await openWith();
     fireEvent.click(screen.getByRole('button', { name: 'Add column to LineItems' }));
     const dialog = screen.getByRole('dialog', { name: 'Add column to LineItems dialog' });
-    expect(within(dialog).queryByLabelText('Allow multiple items')).toBeNull();
     expect(Array.from((within(dialog).getByLabelText('Field Type') as HTMLSelectElement).options).map((o) => o.value)).not.toContain('table');
     fireEvent.change(within(dialog).getByLabelText('Field Name'), { target: { value: 'UnitPrice' } });
     expect((within(dialog).getByLabelText('Field Type') as HTMLSelectElement).value).toBe('string');
-    fireEvent.change(within(dialog).getByLabelText('Field Type'), { target: { value: 'currency' } });
+    fireEvent.change(within(dialog).getByLabelText('Field Type'), { target: { value: 'number' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
     expect(screen.getByLabelText('Name of LineItems.UnitPrice')).toBeInTheDocument();
     const table = (await savedFields()).find((f) => f.name === 'LineItems')!;
     expect(table.children!.map((c) => c.name)).toEqual(['Description', 'Quantity', 'Amount', 'UnitPrice']);
-    expect(table.children![3]).toMatchObject({ dataType: 'currency', displayOrder: 4 });
+    expect(table.children![3]).toMatchObject({ dataType: 'number', displayOrder: 4 });
   });
 
   it('rejects a column name already used in the same table', async () => {
@@ -130,7 +122,6 @@ describe('SchemaPackageEditor tables, groups and multiple items', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add Field' }));
     fireEvent.change(screen.getByLabelText('Field Name'), { target: { value: 'ChargeItems' } });
     expect((screen.getByLabelText('Field Type') as HTMLSelectElement).value).toBe('table');
-    expect(screen.queryByLabelText('Allow multiple items')).toBeNull();
     const columns = screen.getByRole('group', { name: 'Table columns' });
     expect(within(columns).getAllByLabelText(/^Column \d+ name$/).map((i) => (i as HTMLInputElement).value)).toEqual(['Description', 'Quantity', 'UnitPrice', 'Amount']);
     fireEvent.click(within(columns).getByRole('button', { name: 'Remove column 2' }));
@@ -140,36 +131,6 @@ describe('SchemaPackageEditor tables, groups and multiple items', () => {
     const table = (await savedFields()).find((f) => f.name === 'ChargeItems')!;
     expect(table.dataType).toBe('table');
     expect(table.children!.map((c) => c.name)).toEqual(['Description', 'UnitPrice', 'Amount', 'TaxCode']);
-  });
-
-  it('saves Allow multiple items on a new simple field', async () => {
-    await openWith();
-    fireEvent.click(screen.getByRole('button', { name: 'Add Field' }));
-    fireEvent.change(screen.getByLabelText('Field Name'), { target: { value: 'ContainerNumber' } });
-    fireEvent.click(screen.getByLabelText('Allow multiple items'));
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
-    expect(screen.getByLabelText('ContainerNumber allows multiple items')).toBeChecked();
-    expect((await savedFields()).find((f) => f.name === 'ContainerNumber')).toMatchObject({ multipleItems: true });
-  });
-
-  it('builds a repeating group that holds a table, like an ABBYY repeating group', async () => {
-    await openWith();
-    fireEvent.click(screen.getByRole('button', { name: 'Add Field' }));
-    fireEvent.change(screen.getByLabelText('Field Name'), { target: { value: 'Accounts' } });
-    fireEvent.change(screen.getByLabelText('Field Type'), { target: { value: 'object' } });
-    fireEvent.click(screen.getByLabelText('Allow multiple items'));
-    fireEvent.change(screen.getByLabelText('Field 1 name'), { target: { value: 'AccountNumber' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Add field to Accounts' }));
-    const dialog = screen.getByRole('dialog', { name: 'Add field to Accounts dialog' });
-    fireEvent.change(within(dialog).getByLabelText('Field Name'), { target: { value: 'Transactions' } });
-    expect((within(dialog).getByLabelText('Field Type') as HTMLSelectElement).value).toBe('table');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
-    expect(screen.getByLabelText('Name of Accounts.Transactions.Amount')).toBeInTheDocument();
-    const group = (await savedFields()).find((f) => f.name === 'Accounts')!;
-    expect(group).toMatchObject({ dataType: 'object', multipleItems: true });
-    expect(group.children!.map((c) => [c.name, c.dataType])).toEqual([['AccountNumber', 'string'], ['Transactions', 'table']]);
-    expect(group.children![1].children!.map((c) => c.name)).toEqual(['Date', 'Description', 'Amount', 'Balance']);
   });
 
   it('blocks saving a table without columns', async () => {

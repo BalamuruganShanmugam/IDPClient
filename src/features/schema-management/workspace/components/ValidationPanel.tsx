@@ -102,7 +102,7 @@ export const DEFAULT_CONFIDENCE = 85;
 /** `fieldName` is a schema path such as `LineItems.Amount` (FR-7D.6); `totalField` makes a table column total up to that field (ABBYY). */
 export interface ValidationRule { fieldName: string; required: boolean; validationType: ValidationType; rule?: string; minimumConfidence?: number; totalField?: string }
 export interface ValidationReviewSettings { requireManualReview: boolean; highlightFailedFields: boolean; blockExportOnValidationFailure: boolean }
-export interface ValidationRuleSchemaField { name: string; displayName?: string; type?: string; required?: boolean; tableColumn?: boolean; repeating?: boolean }
+export interface ValidationRuleSchemaField { name: string; displayName?: string; type?: string; required?: boolean; tableColumn?: boolean }
 export type ValidationContent = Record<string, unknown>;
 
 const isType = (value: unknown): value is ValidationType => VALIDATION_TYPES.includes(value as ValidationType);
@@ -190,13 +190,13 @@ export function validateValidationSettings(content: unknown, schemaFields: Valid
   if (!rules.some((r) => r.required || r.validationType !== 'None')) summary.push('At least one field must have a validation rule or be required.');
   rules.forEach((r) => validateRule(r).forEach((m) => summary.push(`${r.fieldName}: ${m}`)));
   const totals = new Set(totalCandidates(schemaFields).map((f) => f.name));
-  rules.filter((r) => r.totalField && !totals.has(r.totalField)).forEach((r) => summary.push(`${r.fieldName}: the column total must be compared with a number or currency field outside tables.`));
+  rules.filter((r) => r.totalField && !totals.has(r.totalField)).forEach((r) => summary.push(`${r.fieldName}: the column total must be compared with a number field outside tables.`));
   return { summary };
 }
 
-/** Single-value number or currency fields outside tables and repeating groups: what a column total can be compared with. */
+/** Number fields outside tables: what a column total can be compared with. */
 export const totalCandidates = (fields: ValidationRuleSchemaField[]) =>
-  fields.filter((f) => !f.tableColumn && !f.repeating && (f.type === 'number' || f.type === 'currency'));
+  fields.filter((f) => !f.tableColumn && f.type === 'number');
 
 const sectionStyle = { marginTop: 24, paddingTop: 16, borderTop: '1px solid #e5e7eb' } as const;
 const cell = { padding: '4px 8px' } as const;
@@ -223,10 +223,10 @@ export function ValidationRulesPanel({ content, schemaFields, editable, onChange
   }
   const patchReview = (p: Partial<ValidationReviewSettings>) => update(rules, { ...review, ...p });
 
-  // ABBYY column total: offered on number and currency table columns, compared with a single-value field.
+  // ABBYY column total: offered on number table columns, compared with a single-value field.
   function columnTotalEditor(r: ValidationRule, label: string) {
     const field = schemaFields.find((f) => f.name === r.fieldName);
-    if (!field?.tableColumn || !(field.type === 'number' || field.type === 'currency')) return <span className="note">-</span>;
+    if (!field?.tableColumn || field.type !== 'number') return <span className="note">-</span>;
     return (
       <select className="e-input" aria-label={`Column total for ${label}`} disabled={!editable} value={r.totalField ?? ''}
         onChange={(e) => patch(r.fieldName, { totalField: e.target.value || undefined })}>

@@ -6,29 +6,25 @@ import { DatabaseMapping } from './DatabaseMapping';
 import { defaultsFor, initialChildTables, readChildTables, validate, validateChildTables, type ChildTableSetting } from './destinationConfig';
 import { splitSchemaFields, type ChildSource } from '../hooks/useSchemaOptions';
 
-// ABBYY FlexiCapture database export: each schema table, group and multiple-items field goes to its own table, linked by a key.
+// ABBYY FlexiCapture database export: each schema table goes to its own table, linked by a key.
 const SCHEMA = [
   { name: 'InvoiceNumber', type: 'string' },
-  { name: 'TotalAmount', type: 'currency' },
-  { name: 'PoNumbers', displayName: 'PO Numbers', type: 'string', multipleItems: true },
-  { name: 'LineItems', displayName: 'Line Items', type: 'table', children: [{ name: 'Description', type: 'string' }, { name: 'Amount', type: 'currency' }] },
-  { name: 'Accounts', type: 'object', multipleItems: true, children: [
+  { name: 'TotalAmount', type: 'number' },
+  { name: 'LineItems', displayName: 'Line Items', type: 'table', children: [{ name: 'Description', type: 'string' }, { name: 'Amount', type: 'number' }] },
+  { name: 'Accounts', type: 'object', children: [
     { name: 'AccountNumber', type: 'string' },
     { name: 'Transactions', type: 'table', children: [{ name: 'Date', type: 'date' }] },
   ] },
 ];
 
 describe('splitSchemaFields', () => {
-  it('keeps simple fields for the main table and lists every table, group and multiple-items field as a child source', () => {
+  it('keeps simple fields for the main table and lists every table, including those inside a group, as a child source', () => {
     const { fields, childSources } = splitSchemaFields(SCHEMA);
     expect(fields.map((f) => f.name)).toEqual(['InvoiceNumber', 'TotalAmount']);
     expect(childSources.map((s) => [s.name, s.kind, s.columns.map((c) => c.name)])).toEqual([
-      ['PoNumbers', 'multiple', ['PoNumbers']],
       ['LineItems', 'table', ['Description', 'Amount']],
-      ['Accounts', 'group', ['AccountNumber']],
       ['Accounts.Transactions', 'table', ['Date']],
     ]);
-    expect(childSources.map((s) => s.itemGroup)).toEqual([undefined, undefined, 'Accounts', 'Accounts']);
   });
 });
 
@@ -39,13 +35,6 @@ describe('child table settings', () => {
     const tables = initialChildTables({ table: 'Invoices', linkField: 'InvoiceNumber' }, SOURCES);
     expect(tables.LineItems).toEqual({ table: 'Invoices_LineItems', keyColumn: 'InvoiceNumber', columnMap: { Description: 'Description', Amount: 'Amount' }, formats: {} });
     expect(tables['Accounts.Transactions'].table).toBe('Invoices_Accounts_Transactions');
-  });
-
-  it('gives a repeating group and the tables inside it an item number column that links them, as in ABBYY', () => {
-    const tables = initialChildTables({ table: 'Invoices', linkField: 'InvoiceNumber' }, SOURCES);
-    expect(tables.Accounts.itemColumn).toBe('AccountsItem');
-    expect(tables['Accounts.Transactions'].itemColumn).toBe('AccountsItem');
-    expect(tables.LineItems.itemColumn).toBeUndefined();
   });
 
   it('keeps stored settings', () => {
@@ -85,12 +74,11 @@ function Harness({ mode, sources = SOURCES }: { mode: 'create' | 'existing'; sou
 const stored = () => readChildTables(JSON.parse(screen.getByTestId('cfg').textContent ?? '{}') as Record<string, string>);
 
 describe('DatabaseMapping child tables', () => {
-  it('shows one child table per schema table, group and multiple-items field and stores their defaults', () => {
+  it('shows one child table per schema table and stores their defaults', () => {
     render(<Harness mode="create" />);
     expect(screen.queryByText('Line Items Table')).toBeNull();
-    for (const name of ['PoNumbers', 'LineItems', 'Accounts', 'Accounts.Transactions']) expect(screen.getByRole('group', { name: `Child table for ${name}` })).toBeInTheDocument();
+    for (const name of ['LineItems', 'Accounts.Transactions']) expect(screen.getByRole('group', { name: `Child table for ${name}` })).toBeInTheDocument();
     expect(stored().LineItems).toMatchObject({ table: 'Invoices_LineItems', keyColumn: 'InvoiceNumber', columnMap: { Description: 'Description', Amount: 'Amount' } });
-    expect(stored().PoNumbers.table).toBe('Invoices_PoNumbers');
     expect((screen.getByLabelText('Column for LineItems.Amount') as HTMLInputElement).value).toBe('Amount');
   });
 
@@ -108,9 +96,9 @@ describe('DatabaseMapping child tables', () => {
 
   it('skips a source when its table name is cleared', async () => {
     render(<Harness mode="create" />);
-    const pos = screen.getByRole('group', { name: 'Child table for PoNumbers' });
+    const pos = screen.getByRole('group', { name: 'Child table for LineItems' });
     await userEvent.clear(within(pos).getByLabelText('Table'));
-    expect(stored().PoNumbers.table).toBe('');
+    expect(stored().LineItems.table).toBe('');
     expect(within(pos).queryByRole('table')).toBeNull();
     expect(within(pos).getByLabelText('Key Column')).toBeDisabled();
   });
@@ -121,13 +109,7 @@ describe('DatabaseMapping child tables', () => {
     expect(stored().LineItems.formats).toEqual({ Amount: 'number:2' });
   });
 
-  it('shows the item number column only for a repeating group and the tables inside it', () => {
-    render(<Harness mode="create" />);
-    expect(within(screen.getByRole('group', { name: 'Child table for Accounts.Transactions' })).getByLabelText('Item Number Column')).toHaveValue('AccountsItem');
-    expect(within(screen.getByRole('group', { name: 'Child table for LineItems' })).queryByLabelText('Item Number Column')).toBeNull();
-  });
-
-  it('shows no child tables for a schema without tables, groups or multiple-items fields', () => {
+  it('shows no child tables for a schema without tables', () => {
     render(<Harness mode="create" sources={[]} />);
     expect(screen.queryByText('Line Items Table')).toBeNull();
     expect(screen.queryByRole('group', { name: /Child table for/ })).toBeNull();

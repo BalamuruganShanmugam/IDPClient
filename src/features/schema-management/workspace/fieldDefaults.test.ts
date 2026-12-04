@@ -11,10 +11,10 @@ describe('generateDisplayName', () => {
 describe('inferFieldType', () => {
   it.each([
     ['TransactionDate', 'date'], ['BirthDate', 'date'], ['ExpiryDate', 'date'],
-    ['OpeningBalance', 'currency'], ['TransactionAmount', 'currency'], ['InvoiceTotal', 'currency'], ['UnitPrice', 'currency'],
+    ['OpeningBalance', 'number'], ['TransactionAmount', 'number'], ['InvoiceTotal', 'number'], ['UnitPrice', 'number'],
     ['ItemCount', 'number'], ['InterestRate', 'number'], ['CompletionPercentage', 'number'],
     ['IsActive', 'boolean'], ['HasSignature', 'boolean'], ['ReviewedFlag', 'boolean'],
-    ['BillingAddress', 'address'], ['Address', 'address'],
+    ['BillingAddress', 'string'], ['Address', 'string'],
     ['LineItems', 'table'], ['Transactions', 'table'], ['Entries', 'table'],
     ['AccountName', 'string'], ['Island', 'string'],
   ])('%s -> %s', (input, expected) => expect(inferFieldType(input)).toBe(expected));

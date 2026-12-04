@@ -3,7 +3,7 @@ import { useState } from 'react';
 // Advanced rules in classifier.json. They help when field-based scoring is not enough (for example a receipt with no
 // invoice number, vendor or date). Stored in the server ClassifierDefinition shape:
 // keywords: [{ term, weight? }], regexPatterns: [string], examplePhrases: [string]. The server runs classification;
-// "Try it" here only previews which rules match a pasted text.
+// "Try it" here only previews which rules match a pasted text, using the same whole-word matching as the server.
 type Rec = Record<string, unknown>;
 export type AdvancedRules = { keywords: string[]; regexPatterns: string[]; examplePhrases: string[] };
 
@@ -60,12 +60,17 @@ export function validateAdvancedRules(content: unknown): string[] {
 }
 
 export type TryResult = { keywords: string[]; patterns: string[]; phrases: string[] };
+
+/** Same text handling as the server: lower case, punctuation as spaces, so keywords and phrases match whole words only. */
+const normalizeText = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean).join(' ');
+const hasPhrase = (haystack: string, phrase: string) => { const needle = normalizeText(phrase); return needle !== '' && ` ${haystack} `.includes(` ${needle} `); };
+
 export function tryRules(rules: AdvancedRules, sample: string): TryResult {
-  const lower = sample.toLowerCase();
+  const haystack = normalizeText(sample);
   return {
-    keywords: rules.keywords.filter((keyword) => lower.includes(keyword.toLowerCase())),
+    keywords: rules.keywords.filter((keyword) => hasPhrase(haystack, keyword)),
     patterns: rules.regexPatterns.filter((pattern) => pattern.trim() && !regexError(pattern) && new RegExp(pattern, 'i').test(sample)),
-    phrases: rules.examplePhrases.filter((phrase) => phrase.trim() && lower.includes(phrase.trim().toLowerCase())),
+    phrases: rules.examplePhrases.filter((phrase) => hasPhrase(haystack, phrase)),
   };
 }
 
@@ -78,11 +83,9 @@ export function ClassifierAdvancedRules({ content, documentType, editable, onCha
 }) {
   const rules = readAdvancedRules(content);
   const [keyword, setKeyword] = useState('');
-  const [sample, setSample] = useState('');
-  const [result, setResult] = useState<TryResult | null>(null);
   const suggestion = suggestedRules(documentType);
   const write = (next: Partial<AdvancedRules>) => onChange(withAdvancedRules(content, { ...rules, ...next }));
-  const isEmpty = rules.keywords.length + rules.regexPatterns.length + rules.examplePhrases.length === 0;
+  const isEmpty = rules.keywords.length === 0;
 
   function addKeyword() {
     const term = keyword.trim();
@@ -93,10 +96,8 @@ export function ClassifierAdvancedRules({ content, documentType, editable, onCha
   function useSuggestions() {
     if (!suggestion) return;
     const merge = (current: string[], extra: string[]) => [...current, ...extra.filter((item) => !current.some((value) => value.toLowerCase() === item.toLowerCase()))];
-    write({ keywords: merge(rules.keywords, suggestion.keywords), regexPatterns: merge(rules.regexPatterns, suggestion.regexPatterns), examplePhrases: merge(rules.examplePhrases, suggestion.examplePhrases) });
+    write({ keywords: merge(rules.keywords, suggestion.keywords) });
   }
-  const editList = (key: 'regexPatterns' | 'examplePhrases', index: number, value: string) => write({ [key]: rules[key].map((item, i) => (i === index ? value : item)) });
-  const removeFrom = (key: 'regexPatterns' | 'examplePhrases', index: number) => write({ [key]: rules[key].filter((_, i) => i !== index) });
 
   return (
     <section aria-label="Advanced Rules" style={sectionStyle}>
@@ -125,44 +126,6 @@ export function ClassifierAdvancedRules({ content, documentType, editable, onCha
           onChange={(event) => setKeyword(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addKeyword(); } }} />
         <button type="button" className="e-btn e-outline" disabled={!editable} onClick={addKeyword}>Add</button>
       </div>
-
-      <h4 style={{ fontSize: 13, margin: '14px 0 6px' }}>Patterns (regular expressions)</h4>
-      {rules.regexPatterns.map((pattern, index) => {
-        const error = pattern.trim() ? regexError(pattern) : 'Enter a pattern or remove it.';
-        return (
-          <div key={`pattern-${index}`} style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
-            <input aria-label={`Pattern ${index + 1}`} className="mono" value={pattern} disabled={!editable} aria-invalid={Boolean(error) || undefined}
-              style={{ ...input, flex: 1, minWidth: 200 }} onChange={(event) => editList('regexPatterns', index, event.target.value)} />
-            {error && <span role="alert" style={{ color: '#c62828' }}>⚠ {error}</span>}
-            <button type="button" className="e-btn e-outline" aria-label={`Delete pattern ${index + 1}`} disabled={!editable} style={removeStyle} onClick={() => removeFrom('regexPatterns', index)}>✕</button>
-          </div>
-        );
-      })}
-      <button type="button" className="e-btn e-outline" disabled={!editable} onClick={() => write({ regexPatterns: [...rules.regexPatterns, ''] })}>Add pattern</button>
-
-      <h4 style={{ fontSize: 13, margin: '14px 0 6px' }}>Example phrases</h4>
-      {rules.examplePhrases.map((phrase, index) => (
-        <div key={`phrase-${index}`} style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
-          <input aria-label={`Phrase ${index + 1}`} value={phrase} disabled={!editable} aria-invalid={!phrase.trim() || undefined}
-            style={{ ...input, flex: 1, minWidth: 200 }} onChange={(event) => editList('examplePhrases', index, event.target.value)} />
-          <button type="button" className="e-btn e-outline" aria-label={`Delete phrase ${index + 1}`} disabled={!editable} style={removeStyle} onClick={() => removeFrom('examplePhrases', index)}>✕</button>
-        </div>
-      ))}
-      <button type="button" className="e-btn e-outline" disabled={!editable} onClick={() => write({ examplePhrases: [...rules.examplePhrases, ''] })}>Add phrase</button>
-
-      <h4 style={{ fontSize: 13, margin: '14px 0 6px' }}>Try it</h4>
-      <textarea aria-label="Sample document text" className="mono" rows={5} placeholder="Paste text from a document" value={sample}
-        style={{ ...input, width: '100%' }} onChange={(event) => { setSample(event.target.value); setResult(null); }} />
-      <div style={{ marginTop: 8 }}>
-        <button type="button" className="e-btn e-primary" disabled={!sample.trim()} onClick={() => setResult(tryRules(rules, sample))}>Test classifier</button>
-      </div>
-      {result && (
-        <ul aria-label="Advanced rule matches" className="note" style={{ listStyle: 'none', paddingLeft: 0 }}>
-          <li>{result.keywords.length ? `✅ Keywords matched: ${result.keywords.join(', ')}` : '❌ No keyword matched'}</li>
-          <li>{result.patterns.length ? `✅ Patterns matched: ${result.patterns.join(', ')}` : '❌ No pattern matched'}</li>
-          <li>{result.phrases.length ? `✅ Phrases matched: ${result.phrases.join(', ')}` : '❌ No phrase matched'}</li>
-        </ul>
-      )}
     </section>
   );
 }

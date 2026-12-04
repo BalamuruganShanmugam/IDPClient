@@ -3680,3 +3680,59 @@ textarea {
 .extraction-panel__rule-errors h3 { margin: 0 0 6px; font-size: 13px; color: var(--danger, #c62828); }
 .extraction-panel__rule-errors ul { margin: 0; padding-left: 18px; }
 .extraction-panel__rule-error .link-button { border: 0; background: none; padding: 0; color: inherit; text-align: left; text-decoration: underline; cursor: pointer; font: inherit; }
+
+/* ---- Table review in the Extraction pane: scrolls sideways inside its own box, never widens the pane ---- */
+.review-table { display: grid; gap: 6px; min-width: 0; }
+.review-table__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: .78rem; }
+.review-table__count--warn { color: #b54708; font-weight: 600; }
+.review-table__count--ok { color: #067647; font-weight: 600; }
+.review-table__filters { display: inline-flex; gap: 6px; }
+.review-table__scroll { max-width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+.review-table__grid { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font-size: .8rem; }
+.review-table__grid th, .review-table__grid td { padding: 4px 6px; border-bottom: 1px solid var(--border); border-right: 1px solid #eef2f8; text-align: left; vertical-align: middle; white-space: nowrap; }
+.review-table__grid thead th { position: sticky; top: 0; background: var(--panel-strong); font-weight: 600; z-index: 2; }
+.review-table__grid tbody th { font-weight: 500; color: var(--text-muted); background: #fff; }
+.review-table__pin--no { position: sticky; left: 0; z-index: 1; width: 34px; min-width: 34px; text-align: center !important; box-shadow: 1px 0 0 var(--border); }
+.review-table__grid thead .review-table__pin--no { z-index: 3; }
+.review-table__cell { min-width: 120px; }
+.review-table__input { width: 100%; min-width: 108px; padding: 4px 6px; border: 1px solid transparent; border-radius: 6px; background: transparent; font: inherit; }
+.review-table__input:hover:not([readonly]) { border-color: var(--border); }
+.review-table__input:focus { border-color: var(--brand); background: #fff; }
+.review-table__input[aria-invalid='true'] { border-color: var(--danger); }
+.review-table__cell--review { background: #fffaeb; box-shadow: inset 0 -2px 0 #f79009; }
+.review-table__cell--error { background: #fef3f2; box-shadow: inset 0 -2px 0 var(--danger); }
+.review-table__cell--corrected { background: #eff8ff; box-shadow: inset 0 -2px 0 #2e90fa; }
+.review-table__cell--missing { background: #fef3f2; }
+.review-table__cell--selected { outline: 2px solid var(--brand); outline-offset: -2px; }
+.review-table__row--selected th, .review-table__row--selected td:not(.review-table__cell--review):not(.review-table__cell--error) { background-color: #f3f7ff; }
+.review-table__row--ok .review-table__pin--no { box-shadow: inset 3px 0 0 #12b76a, 1px 0 0 var(--border); }
+.review-table__row--review .review-table__pin--no { box-shadow: inset 3px 0 0 #f79009, 1px 0 0 var(--border); }
+.review-table__row--error .review-table__pin--no { box-shadow: inset 3px 0 0 var(--danger), 1px 0 0 var(--border); }
+.review-table__status-col { min-width: 112px; }
+.review-table__state { font-weight: 600; margin-right: 6px; }
+.review-table__state--ok { color: #067647; }
+.review-table__state--review { color: #b54708; }
+.review-table__state--error { color: var(--danger); }
+.review-table__summary { display: grid; gap: 2px; }
+.review-table__accept { width: 28px; height: 28px; padding: 0; border: 1px solid #12b76a; border-radius: 8px; background: #fff; color: #067647; font-weight: 700; cursor: pointer; }
+.review-table__accept:hover { background: #ecfdf3; }
+.review-table__empty { text-align: center !important; padding: 12px !important; }
+.review-table__detail { margin: 0; font-size: .78rem; min-height: 1.2em; }
+
+.review-table__delete {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted, #6b7280);
+  cursor: pointer;
+  font-size: 0.9rem;
+  padding: 0.15rem 0.35rem;
+}
+
+.review-table__delete:hover,
+.review-table__delete:focus-visible {
+  color: var(--danger, #b42318);
+}
+
+.review-table__add-row {
+  white-space: nowrap;
+}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Inject, PdfViewerComponent, BookmarkView, Magnification, Navigation, Print, ThumbnailView, TextSearch, Toolbar } from '@syncfusion/ej2-react-pdfviewer';
+import { Inject, PdfViewerComponent, Magnification, Navigation, Toolbar } from '@syncfusion/ej2-react-pdfviewer';
 import { TabComponent, TabItemDirective, TabItemsDirective } from '@syncfusion/ej2-react-navigations';
 import { AppRoutes } from '@/app/routing/RouteConstants';
 import { AppPage } from '@/shared/components/Shell';
@@ -279,10 +279,12 @@ function ReviewDocumentViewerPanel({
         ref={viewerRef}
         id="review-workspace-pdf"
         style={{ width: '100%', height: '100%' }}
+        enableNavigationToolbar={false}
+        toolbarSettings={{ showTooltip: true, toolbarItems: ['PageNavigationTool', 'MagnificationTool'] }}
         resourceUrl={pdfViewerResourceUrl ?? 'https://cdn.syncfusion.com/ej2/35.1.37/dist/ej2-pdfviewer-lib'}
         created={() => setViewerResourceLoaded(true)}
       >
-        <Inject services={[Toolbar, Magnification, Navigation, BookmarkView, ThumbnailView, Print, TextSearch]} />
+        <Inject services={[Toolbar, Magnification, Navigation]} />
       </PdfViewerComponent>
       {!viewerResourceLoaded || isDocumentContentLoading ? (
         <div className="review-workspace__viewer-loading" aria-live="polite">

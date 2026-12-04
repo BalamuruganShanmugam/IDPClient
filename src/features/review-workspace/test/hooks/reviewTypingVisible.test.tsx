@@ -16,7 +16,7 @@ afterEach(cleanup);
 
 const serverField = (overrides: Partial<ReviewFieldCard> = {}): ReviewFieldCard => ({
   fieldId: 'f1', fieldName: 'Total', fieldValue: '100', confidencePct: 90, pageNumber: 1,
-  validationStatusLabel: 'Validated', isDirty: false, originalValue: '100', hasLocation: false, locationMetadata: null,
+  validationStatusLabel: 'Needs Review', isDirty: false, originalValue: '100', hasLocation: false, locationMetadata: null,
   ...overrides,
 } as ReviewFieldCard);
 

@@ -17,10 +17,9 @@ export const artifactFiles: Array<{ kind: ArtifactKind; label: string; display: 
 ];
 
 /**
- * One schema field. `children` holds a table's columns or a group's fields, and `multipleItems` is ABBYY's
- * "Allow multiple items" (FR-7D.1). Both are optional so packages saved before them still load.
+ * One schema field. `children` holds a table's columns or a group's fields (optional so older packages still load).
  */
-export type SchemaFieldRecord = { name: string; type: string; required?: boolean; hint?: string; pattern?: string; allowedValues?: string[]; multipleItems?: boolean; children?: SchemaFieldRecord[]; [extra: string]: unknown };
+export type SchemaFieldRecord = { name: string; type: string; required?: boolean; keywords?: string[]; hint?: string; confidenceThreshold?: number; children?: SchemaFieldRecord[]; [extra: string]: unknown };
 export type SchemaArtifactContent = { fields: SchemaFieldRecord[]; [extra: string]: unknown };
 
 export type PackageDetails = { package: SchemaPackageDto; etag: string | null };
@@ -30,6 +29,14 @@ export async function getPackageDetails(packageId: string): Promise<PackageDetai
   const mapped = mapServerPackage(data);
   // The ETag is the package version. Fall back to the version in the body when the header is not readable (CORS).
   return { package: mapped, etag: etag ?? (mapped.packageVersion ? `"${mapped.packageVersion}"` : null) };
+}
+
+/** Puts a built-in schema back to its shipped definition. The server refuses custom schemas. */
+export async function resetPackage(packageId: string, confirmBreakingChanges = false): Promise<void> {
+  await schemaRequestWithMeta<unknown>(schemaPackageEndpoints.reset(packageId), {
+    method: 'POST',
+    headers: confirmBreakingChanges ? { 'X-Confirm-Breaking-Changes': 'true' } : {},
+  });
 }
 
 // Note: Individual artifact GET requests are no longer used as per Swagger contract.
@@ -42,10 +49,10 @@ export async function getArtifact<T = unknown>(packageId: string, kind: Artifact
   throw new Error(`Individual artifact GET requests are deprecated. Load ${kind} content from the package DTO instead.`);
 }
 
-export async function saveArtifact(packageId: string, kind: ArtifactKind, content: unknown, etag: string | null): Promise<void> {
+export async function saveArtifact(packageId: string, kind: ArtifactKind, content: unknown, etag: string | null, confirmBreakingChanges = false): Promise<void> {
   await schemaRequestWithMeta<unknown>(schemaPackageEndpoints.artifact(packageId, kind), {
     method: 'PUT',
     body: kind === 'validation' ? toServerRules(content) : kind === 'schema' ? schemaToServer(content) : kind === 'mapping' ? mappingToServer(content) : content,
-    headers: etag ? { 'If-Match': etag } : {},
+    headers: { ...(etag ? { 'If-Match': etag } : {}), ...(confirmBreakingChanges ? { 'X-Confirm-Breaking-Changes': 'true' } : {}) },
   });
 }

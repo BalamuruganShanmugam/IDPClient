@@ -1,5 +1,5 @@
 // Data form model for the review workspace (S005R FR-7D.1, IDP-1004): fields in schema order, table cells as flat cards labelled
-// with their row, groups as sections, multiple-items fields as value lists. Only schema fields are shown (FR-7D.3).
+// with their row, groups as sections. Only schema fields are shown (FR-7D.3).
 import type { ReviewSchemaNode, ReviewValidationIssue } from '../types/review';
 import type { ReviewFieldCard } from '../components/ExtractionReviewPanel';
 import { toFieldReviewStatus } from '../fieldReview/fieldReview';
@@ -8,14 +8,11 @@ export type TableRow = { rowIndex: number; cells: Record<string, ReviewFieldCard
 
 export type FormNode =
   | { kind: 'field'; node: ReviewSchemaNode; field: ReviewFieldCard | null }
-  | { kind: 'multiple'; node: ReviewSchemaNode; items: ReviewFieldCard[] }
-  /** A table, or the simple members of a repeating group (one row per group item); shown as flat cards labelled with the row. */
-  | { kind: 'table'; node: ReviewSchemaNode; columns: ReviewSchemaNode[]; rows: TableRow[]; tableTitle: string; rowNoun: 'Row' | 'Item' }
+  /** A table; shown as flat cards labelled with the row. */
+  | { kind: 'table'; node: ReviewSchemaNode; columns: ReviewSchemaNode[]; rows: TableRow[]; tableTitle: string; rowNoun: 'Row' }
   | { kind: 'group'; node: ReviewSchemaNode; children: FormNode[] };
 
 export type FormModel = { nodes: FormNode[]; unplaced: ReviewFieldCard[] };
-
-const byRow = (a: ReviewFieldCard, b: ReviewFieldCard) => (a.rowIndex ?? 0) - (b.rowIndex ?? 0);
 
 function rowsOf(columns: ReviewSchemaNode[], placed: Map<string, ReviewFieldCard[]>): TableRow[] {
   const rows = new Map<number, TableRow>();
@@ -43,16 +40,13 @@ export function buildFormModel(structure: ReviewSchemaNode[], fields: ReviewFiel
 
   const toNode = (node: ReviewSchemaNode): FormNode => {
     if (node.kind === 'table') return { kind: 'table', node, columns: node.children, rows: rowsOf(node.children, placed), tableTitle: node.displayName || node.name, rowNoun: 'Row' };
-    if (node.kind === 'multiple') return { kind: 'multiple', node, items: [...(placed.get(node.path) ?? [])].sort(byRow) };
     if (node.kind === 'group') {
       const simple = node.children.filter((c) => c.kind === 'field');
       const nested = node.children.filter((c) => c.kind !== 'field').map(toNode);
-      const children: FormNode[] = node.multipleItems
-        ? [...(simple.length > 0 ? [{ kind: 'table' as const, node: { ...node, children: simple }, columns: simple, rows: rowsOf(simple, placed), tableTitle: node.displayName || node.name, rowNoun: 'Item' as const }] : []), ...nested]
-        : [...simple.map(toNode), ...nested];
+      const children: FormNode[] = [...simple.map(toNode), ...nested];
       return { kind: 'group', node, children };
     }
-    // A field extracted more than once without being a repeating field keeps its first value here; the rest are listed with the other fields.
+    // A field extracted more than once keeps its first value here; the rest are listed with the other fields.
     const cards = placed.get(node.path) ?? [];
     unplaced.push(...cards.slice(1));
     return { kind: 'field', node, field: cards[0] ?? null };
@@ -66,11 +60,11 @@ export function rowLabel(tableTitle: string, rowNoun: string, rowIndex: number, 
   return `${tableTitle} · ${rowNoun} ${rowIndex} · ${column}`;
 }
 
-/** Whether the data form shows the node: a field that was not extracted only when required, and a section only when it shows something. */
+/** Whether the data form shows the node: a field that was not extracted only when required, a table always, and a section only when it shows something. */
 export function isNodeShown(node: FormNode): boolean {
   if (node.kind === 'field') return Boolean(node.field) || node.node.required;
-  if (node.kind === 'multiple') return node.items.length > 0 || node.node.required;
-  if (node.kind === 'table') return node.rows.length > 0;
+  // A table is always shown: with no rows the reviewer can still add one.
+  if (node.kind === 'table') return true;
   return node.children.some(isNodeShown);
 }
 
@@ -87,7 +81,6 @@ export function formOrder(model: FormModel): ReviewFieldCard[] {
   const out: ReviewFieldCard[] = [];
   const visit = (node: FormNode) => {
     if (node.kind === 'field') { if (node.field) out.push(node.field); }
-    else if (node.kind === 'multiple') out.push(...node.items);
     else if (node.kind === 'table') node.rows.forEach((row) => node.columns.forEach((c) => { if (row.cells[c.path]) out.push(row.cells[c.path]); }));
     else node.children.forEach(visit);
   };
@@ -118,10 +111,12 @@ export function hasFormatError(field: ReviewFieldCard): boolean {
 }
 
 /** ABBYY order: every format error in form order first, then every rule error in form order. */
-export function errorSequence(ordered: ReviewFieldCard[], issues: ReviewValidationIssue[]): ReviewFieldCard[] {
+export function errorSequence(ordered: ReviewFieldCard[], issues: ReviewValidationIssue[], needsFix: (field: ReviewFieldCard) => boolean = () => false): ReviewFieldCard[] {
   const format = ordered.filter(hasFormatError);
   const rule = ordered.filter((f) => !hasFormatError(f) && issuesFor(f, issues).length > 0);
-  return [...format, ...rule];
+  // Fields the form also marks red (a failed Validate, a required value left empty) are part of the walk.
+  const other = ordered.filter((f) => !hasFormatError(f) && issuesFor(f, issues).length === 0 && needsFix(f));
+  return [...format, ...rule, ...other];
 }
 
 /** The next error after the selected field, wrapping to the first; null when nothing is left to fix. */
@@ -136,7 +131,6 @@ const hasValue = (card: ReviewFieldCard | undefined) => Boolean(card && (card.fi
 /** True when anything inside the node needs the operator: used to mark a group's name red. */
 export function nodeHasError(node: FormNode, hasError: (card: ReviewFieldCard) => boolean): boolean {
   if (node.kind === 'field') return node.node.required ? !node.field || !hasValue(node.field) || hasError(node.field) : Boolean(node.field && hasError(node.field));
-  if (node.kind === 'multiple') return node.items.some(hasError);
   if (node.kind === 'table') return node.rows.some((r) => Object.values(r.cells).some((c) => hasError(c) || (isRequiredColumn(node, c) && !hasValue(c))));
   return node.children.some((child) => nodeHasError(child, hasError));
 }
@@ -153,10 +147,6 @@ export function containersOf(model: FormModel, fieldId: string): string[] {
       if (node.field?.fieldId !== fieldId) return false;
       found.push(...trail);
       return true;
-    }
-    if (node.kind === 'multiple') {
-      if (node.items.some((i) => i.fieldId === fieldId)) { found.push(...trail, node.node.path); return true; }
-      return false;
     }
     if (node.kind === 'table') {
       if (node.rows.some((r) => Object.values(r.cells).some((c) => c.fieldId === fieldId))) { found.push(...trail); return true; }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Inject, PdfViewerComponent, BookmarkView, Magnification, Navigation, Print, ThumbnailView, TextSearch, Toolbar, Annotation, FormDesigner, FormFields } from '@syncfusion/ej2-react-pdfviewer';
+import { Inject, PdfViewerComponent, Magnification, Navigation, Toolbar, Annotation, FormDesigner, FormFields } from '@syncfusion/ej2-react-pdfviewer';
 import { useAppDispatch } from '@/store/hooks';
 import type { ReviewWorkspaceDocumentContentDto, ReviewWorkspaceExtractionFieldDto } from '../../models';
 import { buildFieldId, buildSelectedFieldState } from '../../services/FieldSelectionService';
@@ -235,12 +235,14 @@ export function ReviewDocumentViewerPanel({
         ref={viewerRef}
         id="review-workspace-pdf"
         style={{ width: '100%', height: '100%' }}
+        enableNavigationToolbar={false}
+        toolbarSettings={{ showTooltip: true, toolbarItems: ['PageNavigationTool', 'MagnificationTool'] }}
         resourceUrl={pdfViewerResourceUrl ?? 'https://cdn.syncfusion.com/ej2/35.1.37/dist/ej2-pdfviewer-lib'}
         resourcesLoaded ={() => setViewerResourceLoaded(true)}
         documentLoad={handleDocumentLoad}
         annotationSelect={handleAnnotationSelect}
       >
-        <Inject services={[Toolbar, Magnification, Navigation, BookmarkView, ThumbnailView, Print, TextSearch,Annotation,FormDesigner,FormFields]} />
+        <Inject services={[Toolbar, Magnification, Navigation,Annotation,FormDesigner,FormFields]} />
       </PdfViewerComponent>
       {!viewerResourceLoaded || isDocumentContentLoading ? (
         <div className="review-workspace__viewer-loading" aria-live="polite">
