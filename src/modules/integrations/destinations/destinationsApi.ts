@@ -1,5 +1,6 @@
 import { requestJson } from '@/services/apiClient';
 import { API_VERSION_PREFIX } from '@/services/apiRoutes';
+import type { JsonObject } from './payloadMapping';
 
 const BASE = `${API_VERSION_PREFIX}/integrations/destinations`;
 
@@ -11,19 +12,24 @@ function unwrap<T>(response: unknown): T {
   return (wrapped && typeof wrapped === 'object' && !Array.isArray(wrapped) && 'data' in wrapped && wrapped.data !== undefined ? wrapped.data : response) as T;
 }
 
-function post<T>(path: string, destinationType: string, cfg: Record<string, string>): Promise<T> {
+/** REST and SFTP samples: the unmapped payload the wizard previews and the schema whose field mapping the server applies to it. */
+export interface SampleOptions { samplePayload?: JsonObject | null; schemaName?: string }
+
+function post<T>(path: string, destinationType: string, cfg: Record<string, string>, sample?: SampleOptions): Promise<T> {
+  const extra = sample ? { samplePayloadJson: sample.samplePayload ? JSON.stringify(sample.samplePayload) : undefined, schemaName: sample.schemaName || undefined } : {};
   return requestJson<unknown>(`${BASE}/${path}`, {
     method: 'POST',
-    body: JSON.stringify({ destinationType, configurationJson: JSON.stringify(cfg) }),
+    body: JSON.stringify({ destinationType, configurationJson: JSON.stringify(cfg), ...extra }),
   }).then((r) => unwrap<T>(r));
 }
 
 export const testUnsavedDestination = (destinationType: string, cfg: Record<string, string>) => post<OperationResult>('test', destinationType, cfg);
-export const sendSampleToDestination = (destinationType: string, cfg: Record<string, string>) => post<OperationResult>('sample', destinationType, cfg);
+export const sendSampleToDestination = (destinationType: string, cfg: Record<string, string>, sample?: SampleOptions) => post<OperationResult>('sample', destinationType, cfg, sample);
+/** Columns of the table named in `cfg.table` (the main table, or a child table when its name is laid over the config). */
 export const discoverColumns = (cfg: Record<string, string>) => post<DiscoveredColumn[]>('database/discover-columns', 'SqlDatabase', cfg);
 
-export interface PreviewDocument { documentId: string; fileName: string; approvedAt?: string | null }
-export interface PreviewDocumentFields { documentId: string; fields: Record<string, string> }
+export interface PreviewDocument { documentId: string; fileName: string; schemaName?: string | null; approvedAt?: string | null }
+export interface PreviewDocumentFields { documentId: string; schemaName?: string | null; fields: Record<string, string>; payload?: JsonObject | null }
 
 export const fetchPreviewDocuments = () =>
   requestJson<unknown>(`${BASE}/preview-documents`).then((r) => unwrap<PreviewDocument[]>(r));

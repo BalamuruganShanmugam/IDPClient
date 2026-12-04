@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getSchemaPackage, listSchemaPackages } from '@/features/schema-management/catalog/api/schemaCatalogApi';
+import { payloadTree, type PayloadNode } from '../destinations/payloadMapping';
 
 export interface SchemaFieldOption { name: string; label: string }
 interface PackageRef { packageId: string; schemaName: string }
@@ -39,11 +40,15 @@ export function splitSchemaFields(raw: RawField[]): { fields: SchemaFieldOption[
   return { fields, childSources };
 }
 
-/** Existing schema names for the destination dropdown, the main-table fields of the chosen one, and its parts that get their own table. */
+/**
+ * Existing schema names for the destination dropdown, the main-table fields of the chosen one, its parts that get their own table,
+ * and its full field tree (for REST and SFTP field mapping).
+ */
 export function useSchemaOptions(selected: string) {
   const [packages, setPackages] = useState<PackageRef[]>([]);
   const [fields, setFields] = useState<SchemaFieldOption[]>([]);
   const [childSources, setChildSources] = useState<ChildSource[]>([]);
+  const [tree, setTree] = useState<PayloadNode[]>([]);
 
   useEffect(() => {
     let live = true;
@@ -53,20 +58,22 @@ export function useSchemaOptions(selected: string) {
     return () => { live = false; };
   }, []);
 
-  const packageId = packages.find((p) => p.schemaName === selected)?.packageId;
+  const names = [...new Set(packages.map((p) => p.schemaName))].sort();
+  // With nothing chosen yet the wizard shows the first schema, so its fields are loaded too.
+  const current = selected || names[0] || '';
+  const packageId = packages.find((p) => p.schemaName === current)?.packageId;
   useEffect(() => {
     let live = true;
-    if (!packageId) { setFields([]); setChildSources([]); return () => { live = false; }; }
+    if (!packageId) { setFields([]); setChildSources([]); setTree([]); return () => { live = false; }; }
     getSchemaPackage(packageId)
       .then((pkg) => {
         const raw = ((pkg?.schema as { fields?: RawField[] } | undefined)?.fields ?? []);
         const split = splitSchemaFields(raw);
-        if (live) { setFields(split.fields); setChildSources(split.childSources); }
+        if (live) { setFields(split.fields); setChildSources(split.childSources); setTree(payloadTree(raw)); }
       })
-      .catch(() => { if (live) { setFields([]); setChildSources([]); } });
+      .catch(() => { if (live) { setFields([]); setChildSources([]); setTree([]); } });
     return () => { live = false; };
   }, [packageId]);
 
-  const names = [...new Set(packages.map((p) => p.schemaName))].sort();
-  return { names, fields, childSources };
+  return { names, fields, childSources, tree };
 }

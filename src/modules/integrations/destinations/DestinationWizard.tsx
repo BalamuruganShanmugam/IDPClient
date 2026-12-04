@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'react';
 import { DatabaseMapping } from './DatabaseMapping';
+import { FieldMapping } from './FieldMapping';
 import { usePreviewDocument } from './usePreviewDocument';
 import { useSchemaOptions } from '../hooks/useSchemaOptions';
 import { useEnvironmentVariables } from '../environment/useEnvironmentVariables';
 import { discoverColumns, sendSampleToDestination, testUnsavedDestination, type DiscoveredColumn } from './destinationsApi';
-import { KIND_TO_API, defaultsFor, mappingView, readMappings, setMappingKey, sampleFileName, samplePayload, validate, type DestinationKind } from './destinationConfig';
+import { KIND_TO_API, SAMPLE_FIELDS, defaultsFor, mappingView, readMappings, setMappingKey, sampleFileName, validate, type DestinationKind } from './destinationConfig';
+import { applyFieldMapping, fieldRulesFor, renderPayload, samplePayloadFromTree, setFieldRule, validateFieldRules, type FieldRule, type JsonObject } from './payloadMapping';
 
-const STEPS: Record<DestinationKind, string[]> = {
-  'REST API': ['1. Connection & Format', '2. Payload Preview & Sample'],
-  Database: ['1. Connection', '2. Field Mapping'],
-  SFTP: ['1. Connection', '2. File Format & Naming', '3. File Preview & Test Send'],
+type StepId = 'connection' | 'format' | 'mapping' | 'preview' | 'dbMapping';
+const STEPS: Record<DestinationKind, { id: StepId; label: string }[]> = {
+  'REST API': [{ id: 'connection', label: '1. Connection & Format' }, { id: 'mapping', label: '2. Field Mapping' }, { id: 'preview', label: '3. Payload Preview & Sample' }],
+  Database: [{ id: 'connection', label: '1. Connection' }, { id: 'dbMapping', label: '2. Field Mapping' }],
+  SFTP: [{ id: 'connection', label: '1. Connection' }, { id: 'format', label: '2. File Format & Naming' }, { id: 'mapping', label: '3. Field Mapping' }, { id: 'preview', label: '4. File Preview & Test Send' }],
 };
 
 interface Props {
@@ -31,11 +34,12 @@ export function DestinationWizard({ kind, initialName = '', initialConfig, onCan
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string; detail: string } | null>(null);
   const [columns, setColumns] = useState<DiscoveredColumn[]>([]);
   const vars = useEnvironmentVariables().data ?? [];
-  const preview = usePreviewDocument();
   const [activeSchema, setActiveSchema] = useState('');
   const schemas = useSchemaOptions(activeSchema);
   const steps = STEPS[kind];
+  const stepId = steps[step]?.id ?? 'connection';
   const schema = activeSchema || schemas.names[0] || '';
+  const preview = usePreviewDocument(kind === 'Database' ? undefined : schema);
   const mcfg = kind === 'Database' && schema ? mappingView(cfg, schema) : cfg;
   const mset = (k: string, v: string) => { if (kind === 'Database' && schema) setCfg((c) => ({ ...c, schemaMappings: setMappingKey(c, schema, k, v) })); else set(k, v); };
   const effective = mcfg;
@@ -44,6 +48,15 @@ export function DestinationWizard({ kind, initialName = '', initialConfig, onCan
     if (kind === 'Database' && schema && !readMappings(cfg)[schema]) setCfg((c) => ({ ...c, schemaMappings: setMappingKey(c, schema, 'mode', 'create') }));
   }, [kind, schema, cfg]);
   const set = (k: string, v: string) => setCfg((c) => ({ ...c, [k]: v }));
+
+  // REST and SFTP: field mapping per document schema, and the payload the preview and the sample both use.
+  const payloadKind = kind !== 'Database';
+  const rules = payloadKind ? fieldRulesFor(cfg, schema) : {};
+  const setRule = (path: string, patch: FieldRule) => setCfg((c) => ({ ...c, fieldMappings: setFieldRule(c, schema, path, patch) }));
+  const basePayload: JsonObject = preview.payload
+    ?? (schemas.tree.length > 0 ? samplePayloadFromTree(schemas.tree, preview.isSample ? SAMPLE_FIELDS : preview.fields) : { ...preview.fields });
+  const previewText = renderPayload(cfg.format, applyFieldMapping(basePayload, rules), sampleFileName(cfg.namingPattern || '{docType}_{id}_{date:yyyyMMdd_HHmmss}.{ext}', 'Excel', preview.fields));
+  const mappingProblem = payloadKind && schema ? validateFieldRules(schema, schemas.tree, rules, cfg.format) : null;
 
   const previewPicker = (
     <div className="f" style={{ maxWidth: 360, marginBottom: 8 }}>
@@ -58,17 +71,17 @@ export function DestinationWizard({ kind, initialName = '', initialConfig, onCan
   );
 
   const goTo = (target: number) => { setError(null); setStep(target); };
-  const missing = validate(kind, name, cfg);
+  const missing = validate(kind, name, cfg) ?? mappingProblem;
 
   const save = async () => {
-    const problem = validate(kind, name, cfg);
+    const problem = validate(kind, name, cfg) ?? mappingProblem;
     if (problem) { setError(problem); return; }
     setSaving(true);
     try { await onSave(name.trim(), cfg); } catch (e) { setError(e instanceof Error ? e.message : 'Save failed.'); setSaving(false); }
   };
 
   const run = async (action: () => Promise<string>) => {
-    const problem = validate(kind, name, cfg);
+    const problem = validate(kind, name, cfg) ?? mappingProblem;
     if (problem) { setError(problem); return; }
     setError(null); setInfo(null); setBusy(true);
     try { setInfo(await action()); } catch (e) { setError(e instanceof Error ? e.message : 'The request failed.'); } finally { setBusy(false); }
@@ -79,7 +92,9 @@ export function DestinationWizard({ kind, initialName = '', initialConfig, onCan
     return r.message ?? 'Done.';
   };
   const testNow = () => run(async () => outcome(await testUnsavedDestination(apiType, cfg)));
-  const sampleNow = () => run(async () => outcome(await sendSampleToDestination(apiType, effective)));
+  const sampleNow = () => run(async () => outcome(await (payloadKind
+    ? sendSampleToDestination(apiType, cfg, { samplePayload: basePayload, schemaName: schema })
+    : sendSampleToDestination(apiType, effective))));
   const discoverNow = () => run(async () => {
     const found = await discoverColumns(effective);
     setColumns(found);
@@ -120,12 +135,23 @@ export function DestinationWizard({ kind, initialName = '', initialConfig, onCan
     </div>
   );
 
+  const schemaPicker = (
+    <div className="f" style={{ maxWidth: 360, marginBottom: 8 }}>
+      <label htmlFor="dw-map-schema">Document Schema</label>
+      <select id="dw-map-schema" value={schema} onChange={(e) => setActiveSchema(e.target.value)}>
+        {schemas.names.length === 0 && <option value="">No schemas found</option>}
+        {schemas.names.map((n) => <option key={n} value={n}>{n}</option>)}
+      </select>
+      <span className="note">Each document schema has its own mapping. They all use this one connection.</span>
+    </div>
+  );
+
   const sendButton = (label: string) => (
     <button type="button" className="btn pri sm" disabled={busy} onClick={() => { void sampleNow(); }}>{label}</button>
   );
 
   let body;
-  if (step === 0) {
+  if (stepId === 'connection') {
     body = (
       <>
         {nameField}
@@ -208,22 +234,35 @@ export function DestinationWizard({ kind, initialName = '', initialConfig, onCan
         )}
       </>
     );
-  } else if (kind === 'REST API') {
+  } else if (stepId === 'mapping') {
+    body = (
+      <>
+        <div className="bar" style={{ marginBottom: 8 }}>
+          <div>
+            <h3 style={{ margin: 0, fontSize: 14 }}>Field Mapping</h3>
+            <span className="note">Choose what is sent in the {cfg.format} {kind === 'SFTP' ? 'file' : 'payload'} and how each field is named.</span>
+          </div>
+        </div>
+        {schemaPicker}
+        <FieldMapping tree={schemas.tree} rules={rules} format={cfg.format} onChange={setRule} />
+      </>
+    );
+  } else if (stepId === 'preview' && kind === 'REST API') {
     body = (
       <>
         <div className="bar" style={{ marginBottom: 8 }}>
           <div>
             <h3 style={{ margin: 0, fontSize: 14 }}>Payload Preview &amp; Live Dispatch</h3>
-            <span className="note">Generated outbound {cfg.format} payload.</span>
+            <span className="note">Generated outbound {cfg.format} payload, after field mapping.</span>
           </div>
           <span className="sp1" />
           {sendButton('Send Sample Payload')}
         </div>
-        {previewPicker}
-        <div className="code-preview">{samplePayload(cfg.format, preview.fields)}</div>
+        <div className="grid c2">{schemaPicker}{previewPicker}</div>
+        <div className="code-preview">{previewText}</div>
       </>
     );
-  } else if (kind === 'Database') {
+  } else if (stepId === 'dbMapping') {
     body = (
       <>
         <div className="card" style={{ marginBottom: 12, background: 'var(--bg)' }}>
@@ -242,10 +281,11 @@ export function DestinationWizard({ kind, initialName = '', initialConfig, onCan
               <input id="dw-table" type="text" className="mono" value={mcfg.table ?? ''} onChange={(e) => mset('table', e.target.value)} /></div>
           </div>
         </div>
-        <DatabaseMapping fields={schemas.fields} childSources={schemas.childSources} cfg={mcfg} set={mset} columns={columns} busy={busy} onDiscover={() => { void discoverNow(); }} />
+        <DatabaseMapping key={schema} fields={schemas.fields} childSources={schemas.childSources} cfg={mcfg} set={mset} columns={columns} busy={busy} onDiscover={() => { void discoverNow(); }}
+          onDiscoverTable={(table) => discoverColumns({ ...effective, table })} />
       </>
     );
-  } else if (step === 1) {
+  } else if (stepId === 'format') {
     body = (
       <>
         <div className="card" style={{ marginBottom: 14, background: 'var(--bg)' }}>
@@ -286,8 +326,8 @@ export function DestinationWizard({ kind, initialName = '', initialConfig, onCan
           <span className="sp1" />
           {sendButton('Send Sample File')}
         </div>
-        {previewPicker}
-        <div className="code-preview">{samplePayload(cfg.format, preview.fields)}</div>
+        <div className="grid c2">{schemaPicker}{previewPicker}</div>
+        <div className="code-preview">{previewText}</div>
       </>
     );
   }
@@ -304,7 +344,7 @@ export function DestinationWizard({ kind, initialName = '', initialConfig, onCan
           </div>
         </div>
         <div className="dest-tabs" role="tablist" aria-label="Destination steps">
-          {steps.map((label, i) => <button key={label} type="button" role="tab" aria-selected={i === step} onClick={() => goTo(i)}>{label}</button>)}
+          {steps.map((item, i) => <button key={item.id} type="button" role="tab" aria-selected={i === step} onClick={() => goTo(i)}>{item.label}</button>)}
         </div>
         <div style={{ minHeight: 320 }}>{body}</div>
         {info ? <div className="card" style={{ background: 'var(--ok-soft)', borderColor: 'var(--ok)', padding: 10 }} role="status"><span className="pill p-ok">Done</span> {info}</div> : null}

@@ -1,3 +1,5 @@
+import { validateStoredFieldMappings } from './payloadMapping';
+
 export type DestinationKind = 'REST API' | 'Database' | 'SFTP';
 
 export const KIND_TO_API: Record<DestinationKind, { destinationType: string; authMethod: string }> = {
@@ -23,6 +25,8 @@ export function validate(kind: DestinationKind, name: string, cfg: Record<string
     if (!cfg.url.trim()) return 'Enter an endpoint URL.';
     if (cfg.authType === 'OAuth 2.0 Client Credentials' && (!cfg.tokenUrl.trim() || !cfg.clientId.trim())) return 'Enter the OAuth token URL and client ID.';
     try { JSON.parse(cfg.headers || '{}'); } catch { return 'Custom headers must be valid JSON.'; }
+    const mapping = validateStoredFieldMappings(cfg, cfg.format);
+    if (mapping) return mapping;
   }
   if (kind === 'Database') {
     if (!cfg.server.trim()) return 'Enter the server or host.';
@@ -38,6 +42,8 @@ export function validate(kind: DestinationKind, name: string, cfg: Record<string
     if (!cfg.host.trim()) return 'Enter the SFTP host.';
     if (!cfg.username.trim()) return 'Enter the SSH username.';
     if (!cfg.destDir.trim()) return 'Enter the target remote directory.';
+    const mapping = validateStoredFieldMappings(cfg, cfg.format);
+    if (mapping) return mapping;
   }
   return null;
 }
@@ -108,7 +114,28 @@ export function setJsonMapEntry(cfg: Record<string, string>, key: string, entry:
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 export const isIdentifier = (v: string) => IDENTIFIER.test(v);
 
-/** Default column name for an extracted field: words joined in PascalCase, safe for SQL. */
+/**
+ * The column name the server uses for a field (DestinationOperationsService.UniqueColumnName): unsafe characters become "_",
+ * a leading digit gets "F_", at most 60 characters, and a name already in `used` gets "_2", "_3"... Adds the result to `used`.
+ */
+export function uniqueColumnName(field: string, used: Set<string>): string {
+  let name = field.trim().replace(/[^A-Za-z0-9_]+/g, '_').replace(/^_+|_+$/g, '');
+  if (!name || /^[0-9]/.test(name)) name = `F_${name}`;
+  if (name.length > 60) name = name.slice(0, 60);
+  let candidate = name;
+  for (let i = 2; used.has(candidate.toLowerCase()); i++) candidate = `${name}_${i}`;
+  used.add(candidate.toLowerCase());
+  return candidate;
+}
+
+/** The column each field gets in a new table, in field order: the typed name, or the field name made safe. Same rule as the server. */
+export function effectiveColumnNames(fields: string[], typed: Record<string, string>): Record<string, string> {
+  const used = new Set<string>();
+  const byNorm = new Map(Object.entries(typed).filter(([, v]) => v?.trim()).map(([k, v]) => [k.replace(/[^A-Za-z0-9]/g, '').toLowerCase(), v.trim()]));
+  return Object.fromEntries(fields.map((f) => [f, uniqueColumnName(byNorm.get(f.replace(/[^A-Za-z0-9]/g, '').toLowerCase()) ?? f, used)]));
+}
+
+/** PascalCase name, safe for SQL. Used for the default key column of a child table. */
 export function suggestColumn(field: string): string {
   const joined = field.split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join('');
   if (!joined) return 'Field';
@@ -167,14 +194,26 @@ export function readChildTables(cfg: Record<string, string>): Record<string, Chi
 
 const normalizeName = (v: string) => v.replace(/[^A-Za-z0-9]/g, '').toLowerCase();
 
-/** Starting settings for a source, named like ABBYY's automatic tables: after the main table and the schema part. */
+/**
+ * Starting settings for a source, named like ABBYY's automatic tables: after the main table and the schema part.
+ * Every column is listed with a blank name: in Create Tables mode blank means the field's own name (shown as the placeholder),
+ * in Existing Tables mode it means not mapped until a column is chosen.
+ */
 export function defaultChildTable(cfg: Record<string, string>, source: ChildSourceRef): ChildTableSetting {
   return {
     table: `${cfg.table?.trim() || 'Documents'}_${safeTableName(source.name)}`.slice(0, 64),
     keyColumn: suggestColumn(cfg.linkField || 'invoiceNumber'),
-    columnMap: Object.fromEntries(source.columns.map((c) => [c.name, suggestColumn(c.name)])),
+    columnMap: Object.fromEntries(source.columns.map((c) => [c.name, ''])),
     formats: {},
   };
+}
+
+/** The columns a child table writes: in Create Tables mode a blank name is the field name made safe (as the server does). */
+export function childColumnNames(setting: ChildTableSetting, create: boolean): Record<string, string> {
+  const map = setting.columnMap ?? {};
+  if (!create) return Object.fromEntries(Object.entries(map).map(([k, v]) => [k, (v ?? '').trim()]).filter(([, v]) => v));
+  const used = new Set<string>();
+  return Object.fromEntries(Object.entries(map).map(([k, v]) => [k, uniqueColumnName((v ?? '').trim() || k, used)]));
 }
 
 /** Child-table settings for every source of the schema: stored settings where they exist, otherwise the defaults. */
@@ -193,6 +232,7 @@ export function setChildTable(cfg: Record<string, string>, source: string, patch
 /** Returns a message when a child table that will be written is incomplete or unsafe. */
 export function validateChildTables(cfg: Record<string, string>): string | null {
   const tables = new Set<string>();
+  const create = cfg.mode !== 'existing';
   for (const [source, setting] of Object.entries(readChildTables(cfg))) {
     const table = (setting.table ?? '').trim();
     if (!table) continue;
@@ -200,7 +240,10 @@ export function validateChildTables(cfg: Record<string, string>): string | null 
     if (table.toLowerCase() === (cfg.table ?? '').trim().toLowerCase() || tables.has(table.toLowerCase())) return `${source}: use a table name of its own.`;
     tables.add(table.toLowerCase());
     if (!isIdentifier((setting.keyColumn ?? '').trim())) return `${source}: enter a valid key column.`;
-    const columns = Object.values(setting.columnMap ?? {}).map((c) => c.trim()).filter(Boolean);
+    const typed = Object.values(setting.columnMap ?? {}).map((c) => (c ?? '').trim()).filter(Boolean);
+    if (typed.some((c) => !isIdentifier(c))) return `${source}: column names can use letters, numbers and underscores only.`;
+    if (new Set(typed.map((c) => c.toLowerCase())).size !== typed.length) return `${source}: each column name, including the key and item number columns, must be different.`;
+    const columns = Object.values(childColumnNames(setting, create));
     if (columns.length === 0) return `${source}: map at least one field to a column, or clear the table name to skip it.`;
     if (columns.some((c) => !isIdentifier(c))) return `${source}: column names can use letters, numbers and underscores only.`;
     const item = (setting.itemColumn ?? '').trim();

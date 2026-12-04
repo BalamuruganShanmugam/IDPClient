@@ -32,7 +32,7 @@ vi.mock('@syncfusion/ej2-react-grids', async () => {
   };
 });
 
-import { SchemaPackageEditor, readmeTemplate } from '../SchemaPackageEditor';
+import { SchemaPackageEditor } from '../SchemaPackageEditor';
 
 const fileButton = (name: string) => within(screen.getByRole('navigation', { name: 'Package files' })).getByRole('button', { name });
 import { SchemaPackageWorkspacePage } from '../../pages/SchemaPackageWorkspacePage';
@@ -62,9 +62,8 @@ describe('SchemaPackageEditor', () => {
     const files = within(screen.getByRole('navigation', { name: 'Package files' }));
     expect(files.getByRole('button', { name: 'schema.json' })).toHaveAttribute('aria-current', 'true');
     expect(files.getByRole('button', { name: 'classifier.json' })).toBeInTheDocument();
-    expect(files.getByRole('button', { name: 'mappings/destination.json' })).toBeInTheDocument();
-    expect(files.getByRole('button', { name: /^tests\/ \(\d+\)$/ })).toBeInTheDocument();
-    expect(files.getByRole('button', { name: 'README.md' })).toBeInTheDocument();
+    // Export mapping, tests and README are not edited in Administration; destinations carry their own field mapping.
+    for (const name of ['mappings/destination.json', 'README.md', /^tests\//]) expect(files.queryByRole('button', { name })).toBeNull();
     expect(screen.getByRole('region', { name: 'Schema editor' }).textContent).not.toMatch(/manifest\.json|validation\.json|mapping\.json|packages\//);
     expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Field Name', 'Display Name', 'Field Type', 'Required', 'Confidence %', 'Field Aliases', 'Actions']);
   });
@@ -81,30 +80,6 @@ describe('SchemaPackageEditor', () => {
   it('does not offer Reset for a custom schema', async () => {
     await open(vi.fn(), 'receipt-processing');
     expect(screen.getByRole('button', { name: 'Reset to default' })).toBeDisabled();
-  });
-
-  it('opens README.md as Markdown text with the tuning note, saves it, and opens tests in the tests editor', async () => {
-    await open();
-    const files = within(screen.getByRole('navigation', { name: 'Package files' }));
-    fireEvent.click(files.getByRole('button', { name: 'README.md' }));
-    expect(await screen.findByRole('heading', { name: 'README.md' })).toBeInTheDocument();
-    expect(screen.getByText('Tuning notes for whoever maintains this schema next.')).toBeInTheDocument();
-    const readme = screen.getByRole('textbox', { name: 'README' });
-    expect(readme).toHaveValue('# invoice-processing\n\nThis is the README for invoice-processing.');
-    expect(screen.queryByRole('textbox', { name: 'JSON editor' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Visual' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
-    fireEvent.change(readme, { target: { value: '# Invoice\n\nKeep INV- numbers.' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-    await waitFor(() => expect(server.callsTo('PUT', /\/invoice-processing\/readme$/)).toHaveLength(1));
-    expect(server.callsTo('PUT', /\/readme$/)[0].body).toBe('# Invoice\n\nKeep INV- numbers.');
-    fireEvent.click(files.getByRole('button', { name: /^tests\// }));
-    expect(await screen.findByRole('region', { name: 'Tests' })).toBeInTheDocument();
-  });
-
-  it('starts an empty README.md from the Bold IDP pack template: tuning guide for prebuilt, a prompt for custom', () => {
-    expect(readmeTemplate('Invoice', true)).toBe('# Invoice\n\nPrebuilt schema shipped with Bold IDP.\n\n## How to tune it\n- Add or rename fields in schema.json.\n- Add keywords and patterns in classifier.json when documents are missed.\n- Keep the example tests passing before you publish a change.\n');
-    expect(readmeTemplate('Vendor Statement', false)).toBe('# Vendor Statement\n\nDescribe how this schema should be tuned.\n');
   });
 
   it('loads schema content from package details endpoint only', async () => {
@@ -290,146 +265,6 @@ describe('SchemaPackageEditor', () => {
     expect(saved.fields[0].confidenceThreshold).toBe(80);
   });
 
-  describe('mappings/destination.json', () => {
-    async function openMapping() {
-      const onClose = await open();
-      fireEvent.click(fileButton('mappings/destination.json'));
-      await screen.findByRole('region', { name: 'Destination mapping' });
-      return onClose;
-    }
-    const grid = () => screen.getByRole('grid', { name: 'Destination mapping grid' });
-
-    it('shows the destination, an empty mapping table and the unmapped required fields', async () => {
-      await openMapping();
-      expect(screen.getByRole('heading', { name: 'Export mapping' })).toBeInTheDocument();
-      expect(fileButton('mappings/destination.json')).toHaveAttribute('aria-current', 'true');
-      expect(screen.getByRole('combobox', { name: 'Destination' })).toHaveValue('CustomApi');
-      expect(within(grid()).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Schema field', 'Target field', 'Transform', 'Actions']);
-      expect(within(grid()).getByText(/No mappings yet\./)).toBeInTheDocument();
-      expect(screen.getByText(/Required fields not mapped:/)).toHaveTextContent('invoiceNumber, invoiceDate');
-    });
-
-    it('fills an example mapping for the document type with only the fields the schema has', async () => {
-      await openMapping();
-      fireEvent.click(screen.getByRole('button', { name: 'Use example mapping' }));
-      expect(screen.getByRole('combobox', { name: 'Destination' })).toHaveValue('SAP');
-      expect(screen.getByLabelText('Schema field 1')).toHaveValue('invoiceNumber');
-      expect(screen.getByLabelText('Target field 1')).toHaveValue('REF_DOC_NO');
-      expect(screen.getByLabelText('Schema field 2')).toHaveValue('invoiceDate');
-      expect(screen.getByLabelText('Target field 2')).toHaveValue('DOC_DATE');
-      expect(screen.getByLabelText('Transform 2')).toHaveValue('dateISO');
-      expect(screen.getByText('All required fields are mapped.')).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Use example mapping' })).toBeNull();
-    });
-
-    it('adds, edits and deletes mappings, then saves them in the server shape with If-Match', async () => {
-      await openMapping();
-      fireEvent.change(screen.getByRole('combobox', { name: 'Destination' }), { target: { value: 'SAP' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Add mapping' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Add mapping' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Add mapping' }));
-      expect(screen.getByLabelText('Schema field 1')).toHaveValue('invoiceNumber');
-      expect(screen.getByLabelText('Schema field 2')).toHaveValue('invoiceDate');
-      fireEvent.change(screen.getByLabelText('Target field 1'), { target: { value: 'REF_DOC_NO' } });
-      fireEvent.change(screen.getByLabelText('Target field 2'), { target: { value: 'DOC_DATE' } });
-      fireEvent.change(screen.getByLabelText('Transform 2'), { target: { value: 'dateISO' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Delete mapping 3' }));
-      expect(within(grid()).getAllByRole('row')).toHaveLength(3);
-      expect(screen.getByText('All required fields are mapped.')).toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-      await waitFor(() => expect(server.callsTo('PUT', /\/invoice-processing\/mapping$/)).toHaveLength(1));
-      const put = server.callsTo('PUT', /\/mapping$/)[0];
-      expect(put.headers['If-Match'] ?? put.headers['if-match']).toBe('"1"');
-      expect(put.body).toMatchObject({
-        destination: 'SAP',
-        entries: [
-          { schemaField: 'invoiceNumber', targetField: 'REF_DOC_NO', transform: 'none' },
-          { schemaField: 'invoiceDate', targetField: 'DOC_DATE', transform: 'dateISO' },
-        ],
-      });
-      expect(await screen.findByRole('status')).toHaveTextContent('Export mapping saved. Package version is now');
-    });
-
-    it('blocks saving a mapping without a target field or with a repeated target', async () => {
-      await openMapping();
-      fireEvent.click(screen.getByRole('button', { name: 'Add mapping' }));
-      expect(screen.getByLabelText('Target field 1')).toHaveAttribute('aria-invalid', 'true');
-      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-      expect(await screen.findByRole('alert')).toHaveTextContent('Every mapping needs a schema field and a target field.');
-      fireEvent.change(screen.getByLabelText('Target field 1'), { target: { value: 'ref' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Add mapping' }));
-      fireEvent.change(screen.getByLabelText('Target field 2'), { target: { value: 'ref' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-      expect(await screen.findByRole('alert')).toHaveTextContent('Each target field can be used only once.');
-      expect(server.callsTo('PUT', /mapping$/)).toHaveLength(0);
-    });
-
-    it('reads an existing mappings list and keeps unknown keys on save', async () => {
-      await openMapping();
-      fireEvent.click(screen.getByRole('button', { name: 'JSON' }));
-      fireEvent.change(screen.getByLabelText('JSON editor'), { target: { value: '{"legacyFlag":true,"apiConfiguration":{"endpointUrl":"https://api.example.com"},"mappings":[{"schemaFieldName":"invoiceNumber","apiFieldName":"DocumentNumber","transform":"None"}]}' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Visual' }));
-      expect(screen.getByLabelText('Target field 1')).toHaveValue('DocumentNumber');
-      fireEvent.change(screen.getByLabelText('Transform 1'), { target: { value: 'uppercase' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-      await waitFor(() => expect(server.callsTo('PUT', /mapping$/)).toHaveLength(1));
-      const body = server.callsTo('PUT', /mapping$/)[0].body as Record<string, unknown>;
-      expect(body).toMatchObject({ legacyFlag: true, apiConfiguration: { endpointUrl: 'https://api.example.com' }, destination: 'CustomApi', entries: [{ schemaField: 'invoiceNumber', targetField: 'DocumentNumber', transform: 'uppercase' }] });
-      expect(body.mappings).toBeUndefined();
-    });
-
-    it('protects unsaved mapping changes on Cancel', async () => {
-      const onClose = await openMapping();
-      fireEvent.click(screen.getByRole('button', { name: 'Add mapping' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-      expect(screen.getByRole('alertdialog', { name: 'Discard changes dialog' })).toBeInTheDocument();
-      expect(onClose).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('tests/', () => {
-    async function openTests() {
-      await open();
-      fireEvent.click(within(screen.getByRole('navigation', { name: 'Package files' })).getByRole('button', { name: /^tests\// }));
-      await screen.findByRole('region', { name: 'Tests' });
-    }
-
-    it('adds a test, runs it against the schema and saves it as a test definition', async () => {
-      await openTests();
-      expect(screen.getByText('No tests yet.')).toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: 'Add test' }));
-      expect(screen.getByLabelText('Sample file 1')).toHaveValue('sample_01.pdf');
-      fireEvent.change(screen.getByLabelText('Expected JSON 1'), { target: { value: '{"fields":{"invoiceNumber":"INV-1","unknownField":1}}' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Run tests' }));
-      expect(screen.getByRole('status', { name: 'Result for test 1' })).toHaveTextContent('Fail');
-      expect(screen.getByRole('status', { name: 'Result for test 1' })).toHaveTextContent('Unknown field: unknownField.');
-      fireEvent.change(screen.getByLabelText('Expected JSON 1'), { target: { value: '{"fields":{"invoiceNumber":"INV-1","invoiceDate":"2026-09-12"}}' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Run tests' }));
-      expect(screen.getByRole('status', { name: 'Result for test 1' })).toHaveTextContent('Pass');
-      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-      await waitFor(() => expect(server.callsTo('PUT', /\/invoice-processing\/test-assets$/)).toHaveLength(1));
-      const body = server.callsTo('PUT', /test-assets$/)[0].body as Array<Record<string, unknown>>;
-      expect(body).toHaveLength(1);
-      expect(body[0]).toMatchObject({ sampleFile: 'sample_01.pdf', expectedFields: ['invoiceNumber', 'invoiceDate'], expectedJson: '{"fields":{"invoiceNumber":"INV-1","invoiceDate":"2026-09-12"}}' });
-      expect(await screen.findByText(/Tests saved\./)).toBeInTheDocument();
-    });
-
-    it('blocks saving invalid expected JSON or a missing sample file name, and deletes tests', async () => {
-      await openTests();
-      fireEvent.click(screen.getByRole('button', { name: 'Add test' }));
-      fireEvent.change(screen.getByLabelText('Expected JSON 1'), { target: { value: '{ not json' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-      expect(await screen.findByRole('alert')).toHaveTextContent('is not a valid JSON object.');
-      fireEvent.change(screen.getByLabelText('Expected JSON 1'), { target: { value: '{}' } });
-      fireEvent.change(screen.getByLabelText('Sample file 1'), { target: { value: '' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-      expect(await screen.findByRole('alert')).toHaveTextContent('Every test needs a sample file name.');
-      expect(server.callsTo('PUT', /test-assets$/)).toHaveLength(0);
-      fireEvent.click(screen.getByRole('button', { name: 'Delete test 1' }));
-      expect(screen.getByText('No tests yet.')).toBeInTheDocument();
-    });
-  });
-
   describe('classifier tab', () => {
     async function openClassifier() {
       const onClose = await open();
@@ -550,7 +385,7 @@ describe('SchemaPackageEditor', () => {
     it('lists only the pack files: no General or Validation entry and no tab bar', async () => {
       await open();
       const files = within(screen.getByRole('navigation', { name: 'Package files' }));
-      expect(files.getAllByRole('button').map((b) => b.textContent)).toEqual(['schema.json', 'classifier.json', 'mappings/destination.json', expect.stringMatching(/^tests\/ \(\d+\)$/), 'README.md']);
+      expect(files.getAllByRole('button').map((b) => b.textContent)).toEqual(['schema.json', 'classifier.json']);
       for (const name of ['General', 'Validation']) expect(files.queryByRole('button', { name })).toBeNull();
       expect(screen.queryByRole('tablist')).toBeNull();
     });

@@ -10,13 +10,10 @@ import { getSchemaDisplayName, getSourceLabel, getVersionLabel } from '../catalo
 import { ClassifierEditorPanel, validateClassifier, withClassifierDefaults, type ClassifierContent, type ClassifierSchemaField } from './components/ClassifierEditorPanel';
 import { generateDisplayName } from './fieldDefaults';
 import { SchemaRulesSection, validateSchemaRules } from './components/SchemaRulesSection';
-import { DestinationMappingPanel, validateDestinationMapping } from './components/DestinationMappingPanel';
-import { TestsPanel, validateTests } from './components/TestsPanel';
 import { ClassifierAdvancedRules, validateAdvancedRules } from './components/ClassifierAdvancedRules';
 import { KeywordsInput } from './components/KeywordsInput';
 import { AddFieldDialog } from './components/AddFieldDialog';
 import { EMPTY_FIELD_FORM, FIELD_TYPE_LABELS, childFieldsFromForm, defaultChildrenFor, defaultFieldName, fieldTypeOptions, isContainerType, isValidFieldName, normalizeField, normalizeFieldType, toKeywords, validateSchemaFields, withDisplayOrder, type FieldContext, type FieldFormState } from './schemaFieldModel';
-import { mappingFields } from './schemaFieldPaths';
 import { addField as addFieldAt, fieldKey, getField, moveField, namePath, removeField as removeFieldAt, siblingsOf, updateField as updateFieldAt, type FieldPath } from './schemaFieldTree';
 
 type Banner = { tone: 'error' | 'success' | 'warning'; text: string } | null;
@@ -30,24 +27,15 @@ function contextFor(parentType: string | null): FieldContext {
 }
 
 // Schema.md: the designer tabs. Each editable tab saves one part of the package; the internal file names are never shown.
-type DesignerTab = 'Fields' | 'Classification' | 'Settings' | 'Tests' | 'README';
-const TABS: ReadonlyArray<{ tab: DesignerTab; kind: ArtifactKind | null; saved: string }> = [
+// The package's export mapping, tests and README are not edited here: destinations carry their own field mapping
+// (Integrations > Destinations), and the server keeps whatever the package already holds.
+type DesignerTab = 'Fields' | 'Classification';
+const ALL_TABS: ReadonlyArray<{ tab: DesignerTab; kind: ArtifactKind | null; saved: string }> = [
   { tab: 'Fields', kind: 'schema', saved: 'Fields' },
   { tab: 'Classification', kind: 'classifier', saved: 'Classification' },
-  { tab: 'Settings', kind: 'mapping', saved: 'Export mapping' },
 ];
-// Tests and README are opened from the package file tree only; they have no tab of their own.
-const FILE_NAV_ONLY: ReadonlyArray<{ tab: DesignerTab; kind: ArtifactKind | null; saved: string }> = [
-  { tab: 'Tests', kind: 'test-assets', saved: 'Tests' },
-  { tab: 'README', kind: 'readme', saved: 'README' },
-];
-const ALL_TABS = [...TABS, ...FILE_NAV_ONLY];
 /** How long a "saved" message stays visible. */
 export const SUCCESS_BANNER_TIMEOUT_MS = 3000;
-/** Starting README.md for a pack that has none, as in Bold_IDP.html: prebuilt packs get the tuning guide, custom ones a prompt. */
-export const readmeTemplate = (name: string, prebuilt: boolean) => (prebuilt
-  ? `# ${name}\n\nPrebuilt schema shipped with Bold IDP.\n\n## How to tune it\n- Add or rename fields in schema.json.\n- Add keywords and patterns in classifier.json when documents are missed.\n- Keep the example tests passing before you publish a change.\n`
-  : `# ${name}\n\nDescribe how this schema should be tuned.\n`);
 const savedLabel = (kind: ArtifactKind) => ALL_TABS.find((item) => item.kind === kind)?.saved ?? 'Changes';
 
 
@@ -135,24 +123,12 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
           case 'validation':
             content = pkg.validation;
             break;
-          case 'mapping':
-            content = pkg.mapping;
-            break;
-          case 'readme':
-            content = pkg.readme;
-            break;
-          case 'test-assets':
-            content = pkg.testAssets;
-            break;
         }
         // An artifact the package does not carry yet is an empty document, not an endless "Loading".
-        if (content == null) content = next === 'mapping' || next === 'test-assets' ? [] : next === 'readme' ? '' : {};
-        // README.md is Markdown text. An empty one starts from the pack template; that is an edit until saved.
-        const readmeText = next === 'readme' ? (typeof content === 'string' ? content : '') : '';
-        if (next === 'readme') content = readmeText || readmeTemplate(getSchemaDisplayName(pkg), pkg.source === 'System');
+        if (content == null) content = {};
         setContent(content as SchemaArtifactContent | Record<string, unknown> | null);
         const text = serialize(content);
-        setOriginal(next === 'readme' ? readmeText : text);
+        setOriginal(text);
         setJsonText(text);
       }
     } catch (error) {
@@ -182,13 +158,6 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
     const list = (pkg?.schema as SchemaArtifactContent | undefined)?.fields;
     return Array.isArray(list) ? list.filter((field) => String(field.name ?? '').trim()).map((field) => ({ name: String(field.name).trim(), displayName: typeof field.displayName === 'string' ? field.displayName : undefined, type: field.type, required: field.required })) : [];
   }, [pkg]);
-
-  // FR-7D.6: mappings name top-level fields and group members by path (tables map whole).
-  const savedSchemaFields: SchemaFieldRecord[] = useMemo(() => {
-    const list = (pkg?.schema as SchemaArtifactContent | undefined)?.fields;
-    return Array.isArray(list) ? list : [];
-  }, [pkg]);
-  const mappingSchemaFields = useMemo(() => mappingFields(savedSchemaFields), [savedSchemaFields]);
 
   function setFields(next: SchemaFieldRecord[]) {
     if (!content) return;
@@ -319,8 +288,7 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
     const nextKind = ALL_TABS.find((item) => item.tab === next)?.kind ?? null;
     setShowAddField(false);
     setNewField(EMPTY_FIELD_FORM);
-    // README is a plain text file, so it opens in the text editor only.
-    setMode(next === 'README' ? 'json' : 'visual');
+    setMode('visual');
     setTab(next);
     if (nextKind && nextKind !== kind) setKind(nextKind);
     else if (dirty) void loadArtifact(kind);
@@ -344,14 +312,6 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
       const summary = [...validateClassifier(payload, classifierSchemaFields).summary, ...validateAdvancedRules(payload)];
       if (summary.length > 0) { setBanner({ tone: 'error', text: `Fix the classifier settings before saving. ${summary.join(' ')}` }); return; }
       payload = withClassifierDefaults(payload, classifierSchemaFields);
-    }
-    if (kind === 'mapping') {
-      const summary = validateDestinationMapping(payload, mappingSchemaFields);
-      if (summary.length > 0) { setBanner({ tone: 'error', text: `Fix the export mapping before saving. ${summary.join(' ')}` }); return; }
-    }
-    if (kind === 'test-assets') {
-      const summary = validateTests(payload);
-      if (summary.length > 0) { setBanner({ tone: 'error', text: `Fix the tests before saving. ${summary.join(' ')}` }); return; }
     }
     setSaving(true);
     setBanner(null);
@@ -553,9 +513,6 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
           {[
             { tab: 'Fields' as const, label: 'schema.json' },
             { tab: 'Classification' as const, label: 'classifier.json' },
-            { tab: 'Settings' as const, label: 'mappings/destination.json' },
-            { tab: 'Tests' as const, label: `tests/ (${Array.isArray(pkg.testAssets) ? pkg.testAssets.length : 0})` },
-            { tab: 'README' as const, label: 'README.md' },
           ].map((file) => {
             const active = tab === file.tab;
             return (
@@ -576,23 +533,15 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
           {tabKind && (
             <>
           <div className="schema-editor__panel-head">
-            <h2>{kind === 'schema' ? 'Fields and rules' : kind === 'mapping' ? 'Export mapping' : kind === 'classifier' ? 'Classifier' : tab === 'README' ? 'README.md' : tab}</h2>
-            {kind !== 'readme' && (
-              <div role="group" aria-label="Editor view" className="schema-editor__toggle">
-                <ButtonComponent type="button" cssClass={mode === 'visual' ? 'e-primary' : 'e-outline'} onClick={() => switchMode('visual')}>Visual</ButtonComponent>
-                <ButtonComponent type="button" cssClass={mode === 'json' ? 'e-primary' : 'e-outline'} onClick={() => switchMode('json')}>JSON</ButtonComponent>
-              </div>
-            )}
+            <h2>{kind === 'schema' ? 'Fields and rules' : kind === 'classifier' ? 'Classifier' : tab}</h2>
+            <div role="group" aria-label="Editor view" className="schema-editor__toggle">
+              <ButtonComponent type="button" cssClass={mode === 'visual' ? 'e-primary' : 'e-outline'} onClick={() => switchMode('visual')}>Visual</ButtonComponent>
+              <ButtonComponent type="button" cssClass={mode === 'json' ? 'e-primary' : 'e-outline'} onClick={() => switchMode('json')}>JSON</ButtonComponent>
+            </div>
           </div>
 
           {content === null && !banner && <p>Loading file…</p>}
-          {content !== null && kind === 'readme' && (
-            <>
-              <p className="note" style={{ margin: '0 0 8px' }}>Tuning notes for whoever maintains this schema next.</p>
-              <textarea aria-label="README" rows={16} className="mono" style={{ width: '100%', border: '1px solid #e1e8f0', background: '#f4f7fb', borderRadius: 8, padding: 10, boxSizing: 'border-box', resize: 'vertical' }} spellCheck={false} value={jsonText} onChange={(event) => setJsonText(event.target.value)} />
-            </>
-          )}
-          {content !== null && mode === 'json' && kind !== 'readme' && (
+          {content !== null && mode === 'json' && (
             <textarea aria-label="JSON editor" className="mono schema-editor__json" spellCheck={false} readOnly={false} value={jsonText} onChange={(event) => setJsonText(event.target.value)} />
           )}
           {content !== null && mode === 'visual' && kind === 'schema' && (
@@ -625,12 +574,6 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
               <ClassifierEditorPanel content={content as ClassifierContent} schemaFields={classifierSchemaFields} editable={canSave} onChange={(next) => setContent(next)} />
               <ClassifierAdvancedRules content={content} documentType={pkg.documentType || getSchemaDisplayName(pkg)} editable={canSave} onChange={(next) => setContent(next)} />
             </>
-          )}
-          {content !== null && mode === 'visual' && kind === 'mapping' && (
-            <DestinationMappingPanel content={content} schemaFields={mappingSchemaFields} documentType={pkg.documentType || getSchemaDisplayName(pkg)} editable={canSave} onChange={(next) => setContent(next)} />
-          )}
-          {content !== null && mode === 'visual' && kind === 'test-assets' && (
-            <TestsPanel content={content} schemaFields={classifierSchemaFields} documentType={pkg.documentType || getSchemaDisplayName(pkg)} editable={canSave} onChange={(next) => setContent(next as unknown as Record<string, unknown>)} />
           )}
             </>
           )}

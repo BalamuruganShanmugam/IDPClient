@@ -4,14 +4,13 @@ import { SplitterComponent, PanesDirective, PaneDirective } from '@syncfusion/ej
 import { TabComponent, TabItemDirective, TabItemsDirective } from '@syncfusion/ej2-react-navigations';
 import { TreeViewComponent } from '@syncfusion/ej2-react-navigations';
 import { getCapabilityNotice } from '../futureCompatibility/capabilityService';
-import { classifierDesignerMock, mappingDesignerMock, readmeDesignerMock, schemaDesignerMock, schemaWorkspaceMock, testAssetDesignerMock } from './mocks/schemaWorkspaceMock';
+import { classifierDesignerMock, mappingDesignerMock, schemaDesignerMock, schemaWorkspaceMock, testAssetDesignerMock } from './mocks/schemaWorkspaceMock';
 import { useWorkspaceProtection } from './WorkspaceProtection';
 import type { ArtifactModel } from './models';
 import { SchemaDefinitionDesigner } from './components/SchemaDefinitionDesigner';
 import { ClassifierDefinitionDesigner } from './components/ClassifierDefinitionDesigner';
 import { MappingRegistryDesigner } from './components/MappingRegistryDesigner';
 import { TestAssetDesigner } from './components/TestAssetDesigner';
-import { ReadmeDesigner } from './components/ReadmeDesigner';
 import { GovernanceSummaryPanel } from './components/GovernanceSummaryPanel';
 import { DuplicatePackageDialog } from '../catalog/components/DuplicatePackageDialog';
 import { PackageExportShell } from '../catalog/components/PackageExportShell';
@@ -111,8 +110,6 @@ export function SchemaPackageWorkspacePage() {
                           <MappingRegistryDesigner state={mappingDesignerMock} />
                         ) : artifact.id === 'invoice-tests.json' ? (
                           <TestAssetDesigner state={testAssetDesignerMock} />
-                        ) : artifact.id === 'README.md' ? (
-                          <ReadmeDesigner state={readmeDesignerMock} />
                         ) : (
                           <>
                             <p>{artifact.type === 'Unknown' ? 'Read Only Mode' : 'Placeholder View'}</p>

@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { DatabaseMapping } from './DatabaseMapping';
-import { defaultsFor, mappingView, setMappingKey, readMappings, suggestColumn, validate, validateColumnNames } from './destinationConfig';
+import { defaultsFor, effectiveColumnNames, mappingView, setMappingKey, readMappings, uniqueColumnName, validate, validateColumnNames } from './destinationConfig';
 
 function Harness({ mode }: { mode: 'create' | 'existing' }) {
   const [cfg, setCfg] = useState<Record<string, string>>({ ...defaultsFor('Database'), mode });
@@ -51,12 +51,25 @@ describe('DatabaseMapping', () => {
 });
 
 describe('new table column names', () => {
-  it('suggests a safe name, lets the user override it', async () => {
-    expect(suggestColumn('Invoice No')).toBe('InvoiceNo');
-    expect(suggestColumn('invoiceNumber')).toBe('InvoiceNumber');
+  it('uses the server rule for default names: unsafe characters become _, a leading digit gets F_, repeats get _2', () => {
+    const used = new Set<string>();
+    expect(uniqueColumnName('Invoice Number', used)).toBe('Invoice_Number');
+    expect(uniqueColumnName('Amount (2)', used)).toBe('Amount_2');
+    expect(uniqueColumnName('Invoice-Number', used)).toBe('Invoice_Number_2');
+    expect(uniqueColumnName('1st', used)).toBe('F_1st');
+    expect(effectiveColumnNames(['invoiceNumber', 'vendorName'], { vendorName: 'invoiceNumber' })).toEqual({ invoiceNumber: 'invoiceNumber', vendorName: 'invoiceNumber_2' });
+  });
+
+  it('shows the default name as the placeholder (no suggested column), lets the user override it, and offers a format', async () => {
     render(<Harness mode="create" />);
-    await userEvent.type(screen.getByLabelText('Column name for invoiceNumber'), 'INV_NO');
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Extracted Field', 'Column Name', 'Format']);
+    const input = screen.getByLabelText('Column name for invoiceNumber') as HTMLInputElement;
+    expect(input.value).toBe('');
+    expect(input.placeholder).toBe('invoiceNumber');
+    await userEvent.type(input, 'INV_NO');
     expect(JSON.parse(cfgOf().columnNames).invoiceNumber).toBe('INV_NO');
+    await userEvent.selectOptions(screen.getByLabelText('Format for totalAmount'), 'number:2');
+    expect(JSON.parse(cfgOf().columnFormats)).toEqual({ totalAmount: 'number:2' });
   });
 
   it('rejects unsafe or repeated column names', () => {
