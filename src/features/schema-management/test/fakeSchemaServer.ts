@@ -15,6 +15,10 @@ export function installFakeSchemaServer() {
   const calls: RecordedCall[] = [];
   let validateResponse: unknown = null;
   let forced: { match: RegExp; method: string; status: number; message: string } | null = null;
+  // Schema change preview, save outcome and reprocessing list, set per test.
+  const impacts: Record<string, (notRenamed: string[]) => unknown> = {};
+  const saveOutcomes: Record<string, { destinations: number; documents: number }> = {};
+  let reprocessing: unknown[] = [];
 
   const cap = (action: string) => action.charAt(0).toUpperCase() + action.slice(1);
   const withCounts = (item: SchemaPackageDto) => {
@@ -81,6 +85,12 @@ export function installFakeSchemaServer() {
       return json(failure.status, { title: 'Request rejected', detail: failure.message });
     }
     const root = '/api/v1/schema-packages';
+    if (path === `${root}/reprocessing` && method === 'GET') return json(200, reprocessing);
+    const impactMatch = path.match(/^\/api\/v1\/schema-packages\/([^/]+)\/schema\/impact$/);
+    if (impactMatch && method === 'POST') {
+      const preview = impacts[decodeURIComponent(impactMatch[1])];
+      return preview ? json(200, preview(url.searchParams.getAll('notRenamed'))) : json(404, { title: 'Not found', detail: 'No impact preview.' });
+    }
     if (path === root && method === 'GET') {
       const search = (url.searchParams.get('search') ?? '').toLowerCase();
       const includeArchived = url.searchParams.get('includeArchived') === 'true';
@@ -151,7 +161,8 @@ export function installFakeSchemaServer() {
         }
         artifacts[`${target.packageId}/${artifact}`] = body;
         bumpVersionAndPackage(target);
-        return json(204, null, { ETag: etagOf(target.packageId) });
+        const outcome = artifact === 'schema' ? saveOutcomes[target.packageId] : undefined;
+        return json(204, null, { ETag: etagOf(target.packageId), ...(outcome ? { 'X-Destinations-Updated': String(outcome.destinations), 'X-Documents-Reprocessing': String(outcome.documents) } : {}) });
       }
       if (action === '/validate' && method === 'POST' && validateResponse !== null) return json(200, validateResponse);
       if (action === '/duplicate' && method === 'POST') {
@@ -175,6 +186,11 @@ export function installFakeSchemaServer() {
     rejectFieldInUse(packageId: string, messages: string[]) { inUse[packageId] = messages; },
     requireBreakingConfirmation(packageId: string, changes: string[]) { breakingChanges[packageId] = changes; },
     bumpVersion(packageId: string) { versions[packageId] = (versions[packageId] ?? 1) + 1; },
+    previewSchemaChanges(packageId: string, preview: (notRenamed: string[]) => unknown, outcome?: { destinations: number; documents: number }) {
+      impacts[packageId] = preview;
+      if (outcome) saveOutcomes[packageId] = outcome;
+    },
+    setReprocessing(items: unknown[]) { reprocessing = items; },
     restore() { spy.mockRestore(); },
   };
 }

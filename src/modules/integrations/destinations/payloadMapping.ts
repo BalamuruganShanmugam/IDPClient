@@ -10,6 +10,7 @@
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 export type JsonObject = { [key: string]: Json };
 
+/** A field's outbound name and whether it is left out. Values are sent as reviewed (older saved rules may still carry a format; it is ignored). */
 export type FieldRule = { name?: string; format?: string; exclude?: boolean };
 export type FieldRules = Record<string, FieldRule>;
 
@@ -57,7 +58,6 @@ export function setFieldRule(cfg: Record<string, string>, schema: string, path: 
   const next: FieldRule = { ...rules[path], ...patch };
   const clean: FieldRule = {};
   if (next.name?.trim()) clean.name = next.name;
-  if (next.format) clean.format = next.format;
   if (next.exclude) clean.exclude = true;
   if (Object.keys(clean).length) rules[path] = clean; else delete rules[path];
   if (Object.keys(rules).length) all[schema] = rules; else delete all[schema];
@@ -82,58 +82,15 @@ function mapObject(obj: JsonObject, prefix: string, rules: FieldRules): JsonObje
     const name = rule?.name?.trim() || key;
     let target = name;
     for (let i = 2; target in out; i++) target = `${name}_${i}`;
-    out[target] = mapValue(value, path, rule?.format, rules);
+    out[target] = mapValue(value, path, rules);
   }
   return out;
 }
 
-function mapValue(value: Json, path: string, format: string | undefined, rules: FieldRules): Json {
-  if (Array.isArray(value)) return value.map((v) => mapValue(v, path, format, rules));
+function mapValue(value: Json, path: string, rules: FieldRules): Json {
+  if (Array.isArray(value)) return value.map((v) => mapValue(v, path, rules));
   if (value !== null && typeof value === 'object') return mapObject(value, path, rules);
-  return value === null ? null : formatValue(String(value), format);
-}
-
-/* ---------- value formats (mirrors FieldFormatter on the server) ---------- */
-
-const pad = (n: number, len = 2) => String(n).padStart(len, '0');
-
-function parseDate(text: string): Date | null {
-  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2}))?)?/.exec(text.trim());
-  if (iso) return new Date(+iso[1], +iso[2] - 1, +iso[3], +(iso[4] ?? 0), +(iso[5] ?? 0), +(iso[6] ?? 0));
-  const ms = Date.parse(text);
-  return Number.isNaN(ms) ? null : new Date(ms);
-}
-
-function formatDate(d: Date, pattern: string): string {
-  const parts: Record<string, string> = {
-    yyyy: String(d.getFullYear()), yy: pad(d.getFullYear() % 100), MM: pad(d.getMonth() + 1), M: String(d.getMonth() + 1),
-    dd: pad(d.getDate()), d: String(d.getDate()), HH: pad(d.getHours()), H: String(d.getHours()), mm: pad(d.getMinutes()), ss: pad(d.getSeconds()),
-  };
-  return pattern.replace(/yyyy|yy|MM|M|dd|d|HH|H|mm|ss/g, (t) => parts[t]);
-}
-
-export function formatValue(text: string, format?: string): string {
-  if (!format) return text;
-  const number = /^number:(\d+)$/i.exec(format);
-  if (number) {
-    const places = Number(number[1]);
-    const cleaned = text.replace(/,/g, '').replace(/^[^\d+.-]+/, '').trim();
-    if (places > 10 || cleaned === '' || !/^[+-]?(\d+\.?\d*|\.\d+)$/.test(cleaned)) return text;
-    const n = Number(cleaned);
-    const factor = 10 ** places;
-    const rounded = (Math.sign(n) * Math.round(Math.abs(n) * factor + Number.EPSILON)) / factor;
-    return rounded.toFixed(places);
-  }
-  if (/^date:/i.test(format)) {
-    const d = parseDate(text);
-    return d ? formatDate(d, format.slice(5)) : text;
-  }
-  switch (format.toLowerCase()) {
-    case 'upper': return text.toUpperCase();
-    case 'lower': return text.toLowerCase();
-    case 'trim': return text.trim();
-    default: return text;
-  }
+  return value;
 }
 
 /* ---------- preview data ---------- */
@@ -182,6 +139,29 @@ export function flattenPayload(payload: JsonObject): [string, string][] {
   return cells;
 }
 
+/**
+ * The workbook the server writes (DocumentDataExport.Sheets): a Document sheet of Field / Value rows (group members as Group.Field)
+ * and one sheet per table, with its column headers and one row per table row.
+ */
+export function workbookSheets(payload: JsonObject): { name: string; rows: string[][] }[] {
+  const values: string[][] = [['Field', 'Value']];
+  const tables: { name: string; rows: string[][] }[] = [];
+  const text = (v: Json) => (v === null || typeof v === 'object' ? '' : String(v));
+  const walk = (node: JsonObject, prefix: string) => Object.entries(node).forEach(([key, value]) => {
+    const path = prefix ? `${prefix}.${key}` : key;
+    if (Array.isArray(value)) {
+      if (value.every((r) => r !== null && typeof r === 'object' && !Array.isArray(r))) {
+        const rows = value as JsonObject[];
+        const columns = [...new Set(rows.flatMap((r) => Object.keys(r)))];
+        tables.push({ name: key, rows: [columns, ...rows.map((r) => columns.map((c) => text(r[c] ?? null)))] });
+      } else values.push([path, value.map(text).join('; ')]);
+    } else if (value !== null && typeof value === 'object') walk(value, path);
+    else values.push([path, text(value)]);
+  });
+  walk(payload, '');
+  return [{ name: 'Document', rows: values }, ...tables];
+}
+
 const csvCell = (v: string) => `"${(v.length > 0 && '=+-@\t\r'.includes(v[0]) ? `'${v}` : v).replace(/"/g, '""')}"`;
 
 export function renderPayload(format: string, payload: JsonObject, fileName = 'Document.xlsx'): string {
@@ -192,7 +172,9 @@ export function renderPayload(format: string, payload: JsonObject, fileName = 'D
   }
   if (format === 'Excel') {
     const rule = '-'.repeat(60);
-    return `[Microsoft Excel OpenXML Workbook (.xlsx) Preview]\n${rule}\nWorkbook: ${fileName}\nSheet 1: "Document"\n  | Field | Value |\n${flattenPayload(payload).map(([k, v]) => `  | ${k} | ${v} |`).join('\n')}\n${rule}`;
+    const sheets = workbookSheets(payload);
+    const body = sheets.map((sheet, i) => `Sheet ${i + 1}: "${sheet.name}"\n${sheet.rows.map((r) => `  | ${r.join(' | ')} |`).join('\n')}`).join('\n\n');
+    return `[Microsoft Excel Workbook (.xlsx) Preview]\n${rule}\nWorkbook: ${fileName}\n${body}\n${rule}`;
   }
   return JSON.stringify(payload, null, 2);
 }

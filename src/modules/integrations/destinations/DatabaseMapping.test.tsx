@@ -23,9 +23,9 @@ describe('DatabaseMapping', () => {
     await userEvent.type(screen.getByLabelText('New column name'), 'Vendor');
     await userEvent.click(screen.getByRole('button', { name: '+ Add Column' }));
     await userEvent.selectOptions(screen.getByLabelText('Field for Vendor'), 'vendorName');
-    await userEvent.selectOptions(screen.getByLabelText('Format for Vendor'), 'upper');
     expect(JSON.parse(cfgOf().columnMap)).toEqual({ vendorName: 'Vendor' });
-    expect(JSON.parse(cfgOf().columnFormats)).toEqual({ vendorName: 'upper' });
+    // Values are written by their schema type: there is no format to choose.
+    expect(screen.queryByLabelText('Format for Vendor')).toBeNull();
   });
 
   it('rejects an unsafe column name', async () => {
@@ -60,16 +60,26 @@ describe('new table column names', () => {
     expect(effectiveColumnNames(['invoiceNumber', 'vendorName'], { vendorName: 'invoiceNumber' })).toEqual({ invoiceNumber: 'invoiceNumber', vendorName: 'invoiceNumber_2' });
   });
 
-  it('shows the default name as the placeholder (no suggested column), lets the user override it, and offers a format', async () => {
+  it('shows the default name as the placeholder (no suggested column) and lets the user override it', async () => {
     render(<Harness mode="create" />);
-    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Extracted Field', 'Column Name', 'Format']);
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Include', 'Extracted Field', 'Column Name']);
     const input = screen.getByLabelText('Column name for invoiceNumber') as HTMLInputElement;
     expect(input.value).toBe('');
     expect(input.placeholder).toBe('invoiceNumber');
     await userEvent.type(input, 'INV_NO');
     expect(JSON.parse(cfgOf().columnNames).invoiceNumber).toBe('INV_NO');
-    await userEvent.selectOptions(screen.getByLabelText('Format for totalAmount'), 'number:2');
-    expect(JSON.parse(cfgOf().columnFormats)).toEqual({ totalAmount: 'number:2' });
+  });
+
+  it('leaves out an unticked field; the other fields keep their default names', async () => {
+    render(<Harness mode="create" />);
+    await userEvent.click(screen.getByLabelText('Include invoiceNumber'));
+    expect(JSON.parse(cfgOf().excludedFields)).toEqual(['invoiceNumber']);
+    expect(screen.getByLabelText('Column name for invoiceNumber')).toBeDisabled();
+    expect(effectiveColumnNames(['invoiceNumber', 'vendor name'], {}, ['invoiceNumber'])).toEqual({ 'vendor name': 'vendor_name' });
+    await userEvent.click(screen.getByRole('button', { name: 'Exclude all' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Include at least one field');
+    await userEvent.click(screen.getByRole('button', { name: 'Include all' }));
+    expect(JSON.parse(cfgOf().excludedFields)).toEqual([]);
   });
 
   it('rejects unsafe or repeated column names', () => {

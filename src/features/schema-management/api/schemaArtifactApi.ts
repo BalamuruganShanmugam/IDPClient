@@ -49,10 +49,49 @@ export async function getArtifact<T = unknown>(packageId: string, kind: Artifact
   throw new Error(`Individual artifact GET requests are deprecated. Load ${kind} content from the package DTO instead.`);
 }
 
-export async function saveArtifact(packageId: string, kind: ArtifactKind, content: unknown, etag: string | null, confirmBreakingChanges = false): Promise<void> {
-  await schemaRequestWithMeta<unknown>(schemaPackageEndpoints.artifact(packageId, kind), {
+/** What a schema save did across the application; null counts when the server did not say (no field changed, or headers not readable). */
+export type SaveOutcome = { destinationsUpdated: number | null; documentsReprocessing: number | null };
+
+const withNotRenamed = (path: string, notRenamed: string[] = []) =>
+  notRenamed.length ? `${path}?${notRenamed.map((p) => `notRenamed=${encodeURIComponent(p)}`).join('&')}` : path;
+
+/**
+ * Saves one artifact. For the schema, `notRenamed` lists old field paths the person marked as removed rather than renamed; when fields
+ * changed, the server also updates destination field mappings and sends documents under review back for processing.
+ */
+export async function saveArtifact(packageId: string, kind: ArtifactKind, content: unknown, etag: string | null, confirmBreakingChanges = false, notRenamed: string[] = []): Promise<SaveOutcome> {
+  const { headers } = await schemaRequestWithMeta<unknown>(withNotRenamed(schemaPackageEndpoints.artifact(packageId, kind), kind === 'schema' ? notRenamed : []), {
     method: 'PUT',
     body: kind === 'validation' ? toServerRules(content) : kind === 'schema' ? schemaToServer(content) : kind === 'mapping' ? mappingToServer(content) : content,
     headers: { ...(etag ? { 'If-Match': etag } : {}), ...(confirmBreakingChanges ? { 'X-Confirm-Breaking-Changes': 'true' } : {}) },
   });
+  const count = (name: string) => { const v = headers?.get(name); return v == null || v === '' ? null : Number(v); };
+  return { destinationsUpdated: count('X-Destinations-Updated'), documentsReprocessing: count('X-Documents-Reprocessing') };
+}
+
+export type SchemaFieldChange = { kind: 'Added' | 'Removed' | 'Renamed' | 'TypeChanged'; path: string; newPath?: string | null; oldType?: string | null; newType?: string | null; text: string };
+export type DestinationImpact = { id: string; name: string; type: string; enabled: boolean; notes: string[] };
+export type SchemaChangeImpact = {
+  schemaName: string;
+  changes: SchemaFieldChange[];
+  destinations: DestinationImpact[];
+  documents: { underReview: number; withSavedEdits: number; openNow: number };
+  reprocesses: boolean;
+};
+
+/** What saving this schema would change, without saving it. */
+export async function previewSchemaChange(packageId: string, content: unknown, notRenamed: string[] = []): Promise<SchemaChangeImpact> {
+  const { data } = await schemaRequestWithMeta<SchemaChangeImpact>(withNotRenamed(schemaPackageEndpoints.schemaImpact(packageId), notRenamed), {
+    method: 'POST',
+    body: schemaToServer(content),
+  });
+  return data;
+}
+
+export type ReprocessingDocument = { documentId: string; fileName: string; schemaName?: string | null; status: string; stage: string; progress: number; queuedAt: string };
+
+/** Documents a schema change sent back for processing that have not finished yet. */
+export async function getReprocessing(schemaName?: string): Promise<ReprocessingDocument[]> {
+  const { data } = await schemaRequestWithMeta<ReprocessingDocument[]>(schemaPackageEndpoints.reprocessing, { query: schemaName ? { schemaName } : {} });
+  return Array.isArray(data) ? data : [];
 }

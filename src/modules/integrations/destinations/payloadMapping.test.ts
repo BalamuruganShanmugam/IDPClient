@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  applyFieldMapping, fieldRulesFor, flattenPayload, formatValue, outputPath, payloadTree, readFieldMappings, renderPayload,
-  samplePayloadFromTree, setFieldRule, validateFieldRules, validateStoredFieldMappings, type JsonObject,
+  applyFieldMapping, fieldRulesFor, flattenPayload, outputPath, payloadTree, readFieldMappings, renderPayload,
+  samplePayloadFromTree, setFieldRule, validateFieldRules, validateStoredFieldMappings, workbookSheets, type JsonObject,
 } from './payloadMapping';
 
 const SCHEMA = [
@@ -31,7 +31,7 @@ describe('stored rules', () => {
     let cfg: Record<string, string> = {};
     cfg = { fieldMappings: setFieldRule(cfg, 'Invoice', 'invoiceNumber', { name: 'InvoiceNo' }) };
     cfg = { fieldMappings: setFieldRule(cfg, 'Invoice', 'vendorName', { exclude: true }) };
-    cfg = { fieldMappings: setFieldRule(cfg, 'Receipt', 'total', { format: 'number:2' }) };
+    cfg = { fieldMappings: setFieldRule(cfg, 'Receipt', 'total', { name: 'grandTotal' }) };
     expect(fieldRulesFor(cfg, 'invoice')).toEqual({ invoiceNumber: { name: 'InvoiceNo' }, vendorName: { exclude: true } });
     cfg = { fieldMappings: setFieldRule(cfg, 'Invoice', 'vendorName', { exclude: false }) };
     cfg = { fieldMappings: setFieldRule(cfg, 'Invoice', 'invoiceNumber', { name: '' }) };
@@ -44,33 +44,20 @@ describe('applyFieldMapping (same rules as the server)', () => {
     expect(applyFieldMapping(PAYLOAD, {})).toEqual(PAYLOAD);
   });
 
-  it('renames, drops and formats fields, inside tables and groups too', () => {
+  it('renames and drops fields inside tables and groups too; values go as reviewed', () => {
     const out = applyFieldMapping(PAYLOAD, {
       invoiceNumber: { name: 'InvoiceNo' },
       vendorName: { exclude: true },
-      totalAmount: { format: 'number:2' },
+      totalAmount: { format: 'number:2' }, // from an older mapping: ignored
       LineItems: { name: 'Lines' },
-      'LineItems.amount': { name: 'Amt', format: 'number:2' },
+      'LineItems.amount': { name: 'Amt' },
       'LineItems.description': { exclude: true },
-      'Payment.dueDate': { format: 'date:dd/MM/yyyy' },
     });
-    expect(out).toEqual({ InvoiceNo: 'INV-1', totalAmount: '1250.00', Lines: [{ Amt: '3.00' }, { Amt: '7.46' }], Payment: { dueDate: '15/01/2026' } });
+    expect(out).toEqual({ InvoiceNo: 'INV-1', totalAmount: '1250', Lines: [{ Amt: '3' }, { Amt: '7.456' }], Payment: { dueDate: '2026-01-15' } });
   });
 
   it('drops a whole table or group', () => {
     expect(Object.keys(applyFieldMapping(PAYLOAD, { LineItems: { exclude: true }, Payment: { exclude: true } }))).toEqual(['invoiceNumber', 'totalAmount', 'vendorName']);
-  });
-});
-
-describe('formatValue', () => {
-  it('pads and rounds numbers, formats dates and text, and leaves what it cannot read', () => {
-    expect(formatValue('1,234.5678', 'number:2')).toBe('1234.57');
-    expect(formatValue('10', 'number:0')).toBe('10');
-    expect(formatValue('2.5', 'number:0')).toBe('3');
-    expect(formatValue('abc', 'number:2')).toBe('abc');
-    expect(formatValue('2026-01-15', 'date:MM/dd/yyyy')).toBe('01/15/2026');
-    expect(formatValue(' a ', 'trim')).toBe('a');
-    expect(formatValue('a', 'upper')).toBe('A');
   });
 });
 
@@ -81,7 +68,11 @@ describe('rendering per file type', () => {
     expect(xml).toContain('<LineItems>\n    <Row>\n      <description>Pen</description>');
     expect(flattenPayload(PAYLOAD).map(([k]) => k)).toContain('LineItems[2].amount');
     expect(renderPayload('CSV', { a: '=1', b: 'x' })).toBe('"a","b"\n"\'=1","x"');
-    expect(renderPayload('Excel', PAYLOAD)).toContain('| Payment.dueDate | 2026-01-15 |');
+    const excel = renderPayload('Excel', PAYLOAD);
+    expect(excel).toContain('Sheet 1: "Document"');
+    expect(excel).toContain('| Payment.dueDate | 2026-01-15 |');
+    expect(excel).toContain('Sheet 2: "LineItems"');
+    expect(workbookSheets(PAYLOAD)[1].rows).toEqual([['description', 'amount'], ['Pen', '3'], ['Ink', '7.456']]);
   });
 
   it('shows where a field lands in each file type', () => {

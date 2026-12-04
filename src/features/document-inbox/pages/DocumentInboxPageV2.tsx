@@ -5,6 +5,7 @@ import { AppCard, AppGrid, AppPage } from '@/shared/components/Shell';
 import { EmptyState, ErrorState } from '@/shared/components/StateViews';
 import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS, PaginationFooter } from '@/shared/components/PaginationFooter';
 import { StatusBadge } from '@/features/document-status';
+import { useReprocessingDocuments } from '@/features/schema-management/workspace/components/ReprocessingStatus';
 import { DocumentNameCell } from '@/shared/components/DocumentNameCell';
 import { ConfidenceText, MetadataText } from '@/shared/metadata';
 import { columnAlign, columnMinWidth, columnWidth } from './repositoryColumns';
@@ -237,9 +238,16 @@ export function DocumentInboxPageV2() {
   const exportMap = useExportStatusMap();
   const exportIds = useExportIdMap();
   const [openExportId, setOpenExportId] = useState<string | null>(null);
+  // Documents a schema change sent back for processing show "Reprocessing" until they have a fresh review.
+  const reprocessing = useReprocessingDocuments();
+  const reprocessingIds = useMemo(() => new Set(reprocessing.map((d) => d.documentId)), [reprocessing]);
   const itemsWithExport = useMemo(
-    () => repository.items.map((row) => ({ ...row, exportStatus: showsExportStatus(row.repositoryStatus) ? toExportStatus(exportMap.get(row.documentId ?? '')) : null })),
-    [repository.items, exportMap],
+    () => repository.items.map((row) => ({
+      ...row,
+      exportStatus: showsExportStatus(row.repositoryStatus) ? toExportStatus(exportMap.get(row.documentId ?? '')) : null,
+      reprocessing: reprocessingIds.has(row.documentId ?? ''),
+    })),
+    [repository.items, exportMap, reprocessingIds],
   );
   const visibleItems = exportStatus === 'All' ? itemsWithExport : itemsWithExport.filter((row) => row.exportStatus === toExportStatus(exportStatus));
   const activeFilters = [status !== 'All', searchText.trim().length > 0, documentType !== 'All', schemaName !== 'All', source !== 'All', exportStatus !== 'All'].filter(Boolean).length;
@@ -388,7 +396,9 @@ export function DocumentInboxPageV2() {
                       headerText="Status"
                       width={columnWidth('status', EXPORTS_ENABLED)} minWidth={columnMinWidth('status')}
                       textAlign={columnAlign('status', EXPORTS_ENABLED)}
-                      template={(row: RepositoryInboxDocument) => <StatusBadge state={row.repositoryStatus === 'Ready' ? 'ReviewRequired' : row.repositoryStatus} />}
+                      template={(row: RepositoryInboxDocument & { reprocessing?: boolean }) => (row.reprocessing
+                        ? <span className="pill p-warn" title="Processed again after a schema change">Reprocessing</span>
+                        : <StatusBadge state={row.repositoryStatus === 'Ready' ? 'ReviewRequired' : row.repositoryStatus} />)}
                     />
                     {EXPORTS_ENABLED && (
                       <ColumnDirective field="exportStatus" headerText="Export" width={columnWidth('export', true)} minWidth={columnMinWidth('export')} textAlign={columnAlign('export', true)} template={(row: RepositoryInboxDocument) => (showsExportStatus(row.repositoryStatus) ? <ExportBadgeButton status={row.exportStatus} exportId={exportIds.get(row.documentId ?? '')} onOpen={setOpenExportId} /> : <span aria-label="No export">—</span>)} />

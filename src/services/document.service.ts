@@ -282,4 +282,32 @@ export async function requestReview(documentId: string): Promise<void> {
   // For mock mode, we don't need to do anything
 }
 
-export const RepositoryApi = { downloadDocument, completeDocument, requestReview };
+/** "Export Data" formats: the document's data shaped like its schema, without any destination field mapping. */
+export type DocumentExportFormat = 'json' | 'xml' | 'csv' | 'xlsx';
+
+/** Downloads the document's data in one format (GET documents/{id}/export/{format}). */
+async function exportDocumentData(documentId: string, format: DocumentExportFormat, fallbackBaseName: string): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(buildApiUrl(`/api/v1/documents/${documentId}/export/${format}`), { headers: authorizationHeader() });
+  } catch (err) {
+    throw new Error(err instanceof Error ? err.message : 'Export request failed');
+  }
+  if (response.status === 404) throw new Error('This document has no data to export yet.');
+  if (!response.ok) throw new Error(`Export failed with status ${response.status}`);
+  const fileName = filenameFromDisposition(response.headers.get('Content-Disposition')) ?? `${fallbackBaseName}.${format}`;
+  const objectUrl = URL.createObjectURL(await response.blob());
+  try {
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = fileName;
+    link.rel = 'noopener';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+export const RepositoryApi = { downloadDocument, exportDocumentData, completeDocument, requestReview };

@@ -76,11 +76,13 @@ describe('field mapping', () => {
     await userEvent.click(screen.getByRole('tab', { name: '2. Field Mapping' }));
     await userEvent.type(await screen.findByLabelText('JSON Key for invoiceNumber'), 'InvoiceNo');
     await userEvent.click(screen.getByLabelText('Include vendorName'));
-    await userEvent.selectOptions(screen.getByLabelText('Format for LineItems.amount'), 'number:2');
+    // Tables and groups have their own card; there is no format to choose.
+    expect(screen.getByRole('group', { name: 'Table LineItems' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Format for LineItems.amount')).toBeNull();
     await userEvent.click(screen.getByRole('tab', { name: '3. Payload Preview & Sample' }));
     const preview = await screen.findByText(/"InvoiceNo": "REAL-1"/);
     expect(preview.textContent).not.toContain('vendorName');
-    expect(preview.textContent).toContain('"amount": "5.00"');
+    expect(preview.textContent).toContain('"amount": "5"');
     await userEvent.click(screen.getByRole('button', { name: 'Send Sample Payload' }));
     expect(send).toHaveBeenCalledWith('RESTWebhook', expect.objectContaining({ fieldMappings: expect.stringContaining('InvoiceNo') }),
       { samplePayload: { invoiceNumber: 'REAL-1', vendorName: 'Contoso', LineItems: [{ amount: '5' }] }, schemaName: 'Invoice' });

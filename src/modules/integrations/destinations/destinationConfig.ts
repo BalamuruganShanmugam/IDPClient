@@ -16,7 +16,7 @@ export function kindFromApi(destinationType: string): DestinationKind | null {
 export function defaultsFor(kind: DestinationKind): Record<string, string> {
   if (kind === 'REST API') return { format: 'JSON', method: 'POST', url: '', authType: 'Bearer Token', tokenUrl: '', clientId: '', secret: '', headers: '{}' };
   if (kind === 'SFTP') return { host: '', port: '22', authType: 'SSH Key', username: '', secret: '', destDir: '', format: 'JSON', namingPattern: '{docType}_{id}_{date:yyyyMMdd_HHmmss}.{ext}', includeOriginalPdf: 'true' };
-  return { dbType: 'SQL Server', authMode: 'sql', trustServerCertificate: 'false', server: '', database: '', user: '', secret: '', mode: 'create', table: 'ProcessedInvoices', schema: 'dbo', columnMap: '{}', columnNames: '{}', schemaMappings: '{}', columnFormats: '{}', addMissingColumns: 'true', linkField: 'invoiceNumber', childTables: '{}' };
+  return { dbType: 'SQL Server', authMode: 'sql', trustServerCertificate: 'false', server: '', database: '', user: '', secret: '', mode: 'create', table: 'ProcessedInvoices', schema: 'dbo', columnMap: '{}', columnNames: '{}', schemaMappings: '{}', excludedFields: '[]', addMissingColumns: 'true', linkField: 'invoiceNumber', childTables: '{}' };
 }
 
 export function validate(kind: DestinationKind, name: string, cfg: Record<string, string>): string | null {
@@ -88,19 +88,6 @@ export function setColumnField(cfg: Record<string, string>, column: string, fiel
   return JSON.stringify(map);
 }
 
-export const FIELD_FORMATS: { value: string; label: string }[] = [
-  { value: '', label: 'As is' },
-  { value: 'number:0', label: 'Number, 0 decimals' },
-  { value: 'number:2', label: 'Number, 2 decimals' },
-  { value: 'number:4', label: 'Number, 4 decimals' },
-  { value: 'date:yyyy-MM-dd', label: 'Date yyyy-MM-dd' },
-  { value: 'date:dd/MM/yyyy', label: 'Date dd/MM/yyyy' },
-  { value: 'date:MM/dd/yyyy', label: 'Date MM/dd/yyyy' },
-  { value: 'upper', label: 'UPPERCASE' },
-  { value: 'lower', label: 'lowercase' },
-  { value: 'trim', label: 'Trim spaces' },
-];
-
 export function readJsonMap(cfg: Record<string, string>, key: string): Record<string, string> {
   try { return JSON.parse(cfg[key] || '{}') as Record<string, string>; } catch { return {}; }
 }
@@ -128,11 +115,26 @@ export function uniqueColumnName(field: string, used: Set<string>): string {
   return candidate;
 }
 
-/** The column each field gets in a new table, in field order: the typed name, or the field name made safe. Same rule as the server. */
-export function effectiveColumnNames(fields: string[], typed: Record<string, string>): Record<string, string> {
+/**
+ * The column each included field gets in a new table, in field order: the typed name, or the field name made safe. Same rule as the
+ * server. Excluded fields get no column.
+ */
+export function effectiveColumnNames(fields: string[], typed: Record<string, string>, excluded: string[] = []): Record<string, string> {
   const used = new Set<string>();
-  const byNorm = new Map(Object.entries(typed).filter(([, v]) => v?.trim()).map(([k, v]) => [k.replace(/[^A-Za-z0-9]/g, '').toLowerCase(), v.trim()]));
-  return Object.fromEntries(fields.map((f) => [f, uniqueColumnName(byNorm.get(f.replace(/[^A-Za-z0-9]/g, '').toLowerCase()) ?? f, used)]));
+  const norm = (v: string) => v.replace(/[^A-Za-z0-9]/g, '').toLowerCase();
+  const skip = new Set(excluded.map(norm));
+  const byNorm = new Map(Object.entries(typed).filter(([, v]) => v?.trim()).map(([k, v]) => [norm(k), v.trim()]));
+  return Object.fromEntries(fields.filter((f) => !skip.has(norm(f))).map((f) => [f, uniqueColumnName(byNorm.get(norm(f)) ?? f, used)]));
+}
+
+/** Create Tables mode: fields left out of the main table ("excludedFields", a JSON list). */
+export function readExcluded(cfg: Record<string, string>): string[] {
+  try { const v = JSON.parse(cfg.excludedFields || '[]') as unknown; return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; } catch { return []; }
+}
+
+export function setExcluded(cfg: Record<string, string>, field: string, exclude: boolean): string {
+  const rest = readExcluded(cfg).filter((f) => f !== field);
+  return JSON.stringify(exclude ? [...rest, field] : rest);
 }
 
 /** PascalCase name, safe for SQL. Used for the default key column of a child table. */
@@ -151,7 +153,7 @@ export function validateColumnNames(cfg: Record<string, string>): string | null 
 }
 
 /** Per-document-schema table settings. One database connection holds one of these for each schema. */
-export const MAPPING_KEYS = ['mode', 'table', 'columnMap', 'columnNames', 'columnFormats', 'addMissingColumns', 'linkField', 'childTables'];
+export const MAPPING_KEYS = ['mode', 'table', 'columnMap', 'columnNames', 'excludedFields', 'addMissingColumns', 'linkField', 'childTables'];
 
 export function readMappings(cfg: Record<string, string>): Record<string, Record<string, string>> {
   try { return JSON.parse(cfg.schemaMappings || '{}') as Record<string, Record<string, string>>; } catch { return {}; }
@@ -185,7 +187,13 @@ export function setMappingKey(cfg: Record<string, string>, schema: string, key: 
  * its own table, one row per table row, linked to the main row by the document key (linkField) written to `keyColumn`.
  * Stored in "childTables" keyed by the schema path of the source. An empty `table` skips that source.
  */
-export type ChildTableSetting = { table: string; keyColumn: string; columnMap: Record<string, string>; formats: Record<string, string>; itemColumn?: string };
+export type ChildTableSetting = {
+  table: string; keyColumn: string; columnMap: Record<string, string>; itemColumn?: string;
+  /** Create Tables mode: columns left out. */
+  excluded?: string[];
+  /** Older saved settings only; no longer used. */
+  formats?: Record<string, string>;
+};
 export type ChildSourceRef = { name: string; columns: { name: string }[] };
 
 export function readChildTables(cfg: Record<string, string>): Record<string, ChildTableSetting> {
@@ -204,16 +212,19 @@ export function defaultChildTable(cfg: Record<string, string>, source: ChildSour
     table: `${cfg.table?.trim() || 'Documents'}_${safeTableName(source.name)}`.slice(0, 64),
     keyColumn: suggestColumn(cfg.linkField || 'invoiceNumber'),
     columnMap: Object.fromEntries(source.columns.map((c) => [c.name, ''])),
-    formats: {},
   };
 }
 
-/** The columns a child table writes: in Create Tables mode a blank name is the field name made safe (as the server does). */
+/**
+ * The columns a child table writes: in Create Tables mode a blank name is the field name made safe (as the server does) and an
+ * excluded column is left out; in Existing Tables mode only mapped columns are written.
+ */
 export function childColumnNames(setting: ChildTableSetting, create: boolean): Record<string, string> {
   const map = setting.columnMap ?? {};
   if (!create) return Object.fromEntries(Object.entries(map).map(([k, v]) => [k, (v ?? '').trim()]).filter(([, v]) => v));
+  const skip = new Set((setting.excluded ?? []).map((e) => e.toLowerCase()));
   const used = new Set<string>();
-  return Object.fromEntries(Object.entries(map).map(([k, v]) => [k, uniqueColumnName((v ?? '').trim() || k, used)]));
+  return Object.fromEntries(Object.entries(map).filter(([k]) => !skip.has(k.toLowerCase())).map(([k, v]) => [k, uniqueColumnName((v ?? '').trim() || k, used)]));
 }
 
 /** Child-table settings for every source of the schema: stored settings where they exist, otherwise the defaults. */
@@ -224,7 +235,7 @@ export function initialChildTables(cfg: Record<string, string>, sources: ChildSo
 
 export function setChildTable(cfg: Record<string, string>, source: string, patch: Partial<ChildTableSetting>): string {
   const all = readChildTables(cfg);
-  const current = all[source] ?? { table: '', keyColumn: '', columnMap: {}, formats: {} };
+  const current = all[source] ?? { table: '', keyColumn: '', columnMap: {} };
   all[source] = { ...current, ...patch };
   return JSON.stringify(all);
 }
@@ -244,7 +255,9 @@ export function validateChildTables(cfg: Record<string, string>): string | null 
     if (typed.some((c) => !isIdentifier(c))) return `${source}: column names can use letters, numbers and underscores only.`;
     if (new Set(typed.map((c) => c.toLowerCase())).size !== typed.length) return `${source}: each column name, including the key and item number columns, must be different.`;
     const columns = Object.values(childColumnNames(setting, create));
-    if (columns.length === 0) return `${source}: map at least one field to a column, or clear the table name to skip it.`;
+    if (columns.length === 0) return create
+      ? `${source}: include at least one column, or clear the table name to skip it.`
+      : `${source}: map at least one field to a column, or clear the table name to skip it.`;
     if (columns.some((c) => !isIdentifier(c))) return `${source}: column names can use letters, numbers and underscores only.`;
     const item = (setting.itemColumn ?? '').trim();
     if (item && !isIdentifier(item)) return `${source}: the item number column can use letters, numbers and underscores only.`;

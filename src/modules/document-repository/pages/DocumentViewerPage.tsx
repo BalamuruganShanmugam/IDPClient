@@ -20,9 +20,10 @@ import { useDocumentExtractionQuery } from '@/modules/extraction/extraction.quer
 import { useDocumentWorkspaceQuery } from '@/modules/document-repository/documentWorkspace.queries';
 import { RepositoryApi } from '@/services/document.service';
 
-import { buildUniqueFieldIds, formatDate, normalizeWorkspaceDocument, uploaderLabel, downloadFile, useDocumentDownload } from './viewer/documentWorkspaceHelpers';
+import { buildUniqueFieldIds, formatDate, normalizeWorkspaceDocument, uploaderLabel, useDocumentDownload } from './viewer/documentWorkspaceHelpers';
 import { groupTableFields } from './viewer/groupTableFields';
 import { FieldTableView } from './viewer/FieldTableView';
+import { ExportDataMenu } from './viewer/ExportDataMenu';
 import { ViewerSkeleton } from './viewer/ViewerSkeleton';
 import { PdfViewerSurface, getPdfViewer, resolveFieldLocation, useDocumentAvailability, type AnnotatedField, type FieldLocation } from './viewer/PdfViewerSurface';
 import { navigateToPage } from '@/features/review-workspace/services/DocumentNavigationService';
@@ -211,7 +212,7 @@ export function DocumentWorkspacePage() {
           <div className="document-viewer__command-bar" role="toolbar" aria-label="Document actions">
             {documentUrl ? <button type="button" className="secondary-button" disabled={docDownload.downloading} aria-busy={docDownload.downloading} onClick={() => void docDownload.download()}>{docDownload.downloading ? 'Downloading…' : 'Download'}</button> : <button type="button" className="secondary-button" disabled>Download</button>}
             {docDownload.error ? <span role="alert" className="muted">{docDownload.error}</span> : null}
-            <button type="button" className="secondary-button" disabled={!extraction} onClick={() => downloadFile(`${workspace.documentId}-extraction.json`, JSON.stringify(extraction, null, 2), 'application/json')}>Export Data</button>
+            <ExportDataMenu documentId={workspace.documentId} fileName={workspace.displayFileName ?? workspace.documentId} disabled={!extraction} />
             <button type="button" className="secondary-button" onClick={() => setHistoryOpen(true)}>View History</button>
             {lifecycle === 'Failed' ? <button type="button" className="secondary-button" onClick={() => workspaceQuery.refetch()}>Retry Processing</button> : null}
             {lifecycle === 'Approved' ? <button type="button" className="secondary-button" disabled={openingReview} onClick={() => void openReview()}>View Review Record</button> : null}

@@ -2,7 +2,9 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { ButtonComponent, CheckBoxComponent } from '@syncfusion/ej2-react-buttons';
 import { DropDownListComponent } from '@syncfusion/ej2-react-dropdowns';
 import { TextBoxComponent } from '@syncfusion/ej2-react-inputs';
-import { getPackageDetails, resetPackage, saveArtifact, type ArtifactKind, type SchemaArtifactContent, type SchemaFieldRecord } from '../api/schemaArtifactApi';
+import { getPackageDetails, previewSchemaChange, resetPackage, saveArtifact, type ArtifactKind, type SchemaArtifactContent, type SchemaChangeImpact, type SchemaFieldRecord } from '../api/schemaArtifactApi';
+import { SchemaChangeDialog } from './components/SchemaChangeDialog';
+import { ReprocessingStatus } from './components/ReprocessingStatus';
 import { SchemaApiError } from '../api/schemaHttpClient';
 import { getPackageGovernancePolicy } from '../governance/packageGovernancePolicy';
 import type { SchemaPackageDto } from '../catalog/models';
@@ -78,6 +80,10 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
   const [breakingChanges, setBreakingChanges] = useState<string[] | null>(null);
   const [resetDialog, setResetDialog] = useState<{ changes: string[] } | null>(null);
   const [fieldInUse, setFieldInUse] = useState<string[] | null>(null);
+  // A schema save that changes fields first shows what it does across the application; `notRenamed` holds guessed renames the
+  // person marked as a removal plus a new field.
+  const [impact, setImpact] = useState<{ data: SchemaChangeImpact; notRenamed: string[] } | null>(null);
+  const [reprocessing, setReprocessing] = useState<{ schemaName: string; count: number } | null>(null);
 
   const policy = pkg ? getPackageGovernancePolicy(pkg.permissions) : null;
   // Override policy to always allow editing for all schemas
@@ -295,7 +301,13 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
     if (!nextKind) setBanner(null);
   }
 
-  async function save(confirmBreakingChanges = false) {
+  /** The schema as save sends it (JSON view parsed, fields normalized); used to re-check a rename in the change dialog. */
+  function currentPayload(): unknown {
+    const raw = (mode === 'json' ? JSON.parse(jsonText) : content) as SchemaArtifactContent;
+    return { ...raw, fields: withDisplayOrder((raw.fields ?? []).map((field) => normalizeField(field))) };
+  }
+
+  async function save(confirmBreakingChanges = false, notRenamed: string[] = []) {
     let payload: unknown = content;
     if (mode === 'json') {
       try { payload = typeof content === 'string' ? jsonText : JSON.parse(jsonText); } catch { setBanner({ tone: 'error', text: 'The JSON is not valid. Fix it before saving.' }); return; }
@@ -315,15 +327,34 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
     }
     setSaving(true);
     setBanner(null);
+    if (kind === 'schema' && !confirmBreakingChanges) {
+      // Field changes reach destinations and documents under review: show what will happen before saving.
+      try {
+        const data = await previewSchemaChange(packageId, payload);
+        if (Array.isArray(data?.changes) && data.changes.length > 0) {
+          setImpact({ data, notRenamed: [] });
+          setSaving(false);
+          return;
+        }
+      } catch {
+        // A server without the preview: save as before (it still asks to confirm changes that affect documents).
+      }
+    }
     try {
-      await saveArtifact(packageId, kind, payload, packageEtag, confirmBreakingChanges);
+      const outcome = await saveArtifact(packageId, kind, payload, packageEtag, confirmBreakingChanges, notRenamed);
       // The server bumps the versions and the ETag on every real change, so reload both.
       const details = await getPackageDetails(packageId);
       setPkg(details.package);
       setPackageEtag(details.etag);
       await loadArtifact(kind);
-      setBanner({ tone: 'success', text: `${savedLabel(kind)} saved. Package version is now ${details.package.packageVersion}.` });
+      const applied = [
+        outcome.destinationsUpdated ? `${outcome.destinationsUpdated} destination${outcome.destinationsUpdated === 1 ? '' : 's'} updated` : '',
+        outcome.documentsReprocessing ? `${outcome.documentsReprocessing} document${outcome.documentsReprocessing === 1 ? ' is' : 's are'} being processed again` : '',
+      ].filter(Boolean).join('; ');
+      setBanner({ tone: 'success', text: `${savedLabel(kind)} saved. Package version is now ${details.package.packageVersion}.${applied ? ` ${applied}.` : ''}` });
+      if (outcome.documentsReprocessing) setReprocessing({ schemaName: details.package.schemaName, count: outcome.documentsReprocessing });
       setBreakingChanges(null);
+      setImpact(null);
     } catch (error) {
       if (error instanceof SchemaApiError && error.status === 409 && error.title === 'BreakingChange') setBreakingChanges(error.problems);
       else if (kind === 'schema' && error instanceof SchemaApiError && error.status === 422 && error.problems.some((item) => STILL_USED.test(item))) setFieldInUse(error.problems);
@@ -504,6 +535,7 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
       </header>
 
       {banner && <div role={banner.tone === 'error' ? 'alert' : 'status'} className={`schema-editor__banner schema-editor__banner--${banner.tone}`}>{banner.text}</div>}
+      {reprocessing ? <ReprocessingStatus schemaName={reprocessing.schemaName} startedWith={reprocessing.count} /> : null}
       {/* Disabled read-only banner to allow editing for all schemas */}
       {/* {!canSave && <div role="status" className="schema-editor__banner schema-editor__banner--warning">This package is read only for your account. {pkg.status === 'Archived' ? 'Restore it to edit.' : ''}</div>} */}
 
@@ -615,10 +647,23 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
           <ButtonComponent type="button" cssClass="e-primary" disabled={saving} onClick={() => void save(true)}>Save anyway</ButtonComponent>
         </section>
       )}
+      {impact && (
+        <SchemaChangeDialog impact={impact.data} notRenamed={impact.notRenamed} busy={saving}
+          onCancel={() => setImpact(null)}
+          onConfirm={() => void save(true, impact.notRenamed)}
+          onToggleRename={(oldPath, isRename) => {
+            const next = isRename ? impact.notRenamed.filter((p) => p.toLowerCase() !== oldPath.toLowerCase()) : [...impact.notRenamed, oldPath];
+            setSaving(true);
+            previewSchemaChange(packageId, currentPayload(), next)
+              .then((data) => setImpact({ data, notRenamed: next }))
+              .catch((error: unknown) => setBanner({ tone: 'error', text: describeError(error, 'Schema') }))
+              .finally(() => setSaving(false));
+          }} />
+      )}
       {fieldInUse && (
         <section role="alertdialog" aria-modal="true" aria-label="Field in use dialog" className="schema-editor__confirm">
           <h2>This field is still in use</h2>
-          <p>Remove or update these rules, mappings and tests first, then delete the field. Nothing was saved.</p>
+          <p>Update or remove these business rules first, then delete the field. Nothing was saved.</p>
           <ul>{fieldInUse.map((item) => <li key={item}>{item}</li>)}</ul>
           <ButtonComponent type="button" cssClass="e-primary" onClick={() => setFieldInUse(null)}>OK</ButtonComponent>
         </section>

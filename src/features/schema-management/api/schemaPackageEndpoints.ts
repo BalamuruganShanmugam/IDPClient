@@ -12,6 +12,8 @@ export const schemaPackageEndpoints = {
   validate: (packageId: string) => `${base}/${encodeURIComponent(packageId)}/validate`,
   artifact: (packageId: string, kind: string) => `${base}/${encodeURIComponent(packageId)}/${kind}`,
   reset: (packageId: string) => `${base}/${encodeURIComponent(packageId)}/reset`,
+  schemaImpact: (packageId: string) => `${base}/${encodeURIComponent(packageId)}/schema/impact`,
+  reprocessing: `${base}/reprocessing`,
   restore: (packageId: string) => `${base}/${encodeURIComponent(packageId)}/restore`,
   export: (packageId: string) => `${base}/${encodeURIComponent(packageId)}/export`,
   exportDownload: (packageId: string) => `${base}/${encodeURIComponent(packageId)}/export/download`,

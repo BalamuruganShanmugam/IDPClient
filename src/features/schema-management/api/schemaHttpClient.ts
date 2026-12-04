@@ -36,7 +36,7 @@ async function readError(response: Response): Promise<SchemaApiError> {
   }
 }
 
-export async function schemaRequestWithMeta<T>(path: string, options: RequestOptions = {}): Promise<{ data: T; etag: string | null }> {
+export async function schemaRequestWithMeta<T>(path: string, options: RequestOptions = {}): Promise<{ data: T; etag: string | null; headers?: Headers }> {
   const params = new URLSearchParams();
   Object.entries(options.query ?? {}).forEach(([key, value]) => {
     if (value !== undefined && value !== '' && value !== 'All') params.set(key, String(value));
@@ -61,8 +61,8 @@ export async function schemaRequestWithMeta<T>(path: string, options: RequestOpt
   reportUnauthorized(response.status, path);
   if (!response.ok) throw await readError(response);
   const etag = response.headers.get('ETag');
-  if (response.status === 204) return { data: undefined as T, etag };
-  return { data: await response.json() as T, etag };
+  if (response.status === 204) return { data: undefined as T, etag, headers: response.headers };
+  return { data: await response.json() as T, etag, headers: response.headers };
 }
 
 export async function schemaRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {

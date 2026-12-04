@@ -45,6 +45,7 @@ import { repositoryConfidenceFor, useDocumentConfidenceIndex } from '../queries/
 import { useReviewStatsQuery } from '../queries/reviewStats.queries';
 import type { ReviewStatus } from '../types/review';
 import { ExportStatusBadge } from '../fieldReview/ExportStatusBadge';
+import { ReprocessingNotice } from '@/features/schema-management/workspace/components/ReprocessingStatus';
 import { EXPORTS_ENABLED } from '../fieldReview/exportsFlag';
 import { useExportStatusMap } from '../fieldReview/useExportStatusMap';
 
@@ -353,6 +354,7 @@ function ReviewQueueWorkbench() {
   return (
     <div className="review-queue review-queue--workbench" aria-label="Review queue">
       <ReviewOutcomeNotice />
+      <ReprocessingNotice />
       <header className="review-queue__header">
         <h1>Review Queue</h1>
         <p className="review-queue__subtitle">Review and validate extracted documents</p>

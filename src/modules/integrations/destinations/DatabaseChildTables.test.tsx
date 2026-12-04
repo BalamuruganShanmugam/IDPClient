@@ -34,17 +34,17 @@ const SOURCES: ChildSource[] = splitSchemaFields(SCHEMA).childSources;
 describe('child table settings', () => {
   it('gives every source its own table named after the main table and the schema part', () => {
     const tables = initialChildTables({ table: 'Invoices', linkField: 'InvoiceNumber' }, SOURCES);
-    expect(tables.LineItems).toEqual({ table: 'Invoices_LineItems', keyColumn: 'InvoiceNumber', columnMap: { Description: '', Amount: '' }, formats: {} });
+    expect(tables.LineItems).toEqual({ table: 'Invoices_LineItems', keyColumn: 'InvoiceNumber', columnMap: { Description: '', Amount: '' } });
     expect(tables['Accounts.Transactions'].table).toBe('Invoices_Accounts_Transactions');
   });
 
   it('keeps stored settings', () => {
-    const stored: Record<string, ChildTableSetting> = { LineItems: { table: 'Mine', keyColumn: 'K', columnMap: { Amount: 'A' }, formats: {} } };
+    const stored: Record<string, ChildTableSetting> = { LineItems: { table: 'Mine', keyColumn: 'K', columnMap: { Amount: 'A' } } };
     expect(initialChildTables({ table: 'Invoices', childTables: JSON.stringify(stored) }, SOURCES).LineItems).toEqual(stored.LineItems);
   });
 
   it('checks each child table that will be written', () => {
-    const cfgWith = (lines: Partial<ChildTableSetting>) => ({ table: 'Invoices', childTables: JSON.stringify({ LineItems: { table: 'Lines', keyColumn: 'InvoiceNo', columnMap: { Amount: 'Amount' }, formats: {}, ...lines } }) });
+    const cfgWith = (lines: Partial<ChildTableSetting>) => ({ table: 'Invoices', childTables: JSON.stringify({ LineItems: { table: 'Lines', keyColumn: 'InvoiceNo', columnMap: { Amount: 'Amount' }, ...lines } }) });
     expect(validateChildTables(cfgWith({}))).toBeNull();
     expect(validateChildTables(cfgWith({ table: '' }))).toBeNull();
     expect(validateChildTables(cfgWith({ table: 'bad name' }))).toBe('LineItems: table name can use letters, numbers and underscores only.');
@@ -62,7 +62,7 @@ describe('child table settings', () => {
 
   it('validates the child tables of each schema mapping', () => {
     const base = { ...defaultsFor('Database'), server: 's', database: 'd' };
-    const mapping = { mode: 'create', table: 'Invoices', childTables: JSON.stringify({ LineItems: { table: 'x;drop', keyColumn: 'K', columnMap: { A: 'A' }, formats: {} } }) };
+    const mapping = { mode: 'create', table: 'Invoices', childTables: JSON.stringify({ LineItems: { table: 'x;drop', keyColumn: 'K', columnMap: { A: 'A' } } }) };
     expect(validate('Database', 'Db', { ...base, schemaMappings: JSON.stringify({ Invoice: mapping }) })).toBe('Invoice: LineItems: table name can use letters, numbers and underscores only.');
   });
 });
@@ -101,10 +101,16 @@ describe('DatabaseMapping child tables', () => {
     expect(stored().LineItems).toMatchObject({ table: 'InvoiceLines', keyColumn: 'InvoiceNo', columnMap: { Description: '', Amount: 'LineAmount' } });
   });
 
-  it('offers a format per column for new tables too', async () => {
+  it('leaves an unticked column out of a new child table', async () => {
     render(<Harness mode="create" />);
-    await userEvent.selectOptions(screen.getByLabelText('Format for LineItems.Amount'), 'number:2');
-    expect(stored().LineItems.formats).toEqual({ Amount: 'number:2' });
+    expect(screen.queryByLabelText('Format for LineItems.Amount')).toBeNull();
+    await userEvent.click(screen.getByLabelText('Include LineItems.Description'));
+    expect(stored().LineItems.excluded).toEqual(['Description']);
+    expect(screen.getByLabelText('Column for LineItems.Description')).toBeDisabled();
+    expect(validateChildTables({ table: 'Invoices', childTables: JSON.stringify({ LineItems: { table: 'L', keyColumn: 'K', columnMap: { A: '' }, excluded: ['A'] } }) }))
+      .toBe('LineItems: include at least one column, or clear the table name to skip it.');
+    await userEvent.click(screen.getByLabelText('Include LineItems.Description'));
+    expect(stored().LineItems.excluded).toEqual([]);
   });
 
   it('discovers the columns of an existing child table and maps fields and the key column to them', async () => {
@@ -123,16 +129,6 @@ describe('DatabaseMapping child tables', () => {
     expect(stored().LineItems).toMatchObject({ keyColumn: 'InvoiceNo', columnMap: { Amount: 'LineAmount' } });
   });
 
-  it('warns when a non-ISO date format goes to a date column', async () => {
-    const discover = vi.fn(async () => [{ name: 'LineDate', type: 'date', isPrimaryKey: false }]);
-    render(<Harness mode="existing" onDiscoverTable={discover} />);
-    const txns = screen.getByRole('group', { name: 'Child table for Accounts.Transactions' });
-    await userEvent.click(within(txns).getByRole('button', { name: 'Discover Columns' }));
-    await userEvent.selectOptions(await within(txns).findByLabelText('Column for Accounts.Transactions.Date'), 'LineDate');
-    await userEvent.selectOptions(within(txns).getByLabelText('Format for Accounts.Transactions.Date'), 'date:dd/MM/yyyy');
-    expect(within(txns).getByText(/the database may reject this format/)).toBeInTheDocument();
-  });
-
   it('skips a source when its table name is cleared', async () => {
     render(<Harness mode="create" />);
     const pos = screen.getByRole('group', { name: 'Child table for LineItems' });
@@ -142,13 +138,10 @@ describe('DatabaseMapping child tables', () => {
     expect(within(pos).getByLabelText('Key Column')).toBeDisabled();
   });
 
-  it('offers a format per column for existing tables, as ABBYY does', async () => {
+  it('has no Include checkbox for existing tables: an unmapped column is not written', () => {
     render(<Harness mode="existing" />);
-    // Existing tables start unmapped: a column is chosen first, then its format.
-    expect(screen.getByLabelText('Format for LineItems.Amount')).toBeDisabled();
-    await userEvent.type(screen.getByLabelText('Column for LineItems.Amount'), 'LineAmount');
-    await userEvent.selectOptions(screen.getByLabelText('Format for LineItems.Amount'), 'number:2');
-    expect(stored().LineItems.formats).toEqual({ Amount: 'number:2' });
+    expect(screen.queryByLabelText('Include LineItems.Amount')).toBeNull();
+    expect(screen.getByLabelText('Column for LineItems.Amount')).toHaveAttribute('placeholder', 'Not mapped');
   });
 
   it('shows no child tables for a schema without tables', () => {
