@@ -149,6 +149,13 @@ describe('ExtractionReviewPanel review pane', () => {
     expect(screen.queryByText('Payment Terms')).toBeNull();
   });
 
+  it('drops a table from the Needs Review filter once none of its rows is pending', () => {
+    const resolved = FIELDS.map((f) => (f.fieldId === 'f7' ? { ...f, reviewStatus: 'Validated' as const } : f));
+    render(<Harness fields={resolved} issues={[]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Needs Review' }));
+    expect(screen.queryByRole('table')).toBeNull();
+  });
+
   it('edits a table cell in place', () => {
     render(<Harness />);
     fireEvent.change(screen.getByLabelText('Amount, row 1'), { target: { value: '4' } });

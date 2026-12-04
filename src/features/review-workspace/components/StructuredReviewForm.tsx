@@ -6,7 +6,7 @@
 import { useState, type ReactNode } from 'react';
 import type { ReviewSchemaNode } from '../types/review';
 import type { ReviewFieldCard } from './ExtractionReviewPanel';
-import { TableReviewGrid, type CellInfo } from './TableReviewGrid';
+import { TableReviewGrid, pendingRowCount, type CellInfo } from './TableReviewGrid';
 import { containersOf, isNodeShown, nodeHasError, type FormModel, type FormNode } from '../services/reviewFormModel';
 
 type Props = {
@@ -54,8 +54,7 @@ export function StructuredReviewForm({ model, selectedFieldId, hasError, onlyNee
   const pending = (node: FormNode): boolean => {
     if (!onlyNeedsReview) return true;
     if (node.kind === 'field') return node.field ? onlyNeedsReview(node.field) : node.node.required;
-    if (node.kind === 'table') return nodeHasError(node, hasError) || node.rows.some((r) => Object.values(r.cells).some((c) => onlyNeedsReview(c)))
-      || node.rows.some((r) => node.columns.some((c) => c.required && !r.cells[c.path]));
+    if (node.kind === 'table') return pendingRowCount(node.columns, node.rows, table.cellInfo) > 0;
     return node.children.some(pending);
   };
 

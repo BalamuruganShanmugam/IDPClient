@@ -3736,3 +3736,8 @@ textarea {
 .review-table__add-row {
   white-space: nowrap;
 }
+
+.document-viewer__table { display: grid; gap: 6px; min-width: 0; }
+.document-viewer__table-title { margin: 0; font-size: .95rem; }
+.document-viewer__cell-button { border: 0; background: transparent; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.document-viewer__cell-button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }

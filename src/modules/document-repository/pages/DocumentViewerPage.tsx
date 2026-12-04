@@ -21,6 +21,8 @@ import { useDocumentWorkspaceQuery } from '@/modules/document-repository/documen
 import { RepositoryApi } from '@/services/document.service';
 
 import { buildUniqueFieldIds, formatDate, normalizeWorkspaceDocument, uploaderLabel, downloadFile, useDocumentDownload } from './viewer/documentWorkspaceHelpers';
+import { groupTableFields } from './viewer/groupTableFields';
+import { FieldTableView } from './viewer/FieldTableView';
 import { ViewerSkeleton } from './viewer/ViewerSkeleton';
 import { PdfViewerSurface, getPdfViewer, resolveFieldLocation, useDocumentAvailability, type AnnotatedField, type FieldLocation } from './viewer/PdfViewerSurface';
 import { navigateToPage } from '@/features/review-workspace/services/DocumentNavigationService';
@@ -264,7 +266,9 @@ export function DocumentWorkspacePage() {
                 {fieldRows.length > 0 && visibleFields.length === 0 ? <EmptyState title="No matching fields" description="No extracted field matches your search." /> : null}
                 {visibleFields.length > 0 ? (
                   <div className="document-viewer__field-list" role="list" aria-label="Extracted fields">
-                    {visibleFields.map((field) => (
+                    {groupTableFields(visibleFields).map((item) => (item.kind === 'table' ? (
+                      <FieldTableView key={`table:${item.table.name}`} table={item.table} selectedId={selectedField?.id} onSelect={selectField} />
+                    ) : ((field) => (
                       <button key={field.id} data-field-id={field.id} title="Click to locate field in document" type="button" aria-pressed={selectedField?.id === field.id} className={`document-viewer__field-item${selectedField?.id === field.id ? ' document-viewer__field-item--active' : ''}`} onClick={() => selectField(field)}>
                         <strong>{field.fieldName}</strong>
                         <span>{field.fieldValue || 'Unavailable'}</span>
@@ -273,7 +277,7 @@ export function DocumentWorkspacePage() {
                           <small className="document-viewer__field-meta">Field Confidence: {field.confidence}% · Page: {field.pageNumber}{field.location ? '' : ' · Location unavailable'}</small>
                         ) : null}
                       </button>
-                    ))}
+                    ))(item.field)))}
                   </div>
                 ) : (
                   fieldRows.length === 0 ? <EmptyState title="No extracted fields" description="Extraction data is not available for this document yet." /> : null

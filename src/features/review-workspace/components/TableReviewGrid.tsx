@@ -50,6 +50,15 @@ export function rowState(cards: ReviewFieldCard[], missingRequired: boolean, cel
   return 'ok';
 }
 
+/** Rows of a table that are not OK. The grid and the "Needs Review" filter both use this, so they always agree. */
+export function pendingRowCount(columns: ReviewSchemaNode[], rows: TableRow[], cellInfo: (card: ReviewFieldCard) => CellInfo): number {
+  return rows.filter((row) => {
+    const cards = columns.map((c) => row.cells[c.path]).filter(Boolean);
+    const missing = columns.some((c) => c.required && !(row.cells[c.path]?.fieldValue ?? '').trim());
+    return rowState(cards, missing, cellInfo) !== 'ok';
+  }).length;
+}
+
 const STATE_TEXT: Record<RowState, { icon: string; label: string }> = {
   ok: { icon: '✓', label: 'OK' },
   review: { icon: '⚠', label: 'Review' },
