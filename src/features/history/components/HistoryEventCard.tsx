@@ -11,6 +11,14 @@ function metadataValue(value: unknown) {
 }
 
 
+// A review is replaced by a schema change or by a manual reprocess; the event's reason says which.
+function supersededLabel(reason: unknown) {
+  const text = typeof reason === 'string' ? reason.toLowerCase() : '';
+  if (text.includes('re-extracted manually')) return 'Review Replaced (Re-extracted)';
+  if (text.includes('reprocessed manually')) return 'Review Replaced (Reprocessed)';
+  return 'Review Replaced (Schema Changed)';
+}
+
 function eventLabel(eventType: string) {
   switch (eventType) {
     case 'ClassificationCompleted': return 'Document Classified';
@@ -26,6 +34,7 @@ function eventLabel(eventType: string) {
     case 'ReprocessRequested': return 'Reprocessing Requested';
     // After a schema change the saved extraction is matched to the new schema; no OCR or re-extraction.
     case 'SchemaRematched': return 'Matched to Updated Schema';
+    case 'SavedExtractionReused': return 'Classified Again (Saved Extraction)';
     case 'FieldValidated': return 'Field Validated';
     case 'FieldCorrected': return 'Field Corrected';
     case 'ExportQueued': return 'Export Queued';
@@ -69,7 +78,7 @@ function metadataRows(event: DocumentHistoryEvent) {
 
 export const HistoryEventCardBody = memo(function HistoryEventCardBody({ event }: { event: DocumentHistoryEvent }) {
   const changes = fieldChangeLines(event);
-  const title = eventLabel(event.eventType);
+  const title = event.eventType === 'ReviewSuperseded' ? supersededLabel(event.additionalMetadata?.reason) : eventLabel(event.eventType);
   return (
     <article className="e-card history-event__card" aria-label={`${title}, ${formatHistoryDate(event.timestamp)}`}>
       <div className="e-card-header history-event__head">

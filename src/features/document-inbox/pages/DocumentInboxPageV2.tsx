@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { AppRoutes } from '@/app/routing/RouteConstants';
 import { useHasPermission } from '@/app/access/SectionGuard';
@@ -31,8 +31,10 @@ import {
   GridComponent,
   Inject,
   Resize,
+  Selection,
   SkeletonComponent,
 } from '@/modules/document-repository/components/syncfusion';
+import { ReprocessDialog, canReprocess, describeReprocessResult } from '@/features/documents/reprocess/ReprocessDialog';
 
 const defaultPageSize = DEFAULT_PAGE_SIZE;
 const searchDebounceMs = 300;
@@ -183,6 +185,13 @@ function RepositorySkeleton() {
 export function DocumentInboxPageV2() {
   const navigate = useNavigate();
   const canUpload = useHasPermission('Documents.Upload');
+  // Several documents can be reprocessed at once (for example after adding a schema). Selection holds document ids of this page.
+  const canClassify = useHasPermission('Documents.Classify');
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [reprocessOpen, setReprocessOpen] = useState(false);
+  const [reprocessNotice, setReprocessNotice] = useState<string | null>(null);
+  const gridRef = useRef<{ clearSelection?: () => void } | null>(null);
+  const clearSelection = () => { gridRef.current?.clearSelection?.(); setSelectedIds(new Set()); };
   const location = useLocation();
   const [params, setParams] = useSearchParams();
   const searchInput = params.get('q') ?? '';
@@ -252,6 +261,20 @@ export function DocumentInboxPageV2() {
     [repository.items, exportMap, reprocessingIds],
   );
   const visibleItems = exportStatus === 'All' ? itemsWithExport : itemsWithExport.filter((row) => row.exportStatus === toExportStatus(exportStatus));
+  // A new page or filter shows other rows; the grid drops its selection, so ours goes too.
+  const visibleKey = visibleItems.map((row) => row.documentId).join(',');
+  useEffect(() => { setSelectedIds(new Set()); }, [visibleKey]);
+  const selectedRows = visibleItems.filter((row) => row.documentId && selectedIds.has(row.documentId));
+  const reprocessIds = selectedRows.filter((row) => canReprocess(row.repositoryStatus) && !row.reprocessing).map((row) => row.documentId as string);
+  const rowsOf = (data: unknown) => (Array.isArray(data) ? data : data ? [data] : []) as RepositoryInboxDocument[];
+  const onRowSelected = (args: unknown) => {
+    const ids = rowsOf((args as { data?: unknown })?.data).map((row) => row.documentId).filter((id): id is string => Boolean(id));
+    setSelectedIds((prev) => new Set([...prev, ...ids]));
+  };
+  const onRowDeselected = (args: unknown) => {
+    const ids = new Set(rowsOf((args as { data?: unknown })?.data).map((row) => row.documentId));
+    setSelectedIds((prev) => new Set([...prev].filter((id) => !ids.has(id))));
+  };
   const activeFilters = [status !== 'All', searchText.trim().length > 0, documentType !== 'All', schemaName !== 'All', source !== 'All', exportStatus !== 'All'].filter(Boolean).length;
 
   const handleOpenDocument = (documentId?: string) => {
@@ -369,6 +392,23 @@ export function DocumentInboxPageV2() {
             <span className="muted">Showing {visibleItems.length} of {repository.totalItems} documents</span>
           </div>
 
+          {canClassify && selectedRows.length > 0 ? (
+            <div className="repository-inbox__selection" role="toolbar" aria-label="Selected documents" style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '8px 0' }}>
+              <span>{selectedRows.length} selected</span>
+              <button
+                type="button"
+                className="e-btn e-primary"
+                disabled={reprocessIds.length === 0}
+                title={reprocessIds.length === 0 ? 'Approved and processing documents are not reprocessed.' : undefined}
+                onClick={() => setReprocessOpen(true)}
+              >
+                Reprocess
+              </button>
+              <button type="button" className="e-btn e-flat" onClick={clearSelection}>Clear selection</button>
+            </div>
+          ) : null}
+          {reprocessNotice ? <p role="status" className="muted">{reprocessNotice}</p> : null}
+
           <AppCard>
             <div className="repository-grid-shell" aria-label="Document repository grid">
               {visibleItems.length === 0 ? (
@@ -380,6 +420,7 @@ export function DocumentInboxPageV2() {
                 })()
               ) : (
                 <GridComponent id="document-repository-grid"
+                  ref={(grid: unknown) => { gridRef.current = grid as { clearSelection?: () => void } | null; }}
                   dataSource={visibleItems}
                   allowPaging={false}
                   allowSorting={false}
@@ -389,8 +430,12 @@ export function DocumentInboxPageV2() {
                   enableStickyHeader
                   rowHeight={58}
                   recordClick={handleRecordClick}
+                  selectionSettings={canClassify ? { type: 'Multiple', checkboxOnly: true } : undefined}
+                  rowSelected={canClassify ? onRowSelected : undefined}
+                  rowDeselected={canClassify ? onRowDeselected : undefined}
                 >
                   <ColumnsDirective>
+                    {canClassify ? <ColumnDirective type="checkbox" width={44} minWidth={44} /> : null}
                     <ColumnDirective field="displayFileName" headerText="Name" width={columnWidth('name', EXPORTS_ENABLED)} minWidth={columnMinWidth('name')} textAlign={columnAlign('name', EXPORTS_ENABLED)} customAttributes={{ class: 'document-name-cell' }} template={renderDocumentNameCell} />
                     <ColumnDirective field="documentType" headerText="Type" width={columnWidth('type', EXPORTS_ENABLED)} minWidth={columnMinWidth('type')} textAlign={columnAlign('type', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <MetadataText value={row.documentType} missingLabel="Document type not available" />} />
                     <ColumnDirective field="schemaName" headerText="Schema" width={columnWidth('schema', EXPORTS_ENABLED)} minWidth={columnMinWidth('schema')} textAlign={columnAlign('schema', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <MetadataText value={row.schemaName} missingLabel="Schema not available" />} />
@@ -412,7 +457,7 @@ export function DocumentInboxPageV2() {
                     <ColumnDirective field="receivedAt" headerText="Created" width={columnWidth('created', EXPORTS_ENABLED)} minWidth={columnMinWidth('created')} textAlign={columnAlign('created', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <DateCell value={row.receivedAt} />} />
                     <ColumnDirective field="updatedAt" headerText="Updated" width={columnWidth('updated', EXPORTS_ENABLED)} minWidth={columnMinWidth('updated')} textAlign={columnAlign('updated', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <DateCell value={row.updatedAt} />} />
                   </ColumnsDirective>
-                  <Inject services={[Resize]} />
+                  <Inject services={canClassify ? [Resize, Selection] : [Resize]} />
                 </GridComponent>
               )}
             </div>
@@ -432,6 +477,19 @@ export function DocumentInboxPageV2() {
         </section>
       </AppGrid>
           {EXPORTS_ENABLED && openExportId ? <ExportDrawer exportId={openExportId} onClose={() => setOpenExportId(null)} /> : null}
+          {reprocessOpen ? (
+            <ReprocessDialog
+              documentIds={reprocessIds}
+              skippedCount={selectedRows.length - reprocessIds.length}
+              onClose={() => setReprocessOpen(false)}
+              onDone={(result) => {
+                setReprocessOpen(false);
+                clearSelection();
+                setReprocessNotice(describeReprocessResult(result));
+                void repositoryQuery.refetch();
+              }}
+            />
+          ) : null}
     </AppPage>
   );
 }

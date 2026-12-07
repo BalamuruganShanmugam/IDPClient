@@ -27,6 +27,8 @@ import { ExportDataMenu } from './viewer/ExportDataMenu';
 import { ViewerSkeleton } from './viewer/ViewerSkeleton';
 import { PdfViewerSurface, getPdfViewer, resolveFieldLocation, useDocumentAvailability, type AnnotatedField, type FieldLocation } from './viewer/PdfViewerSurface';
 import { navigateToPage } from '@/features/review-workspace/services/DocumentNavigationService';
+import { useHasPermission } from '@/app/access/SectionGuard';
+import { ReprocessDialog, describeReprocessResult } from '@/features/documents/reprocess/ReprocessDialog';
 
 type ExtractionFieldRow = ExtractedFieldDto & { id: string; location: FieldLocation | null };
 
@@ -54,6 +56,9 @@ export function DocumentWorkspacePage() {
   const [mobileTab, setMobileTab] = useState<MobileTab>('viewer');
   const [openingReview, setOpeningReview] = useState(false);
   const [reviewNotice, setReviewNotice] = useState<string | null>(null);
+  // Manual reprocess (classify again against the current schemas); not offered for approved or processing documents.
+  const [reprocessOpen, setReprocessOpen] = useState(false);
+  const canClassify = useHasPermission('Documents.Classify');
   const [fieldSearch, setFieldSearch] = useState('');
   const queryClient = useQueryClient();
   const workspaceQuery = useDocumentWorkspaceQuery(documentId);
@@ -214,11 +219,25 @@ export function DocumentWorkspacePage() {
             {docDownload.error ? <span role="alert" className="muted">{docDownload.error}</span> : null}
             <ExportDataMenu documentId={workspace.documentId} fileName={workspace.displayFileName ?? workspace.documentId} disabled={!extraction} />
             <button type="button" className="secondary-button" onClick={() => setHistoryOpen(true)}>View History</button>
-            {lifecycle === 'Failed' ? <button type="button" className="secondary-button" onClick={() => workspaceQuery.refetch()}>Retry Processing</button> : null}
+            {canClassify && (lifecycle === 'ReviewRequired' || lifecycle === 'InReview' || lifecycle === 'Failed' || lifecycle === 'Rejected')
+              ? <button type="button" className="secondary-button" onClick={() => setReprocessOpen(true)}>Reprocess</button>
+              : null}
             {lifecycle === 'Approved' ? <button type="button" className="secondary-button" disabled={openingReview} onClick={() => void openReview()}>View Review Record</button> : null}
             {lifecycle === 'ReviewRequired' ? <button type="button" className="secondary-button" disabled={openingReview} aria-busy={openingReview} onClick={() => void openReview()}>{openingReview ? 'Opening…' : 'Open Review'}</button> : null}
             {reviewNotice ? <span role="alert" className="muted">{reviewNotice}</span> : null}
           </div>
+          {reprocessOpen ? (
+            <ReprocessDialog
+              documentIds={[workspace.documentId]}
+              onClose={() => setReprocessOpen(false)}
+              onDone={(result) => {
+                setReprocessOpen(false);
+                setReviewNotice(describeReprocessResult(result));
+                void workspaceQuery.refetch();
+                void queryClient.invalidateQueries();
+              }}
+            />
+          ) : null}
         </div>
 
         <dl className="document-viewer__summary-bar" aria-label="Document summary">

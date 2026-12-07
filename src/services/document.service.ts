@@ -282,6 +282,18 @@ export async function requestReview(documentId: string): Promise<void> {
   // For mock mode, we don't need to do anything
 }
 
+/** Documents queued for reprocessing, and those skipped with the reason (approved, archived, already processing). */
+export type ReprocessResult = { queued: string[]; skipped: { documentId: string; reason: string }[] };
+
+/**
+ * Reprocesses documents that are not approved (POST documents/reprocess). By default they are classified again against the current
+ * schemas from the saved extraction (no OCR); reextract also runs OCR and extraction again.
+ */
+export async function reprocessDocuments(documentIds: string[], reextract: boolean): Promise<ReprocessResult> {
+  const result = await requestJson<ReprocessResult>(API_ENDPOINTS.documents.reprocess, { method: 'POST', body: JSON.stringify({ documentIds, reextract }) });
+  return { queued: result?.queued ?? [], skipped: result?.skipped ?? [] };
+}
+
 /** "Export Data" formats: the document's data shaped like its schema, without any destination field mapping. */
 export type DocumentExportFormat = 'json' | 'xml' | 'csv' | 'xlsx';
 

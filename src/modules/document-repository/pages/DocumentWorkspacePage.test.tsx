@@ -1,4 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import { Provider } from 'react-redux';
+import { configureStore } from '@reduxjs/toolkit';
+import authSlice from '@/store/authSlice';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -96,11 +99,11 @@ describe('DocumentWorkspacePage', () => {
     } as never);
 
     render(
-      <QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/documents/DOC001']}>
+      <Provider store={configureStore({ reducer: { auth: authSlice } })}><QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/documents/DOC001']}>
         <Routes>
           <Route path="/documents/:documentId" element={<DocumentWorkspacePage />} />
         </Routes>
-      </MemoryRouter></QueryClientProvider>,
+      </MemoryRouter></QueryClientProvider></Provider>,
     );
 
     expect(screen.getByRole('heading', { name: 'InsuranceClaim.pdf' })).toBeInTheDocument();
@@ -125,9 +128,9 @@ describe('DocumentWorkspacePage', () => {
     } as never);
 
     render(
-      <QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/documents/DOC001']}>
+      <Provider store={configureStore({ reducer: { auth: authSlice } })}><QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/documents/DOC001']}>
         <Routes><Route path="/documents/:documentId" element={<DocumentWorkspacePage />} /></Routes>
-      </MemoryRouter></QueryClientProvider>,
+      </MemoryRouter></QueryClientProvider></Provider>,
     );
 
     expect(screen.getByText('Extraction in progress')).toBeInTheDocument();
@@ -143,14 +146,20 @@ describe('DocumentWorkspacePage', () => {
     vi.mocked(resolveReviewIdForDocument).mockResolvedValueOnce(null).mockResolvedValueOnce('R7');
 
     render(
-      <QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/documents/DOC1']}>
+      <Provider store={configureStore({ reducer: { auth: authSlice } })}><QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/documents/DOC1']}>
         <Routes>
           <Route path="/documents/:documentId" element={<DocumentWorkspacePage />} />
           <Route path="/reviews/:reviewId/workspace" element={<div>enterprise review R</div>} />
           <Route path="/documents/:documentId/review" element={<div>legacy review</div>} />
         </Routes>
-      </MemoryRouter></QueryClientProvider>,
+      </MemoryRouter></QueryClientProvider></Provider>,
     );
+
+    // A document in review can be reprocessed (classified again against the current schemas).
+    fireEvent.click(screen.getByRole('button', { name: 'Reprocess' }));
+    expect(screen.getByRole('heading', { name: 'Reprocess Document' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('heading', { name: 'Reprocess Document' })).toBeNull();
 
     const button = screen.getByRole('button', { name: 'Open Review' });
     expect(button).toHaveClass('secondary-button');
@@ -177,11 +186,11 @@ describe('DocumentWorkspacePage', () => {
     } as never);
 
     render(
-      <QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/documents/DOC001']}>
+      <Provider store={configureStore({ reducer: { auth: authSlice } })}><QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/documents/DOC001']}>
         <Routes>
           <Route path="/documents/:documentId" element={<DocumentWorkspacePage />} />
         </Routes>
-      </MemoryRouter></QueryClientProvider>,
+      </MemoryRouter></QueryClientProvider></Provider>,
     );
 
     expect(screen.getByText('Document workspace unavailable')).toBeInTheDocument();
@@ -196,13 +205,15 @@ describe('DocumentWorkspacePage', () => {
     } as never);
     mockedExtractionQuery.mockReturnValue({ data: undefined, isPending: false, isError: false, error: null } as never);
     render(
-      <QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/documents/DOC002']}>
+      <Provider store={configureStore({ reducer: { auth: authSlice } })}><QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/documents/DOC002']}>
         <Routes><Route path="/documents/:documentId" element={<DocumentWorkspacePage />} /></Routes>
-      </MemoryRouter></QueryClientProvider>,
+      </MemoryRouter></QueryClientProvider></Provider>,
     );
     expect(await screen.findByText('Unable to load document.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Download Original' })).toBeInTheDocument();
     expect(screen.queryByTestId('pdf-viewer')).toBeNull();
+    // Approved documents are not reprocessed.
+    expect(screen.queryByRole('button', { name: 'Reprocess' })).toBeNull();
   });
 });

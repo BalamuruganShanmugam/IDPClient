@@ -22,12 +22,15 @@ vi.mock('@/modules/document-repository/components/syncfusion', () => ({
       {dataSource.map((item) => <option key={item} value={item}>{item}</option>)}
     </select>
   ),
-  GridComponent: ({ dataSource = [], recordClick }: { dataSource?: Array<{ documentId: string; displayFileName: string }>; recordClick?: (args: { data: { documentId: string }; rowData: { documentId: string } }) => void }) => (
+  GridComponent: ({ dataSource = [], recordClick, rowSelected, rowDeselected }: { dataSource?: Array<{ documentId: string; displayFileName: string }>; recordClick?: (args: { data: { documentId: string }; rowData: { documentId: string } }) => void; rowSelected?: (args: { data: unknown }) => void; rowDeselected?: (args: { data: unknown }) => void }) => (
     <div data-testid="repository-grid">
       {dataSource.map((row) => (
-        <button key={row.documentId} type="button" onClick={() => recordClick?.({ data: row, rowData: row })}>
-          {row.displayFileName}
-        </button>
+        <div key={row.documentId}>
+          {rowSelected ? <input type="checkbox" aria-label={`Select ${row.displayFileName}`} onChange={(e) => (e.target.checked ? rowSelected({ data: row }) : rowDeselected?.({ data: row }))} /> : null}
+          <button type="button" onClick={() => recordClick?.({ data: row, rowData: row })}>
+            {row.displayFileName}
+          </button>
+        </div>
       ))}
     </div>
   ),
@@ -43,7 +46,10 @@ vi.mock('@/modules/document-repository/components/syncfusion', () => ({
   ProgressBarComponent: ({ value }: { value: number }) => <progress max={100} value={value} />,
 }));
 
+vi.mock('@/services/document.service', async (original) => ({ ...(await original<object>()), reprocessDocuments: vi.fn() }));
+
 import { useDocumentRepositoryInboxQuery } from '@/modules/document-repository/documentRepository.queries';
+import { reprocessDocuments } from '@/services/document.service';
 import { DocumentRepositoryPage } from './DocumentRepositoryPage';
 
 const mockedQuery = vi.mocked(useDocumentRepositoryInboxQuery);
@@ -112,6 +118,41 @@ describe('DocumentRepositoryPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Invoice-1001.pdf' }));
 
     expect(screen.getByText('Document details')).toBeInTheDocument();
+  });
+
+  it('reprocesses the selected documents and skips approved ones', async () => {
+    const refetch = vi.fn();
+    const row = (documentId: string, displayFileName: string, repositoryStatus: string) => ({ documentId, displayFileName, documentType: 'Unknown', status: repositoryStatus, repositoryStatus, confidence: 40, receivedAt: '2026-10-15T08:00:00.000Z', updatedAt: '2026-10-15T08:00:00.000Z' });
+    mockedQuery.mockReturnValue({
+      data: {
+        items: [row('DOC-1', 'Unknown-1.pdf', 'ReviewRequired'), row('DOC-2', 'Approved-2.pdf', 'Completed'), row('DOC-3', 'Failed-3.pdf', 'Failed')],
+        totalItems: 3, page: 1, pageSize: 8, pageCount: 1,
+        metrics: { totalDocuments: 3, processingDocuments: 0, needsReviewDocuments: 1, readyDocuments: 0, completedDocuments: 1, failedDocuments: 1, averageConfidence: 40 },
+      },
+      isPending: false, isError: false, error: null, refetch,
+    } as never);
+    vi.mocked(reprocessDocuments).mockResolvedValue({ queued: ['DOC-1', 'DOC-3'], skipped: [] });
+    render(
+      <Provider store={configureStore({ reducer: { auth: authSlice } })}><QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/documents/repository']}>
+        <Routes><Route path="/documents/repository" element={<DocumentRepositoryPage />} /></Routes>
+      </MemoryRouter></QueryClientProvider></Provider>,
+    );
+
+    expect(screen.queryByRole('toolbar', { name: 'Selected documents' })).toBeNull();
+    await userEvent.click(screen.getByLabelText('Select Unknown-1.pdf'));
+    await userEvent.click(screen.getByLabelText('Select Approved-2.pdf'));
+    await userEvent.click(screen.getByLabelText('Select Failed-3.pdf'));
+    expect(screen.getByRole('toolbar', { name: 'Selected documents' })).toHaveTextContent('3 selected');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Reprocess' }));
+    expect(screen.getByRole('heading', { name: 'Reprocess 2 Documents' })).toBeInTheDocument();
+    expect(screen.getByText('1 selected document is approved or still processing and will be skipped.')).toBeInTheDocument();
+    await userEvent.click(screen.getAllByRole('button', { name: 'Reprocess' }).at(-1)!);
+
+    expect(reprocessDocuments).toHaveBeenCalledWith(['DOC-1', 'DOC-3'], false);
+    expect(await screen.findByRole('status')).toHaveTextContent('2 documents are being reprocessed.');
+    expect(refetch).toHaveBeenCalled();
+    expect(screen.queryByRole('toolbar', { name: 'Selected documents' })).toBeNull();
   });
 
   it('keeps export UI hidden while the Integration module is incomplete', async () => {
