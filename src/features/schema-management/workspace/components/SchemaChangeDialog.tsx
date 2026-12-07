@@ -2,10 +2,7 @@ import type { SchemaChangeImpact } from '../../api/schemaArtifactApi';
 
 type Props = {
   impact: SchemaChangeImpact;
-  /** Old paths of guessed renames that the person marked as a removal plus a new field. */
-  notRenamed: string[];
   busy: boolean;
-  onToggleRename: (oldPath: string, isRename: boolean) => void;
   onCancel: () => void;
   onConfirm: () => void;
 };
@@ -13,14 +10,13 @@ type Props = {
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /**
- * Shown before a schema save that changes anything extraction uses: fields, aliases, confidence thresholds, required flags or rules. Lists the field changes (a guessed rename can be turned into removed + added),
- * the business rules that follow them, each destination whose field mapping follows, and the documents under review that are
+ * Shown before a schema save that changes anything extraction uses: fields, aliases, confidence thresholds, required flags or rules. Lists
+ * the field changes (fields keep a permanent id, so a rename is told from a removal plus a new field without asking), the business rules
+ * that follow them, each destination whose field mapping follows, and the documents under review that are
  * processed again.
  */
-export function SchemaChangeDialog({ impact, notRenamed, busy, onToggleRename, onCancel, onConfirm }: Props) {
+export function SchemaChangeDialog({ impact, busy, onCancel, onConfirm }: Props) {
   const { changes, destinations, documents } = impact;
-  // A rename the person rejected shows as the removal it now is; the field it was paired with is listed as added.
-  const separated = new Set(notRenamed.map((p) => p.toLowerCase()));
   return (
     <section role="alertdialog" aria-modal="true" aria-label="Schema change dialog" className="schema-editor__confirm" style={{ width: 'min(640px, 94vw)', maxHeight: '86vh', overflow: 'auto' }}>
       <h2 style={{ margin: 0 }}>Apply these schema changes?</h2>
@@ -30,16 +26,7 @@ export function SchemaChangeDialog({ impact, notRenamed, busy, onToggleRename, o
         <h3 style={{ fontSize: 14, margin: '4px 0' }}>Schema changes</h3>
         <ul aria-label="Schema changes" style={{ margin: 0, paddingLeft: 18 }}>
           {changes.map((c) => (
-            <li key={`${c.kind}:${c.path}`}>
-              {c.text}
-              {c.kind === 'Renamed' || separated.has(c.path.toLowerCase()) ? (
-                <label style={{ display: 'block', fontSize: 12 }}>
-                  <input type="checkbox" aria-label={`Treat ${c.path} as renamed`} checked={c.kind === 'Renamed'} disabled={busy}
-                    onChange={(e) => onToggleRename(c.path, e.target.checked)} />{' '}
-                  It is the same field, renamed (keeps its mappings). Untick if {c.path} was removed and a new field added.
-                </label>
-              ) : null}
-            </li>
+            <li key={`${c.kind}:${c.path}`}>{c.text}</li>
           ))}
         </ul>
       </div>

@@ -126,19 +126,16 @@ describe('SchemaPackageEditor', () => {
     expect(screen.queryByRole('alertdialog', { name: 'Confirm schema changes dialog' })).toBeNull();
   });
 
-  it('shows what a field change does across the application, lets a rename be a removal, then saves and shows reprocessing', async () => {
+  it('shows what a field change does across the application, then saves and shows reprocessing', async () => {
     await open();
-    const impact = (notRenamed: string[]) => ({
+    server.previewSchemaChanges('invoice-processing', () => ({
       schemaName: 'Invoice Processing',
-      changes: notRenamed.includes('invoiceNumber')
-        ? [{ kind: 'Removed', path: 'invoiceNumber', text: 'Removed: invoiceNumber' }, { kind: 'Added', path: 'invoiceNo', text: 'Added: invoiceNo' }]
-        : [{ kind: 'Renamed', path: 'invoiceNumber', newPath: 'invoiceNo', text: 'Renamed: invoiceNumber to invoiceNo' }],
+      changes: [{ kind: 'Renamed', path: 'invoiceNumber', newPath: 'invoiceNo', text: 'Renamed: invoiceNumber to invoiceNo' }],
       destinations: [{ id: 'd1', name: 'ERP API', type: 'RESTWebhook', enabled: true, notes: ['invoiceNumber renamed to invoiceNo; still sent as "invoiceNumber".'] }],
       documents: { underReview: 3, withSavedEdits: 1, openNow: 0 },
       reprocesses: true,
       rules: ["Rule 'total-check' now uses the new field name: invoiceNo != ''"],
-    });
-    server.previewSchemaChanges('invoice-processing', impact, { destinations: 1, documents: 3 });
+    }), { destinations: 1, documents: 3 });
     server.setReprocessing([{ documentId: 'doc-1', fileName: 'inv-1.pdf', schemaName: 'Invoice Processing', status: 'Processing', stage: 'OCRProcessing', progress: 25, queuedAt: '2026-12-04T10:00:00Z' }]);
     fireEvent.change(screen.getByLabelText('Field alias for invoiceNumber'), { target: { value: 'Mine' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add alias to invoiceNumber' }));
@@ -151,22 +148,34 @@ describe('SchemaPackageEditor', () => {
     expect(within(dialog).getByText(/still sent as "invoiceNumber"/)).toBeInTheDocument();
     expect(within(dialog).getByText(/3 documents/)).toBeInTheDocument();
     expect(within(dialog).getByRole('alert')).toHaveTextContent('1 review has saved edits that will be replaced.');
+    // Fields keep a permanent id, so the server knows a rename from a removal: nothing to tick.
+    expect(within(dialog).queryByRole('checkbox')).toBeNull();
     // Nothing is saved until the person confirms.
     expect(server.callsTo('PUT', /\/schema$/)).toHaveLength(0);
-
-    fireEvent.click(within(dialog).getByLabelText('Treat invoiceNumber as renamed'));
-    expect(await within(dialog).findByText('Removed: invoiceNumber')).toBeInTheDocument();
-    expect(server.callsTo('POST', /\/schema\/impact$/).at(-1)!.query.getAll('notRenamed')).toEqual(['invoiceNumber']);
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save and apply' }));
     await waitFor(() => expect(server.callsTo('PUT', /\/schema$/)).toHaveLength(1));
     const put = server.callsTo('PUT', /\/schema$/)[0];
-    expect(put.query.getAll('notRenamed')).toEqual(['invoiceNumber']);
+    expect(put.query.getAll('notRenamed')).toEqual([]);
     expect(put.headers['X-Confirm-Breaking-Changes'] ?? put.headers['x-confirm-breaking-changes']).toBe('true');
     expect(await screen.findByText(/1 destination updated; 3 documents are being processed again\./)).toBeInTheDocument();
-    expect(await screen.findByText(/Reprocessing 3 documents after the schema change/)).toBeInTheDocument();
+    expect(await screen.findByText(/Reprocessing 3 documents/)).toBeInTheDocument();
     expect(screen.getByText(/inv-1\.pdf/)).toBeInTheDocument();
     expect(screen.queryByRole('alertdialog', { name: 'Schema change dialog' })).toBeNull();
+  });
+
+  it('keeps each field\'s permanent id when the field is renamed, so the server sees a rename', async () => {
+    await open();
+    server.previewSchemaChanges('invoice-processing', () => ({
+      schemaName: 'Invoice Processing', changes: [{ kind: 'Renamed', path: 'invoiceNumber', newPath: 'invoiceNo', text: 'Renamed: invoiceNumber to invoiceNo' }],
+      destinations: [], documents: { underReview: 0, withSavedEdits: 0, openNow: 0 }, reprocesses: false, rules: [],
+    }));
+    fireEvent.change(screen.getByLabelText('Name of invoiceNumber'), { target: { value: 'invoiceNo' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Save changes' }));
+    const preview = server.callsTo('POST', /\/schema\/impact$/).at(-1)!;
+    const fields = (preview.body as { fields: Array<{ id?: string; name: string }> }).fields;
+    expect(fields[0]).toMatchObject({ id: 'invoice-processing-f0', name: 'invoiceNo' });
+    expect(new Set(fields.map((f) => f.id)).size).toBe(fields.length);
   });
 
   it('asks before saving an alias change too, because documents under review are processed again', async () => {

@@ -80,9 +80,9 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [breakingChanges, setBreakingChanges] = useState<string[] | null>(null);
   const [resetDialog, setResetDialog] = useState<{ changes: string[] } | null>(null);
-  // A schema save that changes fields first shows what it does across the application; `notRenamed` holds guessed renames the
-  // person marked as a removal plus a new field.
-  const [impact, setImpact] = useState<{ data: SchemaChangeImpact; notRenamed: string[] } | null>(null);
+  // A schema save that changes fields first shows what it does across the application. Fields keep a permanent id (sent back with
+  // the schema), so the server tells renames from removals itself.
+  const [impact, setImpact] = useState<{ data: SchemaChangeImpact } | null>(null);
   const [reprocessing, setReprocessing] = useState<{ schemaName: string; count: number } | null>(null);
 
   const policy = pkg ? getPackageGovernancePolicy(pkg.permissions) : null;
@@ -307,7 +307,7 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
     return { ...raw, fields: withDisplayOrder((raw.fields ?? []).map((field) => normalizeField(field))) };
   }
 
-  async function save(confirmBreakingChanges = false, notRenamed: string[] = []) {
+  async function save(confirmBreakingChanges = false) {
     let payload: unknown = content;
     if (mode === 'json') {
       try { payload = typeof content === 'string' ? jsonText : JSON.parse(jsonText); } catch { setBanner({ tone: 'error', text: 'The JSON is not valid. Fix it before saving.' }); return; }
@@ -332,7 +332,7 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
       try {
         const data = await previewSchemaChange(packageId, payload);
         if (Array.isArray(data?.changes) && data.changes.length > 0) {
-          setImpact({ data, notRenamed: [] });
+          setImpact({ data });
           setSaving(false);
           return;
         }
@@ -341,7 +341,7 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
       }
     }
     try {
-      const outcome = await saveArtifact(packageId, kind, payload, packageEtag, confirmBreakingChanges, notRenamed);
+      const outcome = await saveArtifact(packageId, kind, payload, packageEtag, confirmBreakingChanges);
       // The server bumps the versions and the ETag on every real change, so reload both.
       const details = await getPackageDetails(packageId);
       setPkg(details.package);
@@ -650,17 +650,9 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
         </section>
       )}
       {impact && (
-        <SchemaChangeDialog impact={impact.data} notRenamed={impact.notRenamed} busy={saving}
+        <SchemaChangeDialog impact={impact.data} busy={saving}
           onCancel={() => setImpact(null)}
-          onConfirm={() => void save(true, impact.notRenamed)}
-          onToggleRename={(oldPath, isRename) => {
-            const next = isRename ? impact.notRenamed.filter((p) => p.toLowerCase() !== oldPath.toLowerCase()) : [...impact.notRenamed, oldPath];
-            setSaving(true);
-            previewSchemaChange(packageId, currentPayload(), next)
-              .then((data) => setImpact({ data, notRenamed: next }))
-              .catch((error: unknown) => setBanner({ tone: 'error', text: describeError(error, 'Schema') }))
-              .finally(() => setSaving(false));
-          }} />
+          onConfirm={() => void save(true)} />
       )}
     </section>
   );

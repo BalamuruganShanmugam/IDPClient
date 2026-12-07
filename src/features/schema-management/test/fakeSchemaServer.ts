@@ -50,7 +50,8 @@ export function installFakeSchemaServer() {
     if (!artifacts[key]) {
       const names = schemaPackageDefinitions[id]?.fields ?? [];
       if (kind === 'schema') {
-        artifacts[key] = { fields: names.map((name, index) => ({ name: name.replace(/\s+(\w)/g, (_m, c: string) => c.toUpperCase()).replace(/^\w/, (c) => c.toLowerCase()), type: index === 0 ? 'string' : 'date', required: index < 2, hint: '', pattern: '' })) };
+        // Fields carry a permanent id, as the server gives every saved field.
+        artifacts[key] = { fields: names.map((name, index) => ({ id: `${id}-f${index}`, name: name.replace(/\s+(\w)/g, (_m, c: string) => c.toUpperCase()).replace(/^\w/, (c) => c.toLowerCase()), type: index === 0 ? 'string' : 'date', required: index < 2, hint: '', pattern: '' })) };
       } else if (kind === 'readme') {
         artifacts[key] = `# ${id}\n\nThis is the README for ${id}.`;
       } else {
