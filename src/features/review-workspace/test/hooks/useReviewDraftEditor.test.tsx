@@ -50,6 +50,8 @@ async function renderEditor(saveSpy?: ReturnType<typeof vi.fn>) {
           edit-field
         </button>
         <button type="button" onClick={() => editor.validateField('f0000000-0000-0000-0000-000000000003', '42.00')}>validate-field</button>
+        <button type="button" onClick={() => editor.validateField('f0000000-0000-0000-0000-000000000001', null)}>validate-empty</button>
+        <button type="button" onClick={() => editor.setFieldValue('f0000000-0000-0000-0000-000000000001', 'InvoiceNumber', null)}>clear-field</button>
         <span data-testid="pending">{JSON.stringify(editor.pendingActions)}</span>
         <span data-testid="dirty-count">{editor.dirtyFieldIds.length}</span>
         {saveSpy ? <span data-testid="spy">{String(saveSpy)}</span> : null}
@@ -85,8 +87,8 @@ describe('useReviewDraftEditor (WP-CS004R-08)', () => {
     });
   });
 
-  it('Validate and Edit save only schema fields (no reviewAction) and stay resolved after the save', async () => {
-    const bodies: Array<{ modifiedFields: Array<{ fieldId: string; fieldValue: string | null; reviewAction?: string }> }> = [];
+  it('Validate sends action Validate, Edit sends the value (no reviewAction), and both stay resolved after the save', async () => {
+    const bodies: Array<{ modifiedFields: Array<{ fieldId: string; fieldValue: string | null; reviewAction?: string; action?: string }> }> = [];
     server.events.on('request:start', async ({ request }) => {
       if (request.url.includes('/draft')) bodies.push(await request.clone().json());
     });
@@ -99,9 +101,28 @@ describe('useReviewDraftEditor (WP-CS004R-08)', () => {
     await user.click(screen.getByText('save'));
     await waitFor(() => expect(results.at(-1)).toMatchObject({ dirty: false, saving: false }));
     const sent = bodies.at(-1)!.modifiedFields;
-    expect(sent).toContainEqual({ fieldId: 'f0000000-0000-0000-0000-000000000003', fieldValue: '42.00' });
+    expect(sent).toContainEqual({ fieldId: 'f0000000-0000-0000-0000-000000000003', fieldValue: '42.00', action: 'Validate' });
     expect(sent).toContainEqual({ fieldId: 'f0000000-0000-0000-0000-000000000002', fieldValue: '1350.00' });
+    expect(sent.every((f) => f.reviewAction === undefined)).toBe(true);
     expect(screen.getByTestId('pending').textContent).toBe('{}');
+  });
+
+  it('never sends a null value without an action (the server answers 400): an empty field is not validated, a cleared one sends ""', async () => {
+    const bodies: Array<{ modifiedFields: Array<{ fieldId: string; fieldValue: string | null; action?: string }> }> = [];
+    server.events.on('request:start', async ({ request }) => {
+      if (request.url.includes('/draft')) bodies.push(await request.clone().json());
+    });
+    const user = userEvent.setup();
+    const { results } = await renderEditor();
+    // Validate on a field with no value does nothing (Validate All skips it); it still needs a value.
+    await user.click(screen.getByText('validate-empty'));
+    expect(screen.getByTestId('dirty-count').textContent).toBe('0');
+    await user.click(screen.getByText('clear-field'));
+    await user.click(screen.getByText('save'));
+    await waitFor(() => expect(results.at(-1)).toMatchObject({ dirty: false, saving: false }));
+    const sent = bodies.at(-1)!.modifiedFields;
+    expect(sent).toEqual([{ fieldId: 'f0000000-0000-0000-0000-000000000001', fieldValue: '' }]);
+    expect(sent.some((f) => f.fieldValue === null && f.action !== 'Validate')).toBe(false);
   });
 
   it('Validate after an Edit keeps the field as Edit (the value changed)', async () => {

@@ -5,7 +5,7 @@
 
 import { useUnsavedChangesWarning } from '../hooks/useUnsavedChangesWarning';
 import { approveAfterSave } from '../hooks/approveAfterSave';
-import { ConfidenceText, MetadataText, formatDocumentType, resolveDocumentConfidence, formatLifecycleStatus, formatSchemaName, formatSchemaVersion } from '@/shared/metadata';
+import { ConfidenceText, MetadataText, formatDocumentType, resolveDocumentConfidence, formatLifecycleStatus, formatSchemaName } from '@/shared/metadata';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
@@ -208,7 +208,6 @@ export function EnterpriseReviewWorkspacePage() {
             <p className="review-workspace__meta" role="group" aria-label="Document metadata">
               <span>Type: <MetadataText value={formatDocumentType(data.review.documentType)} missingLabel="Document type not available" /></span>
               <span>Schema: <MetadataText value={formatSchemaName(data.review.schemaName)} missingLabel="Schema name not available" /></span>
-              <span>Version: <MetadataText value={formatSchemaVersion(data.packageVersion ?? data.review.schemaVersion)} missingLabel="Schema version not available" /></span>
               <span>Classification confidence: <ConfidenceText value={resolveDocumentConfidence(data.review.classificationConfidence, undefined, data.summary.overallConfidence)} /></span>
               <span>Document status: <MetadataText value={formatLifecycleStatus(data.review.documentStatus)} missingLabel="Document status not available" /></span>
             </p>

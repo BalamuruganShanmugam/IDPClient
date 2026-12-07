@@ -32,8 +32,9 @@ describe('history metadata rendering', () => {
     expect(screen.getByText('Schema Assigned')).toBeInTheDocument();
     expect(screen.getByText('Schema Name')).toBeInTheDocument();
     expect(screen.getByText('invoice')).toBeInTheDocument();
-    expect(screen.getByText('Schema Version')).toBeInTheDocument();
-    expect(screen.getByText('2.1.0')).toBeInTheDocument();
+    // Schemas are not versioned: no version row.
+    expect(screen.queryByText('Schema Version')).toBeNull();
+    expect(screen.queryByText('2.1.0')).toBeNull();
     expect(screen.getByText('Document Type')).toBeInTheDocument();
     expect(screen.getByText('Invoice')).toBeInTheDocument();
   });

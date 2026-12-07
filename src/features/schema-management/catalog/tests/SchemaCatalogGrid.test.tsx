@@ -70,14 +70,14 @@ describe('SchemaCatalogGrid', () => {
 
   it('renders the reference columns with service-derived rows, field and rule counts', async () => {
     await renderReady();
-    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Package Name', 'Source', 'Version', 'Fields', 'Rules', 'Status', 'Actions']);
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Package Name', 'Source', 'Fields', 'Rules', 'Status', 'Actions']);
     const rows = screen.getAllByRole('row');
     expect(rows).toHaveLength(5);
     const invoice = rows[0];
     expect(invoice).toHaveTextContent('Invoice');
     const cells = Array.from(invoice.querySelectorAll('[role="gridcell"]')).map((c) => c.textContent);
-    expect(cells[3]).toBe(String(schemaPackageDefinitions['invoice-processing'].fields.length));
-    expect(cells[4]).toBe(String(schemaPackageDefinitions['invoice-processing'].rules.length));
+    expect(cells[2]).toBe(String(schemaPackageDefinitions['invoice-processing'].fields.length));
+    expect(cells[3]).toBe(String(schemaPackageDefinitions['invoice-processing'].rules.length));
     expect(screen.getAllByRole('switch')).toHaveLength(6);
   });
 

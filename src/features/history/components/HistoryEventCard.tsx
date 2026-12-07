@@ -58,7 +58,6 @@ function metadataRows(event: DocumentHistoryEvent) {
       return metadataValue(m.failureReason) ? [{ label: 'Failure Reason', value: metadataValue(m.failureReason) }] : [];
     case 'SchemaAssigned':
       if (metadataValue(m.schemaName)) rows.push({ label: 'Schema Name', value: metadataValue(m.schemaName) });
-      if (metadataValue(m.schemaVersion)) rows.push({ label: 'Schema Version', value: metadataValue(m.schemaVersion) });
       if (metadataValue(m.documentType)) rows.push({ label: 'Document Type', value: metadataValue(m.documentType) });
       return rows;
     case 'ClassificationOverridden':

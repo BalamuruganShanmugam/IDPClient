@@ -14,7 +14,7 @@ describe('PackageImportShell', () => {
     expect(screen.getByRole('heading', { name: 'Import Package' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Import' })).toBeDisabled();
     expect(screen.getByText('Choose a .zip package file to continue.')).toBeInTheDocument();
-    for (const row of ['Package Source', 'Package Version', 'Schema Version', 'Field Count', 'Rule Count', 'Warnings', 'Errors', 'Name Conflicts']) expect(screen.getByLabelText(`${row}: —`)).toBeInTheDocument();
+    for (const row of ['Package Source', 'Field Count', 'Rule Count', 'Warnings', 'Errors', 'Name Conflicts']) expect(screen.getByLabelText(`${row}: —`)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Import' })).toBeDisabled();
   });
 
@@ -39,7 +39,7 @@ describe('PackageImportShell', () => {
     expect(server.callsTo('POST', /schema-packages\/import$/)).toHaveLength(0);
     expect(screen.getByLabelText('Schema Name: Imported Invoice Package')).toBeInTheDocument();
     expect(screen.getByLabelText('Document Type: Invoice')).toBeInTheDocument();
-    for (const row of ['Package Source: Imported', 'Package Version: 1.0.0', 'Schema Version: 1.0', 'Field Count: 12', 'Rule Count: 3', 'Warnings: 1', 'Errors: 0', 'Name Conflicts: 0']) expect(screen.getByLabelText(row)).toBeInTheDocument();
+    for (const row of ['Package Source: Imported', 'Field Count: 12', 'Rule Count: 3', 'Warnings: 1', 'Errors: 0', 'Name Conflicts: 0']) expect(screen.getByLabelText(row)).toBeInTheDocument();
     const warnings = screen.getByRole('list', { name: 'Import warnings' });
     expect(warnings).toHaveTextContent('One mapping is a placeholder.');
     // Schema.md: implementation file names are not shown to the user.

@@ -1,4 +1,5 @@
 import { schemaPackageEndpoints } from './schemaPackageEndpoints';
+import { notifyDocumentRepositoryChanged } from '@/services/document.service';
 import { schemaRequestWithMeta } from './schemaHttpClient';
 import { mapServerPackage, type ServerSchemaPackage } from './schemaPackageMapper';
 import { toServerRules } from './validationRuleTranslator';
@@ -66,7 +67,10 @@ export async function saveArtifact(packageId: string, kind: ArtifactKind, conten
     headers: { ...(etag ? { 'If-Match': etag } : {}), ...(confirmBreakingChanges ? { 'X-Confirm-Breaking-Changes': 'true' } : {}) },
   });
   const count = (name: string) => { const v = headers?.get(name); return v == null || v === '' ? null : Number(v); };
-  return { destinationsUpdated: count('X-Destinations-Updated'), documentsReprocessing: count('X-Documents-Reprocessing') };
+  const outcome = { destinationsUpdated: count('X-Destinations-Updated'), documentsReprocessing: count('X-Documents-Reprocessing') };
+  // Documents sent back for processing: every status view follows them without a reload.
+  if ((outcome.documentsReprocessing ?? 0) > 0) notifyDocumentRepositoryChanged();
+  return outcome;
 }
 
 /** SettingsChanged: aliases, confidence threshold, required or display name. RuleChanged: a business rule added, removed or edited (path is its id). */

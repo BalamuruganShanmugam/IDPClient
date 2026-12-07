@@ -39,10 +39,9 @@ export function PackageExportDialog({ packageItem, onClose, onResult, onDownload
       {failure && <p role="alert">{failure}</p>}
       <dl style={{ display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '6px 16px', margin: '12px 0' }}>
         <dt>Package</dt><dd style={{ margin: 0 }}>{name}</dd>
-        <dt>Version</dt><dd style={{ margin: 0 }}>{response?.packageVersion ?? packageItem.packageVersion}</dd>
         <dt>Export File</dt><dd style={{ margin: 0 }}>{response?.download.fileName ?? 'Preparing…'}</dd>
       </dl>
-      {response && <p role="status">Export ready: {response.download.fileName} (package {response.packageVersion}, schema {response.schemaVersion})</p>}
+      {response && <p role="status">Export ready: {response.download.fileName}</p>}
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 16 }}>
         <button type="button" onClick={onClose}>Close</button>
         {response && <button type="button" className="e-btn e-primary" onClick={() => void download()}>Download Package</button>}

@@ -66,7 +66,7 @@ describe('DuplicatePackageDialog (Schema.md: Duplicate Existing Schema)', () => 
     expect(screen.getByRole('heading', { name: 'Duplicate Existing Schema' })).toBeInTheDocument();
     expect(screen.getByLabelText('Source Schema')).toHaveValue('system-package');
     const card = screen.getByRole('region', { name: 'Source Schema Information' });
-    for (const value of ['Invoice Processing', 'Invoice', 'Finance', '1.0', '25', '5']) expect(within(card).getAllByText(value).length).toBeGreaterThan(0);
+    for (const value of ['Invoice Processing', 'Invoice', 'Finance', '25', '5']) expect(within(card).getAllByText(value).length).toBeGreaterThan(0);
     await waitFor(() => expect(screen.getByLabelText('New Schema Name')).toHaveValue('Invoice Processing - Copy'));
 
     fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'UK variant' } });

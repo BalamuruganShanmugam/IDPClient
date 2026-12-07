@@ -414,7 +414,6 @@ export function DocumentInboxPageV2() {
                     <ColumnDirective field="displayFileName" headerText="Name" width={columnWidth('name', EXPORTS_ENABLED)} minWidth={columnMinWidth('name')} textAlign={columnAlign('name', EXPORTS_ENABLED)} customAttributes={{ class: 'document-name-cell' }} template={renderDocumentNameCell} />
                     <ColumnDirective field="documentType" headerText="Type" width={columnWidth('type', EXPORTS_ENABLED)} minWidth={columnMinWidth('type')} textAlign={columnAlign('type', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <MetadataText value={row.documentType} missingLabel="Document type not available" />} />
                     <ColumnDirective field="schemaName" headerText="Schema" width={columnWidth('schema', EXPORTS_ENABLED)} minWidth={columnMinWidth('schema')} textAlign={columnAlign('schema', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <MetadataText value={row.schemaName} missingLabel="Schema not available" />} />
-                    <ColumnDirective field="schemaVersion" headerText="Version" width={columnWidth('version', EXPORTS_ENABLED)} minWidth={columnMinWidth('version')} textAlign={columnAlign('version', EXPORTS_ENABLED)} />
                     <ColumnDirective
                       field="repositoryStatus"
                       headerText="Status"

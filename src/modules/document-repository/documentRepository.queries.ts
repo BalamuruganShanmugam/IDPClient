@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { fetchDocumentRepositoryInbox } from './documentRepository.inbox.service';
 import { isActiveLifecycleState, toLifecycleState } from '@/models/LifecycleState';
 import { STATUS_POLL_INTERVAL_MS } from '@/hooks/useDocumentStatusQuery';
+import { reportDocumentStatuses } from '@/services/liveDocumentActivity';
 import type { RepositoryBusinessStatus, RepositorySortKey, RepositoryInboxViewModel } from './types';
 
 export type RepositoryInboxQueryState = {
@@ -28,7 +29,11 @@ export function useDocumentRepositoryInboxQuery(query: RepositoryInboxQueryState
   const lastStatuses = useRef<string>();
   const result = useQuery<RepositoryInboxViewModel>({
     queryKey: documentRepositoryInboxQueryKeys.list(query),
-    queryFn: () => fetchDocumentRepositoryInbox(query),
+    queryFn: async () => {
+      const inbox = await fetchDocumentRepositoryInbox(query);
+      reportDocumentStatuses(inbox.items);
+      return inbox;
+    },
     staleTime: 30_000,
     // Keep showing the previous result while a new filter/page loads, so the grid does not blank out and flash.
     placeholderData: keepPreviousData,

@@ -114,7 +114,6 @@ export function DuplicatePackageDialog({ packageItem, onDuplicate, onOpenPackage
     ['Name', getSchemaDisplayName(sourcePackage)],
     ['Category', sourcePackage.category || sourcePackage.documentType || '—'],
     ['Business Area', sourcePackage.businessArea || '—'],
-    ['Version', sourcePackage.schemaVersion || sourcePackage.packageVersion || '—'],
     ['Fields', String(sourcePackage.fieldCount ?? 0)],
     ['Rules', String(sourcePackage.ruleCount ?? 0)],
   ] : [];

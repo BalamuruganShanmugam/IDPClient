@@ -15,8 +15,6 @@ export function PackageMetadataPanel({ packageMetadata, showHistoryPlaceholder =
     <section aria-label="Package Metadata">
       <h2>Package Metadata</h2>
       <dl>
-        <div><dt>Package Version</dt><dd>{packageMetadata.packageVersion}</dd></div>
-        <div><dt>Schema Version</dt><dd>{packageMetadata.schemaVersion}</dd></div>
         <div><dt>Created</dt><dd>{packageMetadata.createdDate}</dd></div>
         <div><dt>Modified</dt><dd>{packageMetadata.modifiedDate}</dd></div>
         <div><dt>Source</dt><dd>{packageMetadata.source}</dd></div>

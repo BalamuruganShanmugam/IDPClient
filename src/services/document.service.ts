@@ -7,6 +7,7 @@ import type { DocumentWorkspaceDto } from '@/features/documents/models';
 import type { MockDocument } from './mockData';
 import { flattenWorkspacePayload } from './workspacePayload';
 import { resolveReceivedAt } from '@/modules/document-repository/documentFields';
+import { reportDocumentStatuses } from './liveDocumentActivity';
 
 const repositoryListeners = new Set<() => void>();
 
@@ -58,6 +59,7 @@ export async function getDashboardDocuments() {
     const documents = extractDocumentList(response) as typeof mockDocuments;
     const merged = [...imported, ...documents.filter((document) => document.source !== 'OneDrive')];
     setMockDocuments(merged);
+    reportDocumentStatuses(merged);
     return merged;
   }
 
@@ -294,7 +296,10 @@ export type ReprocessTarget = { documentIds: string[] };
  */
 export async function reprocessDocuments(target: ReprocessTarget, reextract: boolean): Promise<ReprocessResult> {
   const result = await requestJson<ReprocessResult>(API_ENDPOINTS.documents.reprocess, { method: 'POST', body: JSON.stringify({ ...target, reextract }) });
-  return { queued: result?.queued ?? [], skipped: result?.skipped ?? [] };
+  const outcome = { queued: result?.queued ?? [], skipped: result?.skipped ?? [] };
+  // The status lists follow the documents through Processing back to review without a reload.
+  if (outcome.queued.length > 0) notifyDocumentRepositoryChanged();
+  return outcome;
 }
 
 

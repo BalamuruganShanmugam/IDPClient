@@ -57,8 +57,6 @@ export function PackageImportShell({ onOpenPackage, onImported, open: controlled
     ...(preview?.schemaName ? [['Schema Name', response?.packageName || preview.schemaName] as [string, string]] : []),
     ...(preview?.documentType ? [['Document Type', preview.documentType] as [string, string]] : []),
     ['Package Source', preview || response ? 'Imported' : '—'],
-    ['Package Version', response?.packageVersion || preview?.packageVersion || '—'],
-    ['Schema Version', response?.schemaVersion || preview?.schemaVersion || '—'],
     ['Field Count', response?.validation.fieldCount ?? preview?.fieldCount ?? '—'],
     ['Rule Count', preview?.ruleCount ?? '—'],
     ...(response ? [['Mapping Count', response.validation.mappingCount] as [string, number]] : []),

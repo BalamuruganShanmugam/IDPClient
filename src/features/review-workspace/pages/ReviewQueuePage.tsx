@@ -50,7 +50,8 @@ import { EXPORTS_ENABLED } from '../fieldReview/exportsFlag';
 import { useExportStatusMap } from '../fieldReview/useExportStatusMap';
 
 // Column widths in percent; each plan totals exactly 100. The Export column exists only in the Completed view.
-export const QUEUE_COLUMN_WIDTHS = { base: [17, 9, 15, 7, 14, 12, 14, 12], withExport: [16, 8, 13, 6, 12, 10, 11, 12, 12] } as const;
+// Schemas are not versioned, so the queue has no Version column.
+export const QUEUE_COLUMN_WIDTHS = { base: [19, 9, 20, 14, 12, 14, 12], withExport: [18, 8, 17, 12, 10, 11, 12, 12] } as const;
 const AUTO_REFRESH_MS = 45_000; // 30-60 s window midpoint
 
 type ChipKey = ReviewStatus | 'MyWork';
@@ -111,9 +112,6 @@ export const renderDocumentTypeCell = (row: ReviewQueueItemViewModel) => (
 );
 export const renderSchemaNameCell = (row: ReviewQueueItemViewModel) => (
   <MetadataText value={row.schemaName} missingLabel="Schema name not available" />
-);
-export const renderSchemaVersionCell = (row: ReviewQueueItemViewModel) => (
-  <MetadataText value={row.schemaVersion} missingLabel="Schema version not available" />
 );
 export const renderExportCell = (row: ReviewQueueItemViewModel) => (row.exportStatus === undefined || row.exportStatus === null ? <span aria-label="No export">—</span> : <ExportStatusBadge status={row.exportStatus} />);
 export const renderUpdatedCell = (row: ReviewQueueItemViewModel) => <span>{new Date(row.updatedAt).toLocaleString()}</span>;
@@ -229,7 +227,7 @@ function ReviewQueueWorkbench() {
   const gridHold = useHoldHeight<HTMLDivElement>(gridKey);
   const items = mappedItems;
   // Minimum pixel widths (Document, Type, Schema, Version, Classification Confidence, Status, [Export], Updated, Actions).
-  const qmin = (i: number) => (showExport ? [150, 80, 130, 70, 140, 110, 100, 120, 160] : [150, 90, 130, 70, 140, 110, 120, 160])[i];
+  const qmin = (i: number) => (showExport ? [150, 80, 130, 140, 110, 100, 120, 160] : [150, 90, 130, 140, 110, 120, 160])[i];
   const qw = (i: number) => `${(showExport ? QUEUE_COLUMN_WIDTHS.withExport : QUEUE_COLUMN_WIDTHS.base)[i]}%`;
   const totalCount = queueQuery.data?.totalCount ?? 0;
   const pageCount = Math.max(1, Math.ceil(totalCount / pageSize));
@@ -449,11 +447,10 @@ function ReviewQueueWorkbench() {
                   <ColumnDirective field="name" headerText="Document" width={qw(0)} minWidth={qmin(0)} customAttributes={{ class: 'document-name-cell' }} template={renderDocumentNameCell} />
                   <ColumnDirective field="documentType" headerText="Type" width={qw(1)} minWidth={qmin(1)} template={renderDocumentTypeCell} />
                   <ColumnDirective field="schemaName" headerText="Schema" width={qw(2)} minWidth={qmin(2)} template={renderSchemaNameCell} />
-                  <ColumnDirective field="schemaVersion" headerText="Version" width={qw(3)} minWidth={qmin(3)} template={renderSchemaVersionCell} />
                   <ColumnDirective
                     field="confidencePct"
                     headerText="Classification Confidence"
-                    width={qw(4)} minWidth={qmin(4)}
+                    width={qw(3)} minWidth={qmin(3)}
                     template={renderConfidenceCell}
                   />
                   {/* HIDDEN (not ready): Classification, Extraction and Review Progress columns. Cell renderers are kept above; uncomment to restore.
@@ -464,19 +461,19 @@ function ReviewQueueWorkbench() {
                   <ColumnDirective
                     field="status"
                     headerText="Status"
-                    width={qw(5)} minWidth={qmin(5)}
+                    width={qw(4)} minWidth={qmin(4)}
                     template={renderStatusCell}
                   />
-                  {showExport && <ColumnDirective field="exportStatus" headerText="Export" width={qw(6)} minWidth={qmin(6)} allowSorting={false} template={renderExportCell} />}
+                  {showExport && <ColumnDirective field="exportStatus" headerText="Export" width={qw(5)} minWidth={qmin(5)} allowSorting={false} template={renderExportCell} />}
                   <ColumnDirective
                     field="updatedAt"
                     headerText="Updated"
-                    width={qw(showExport ? 7 : 6)} minWidth={qmin(showExport ? 7 : 6)}
+                    width={qw(showExport ? 6 : 5)} minWidth={qmin(showExport ? 6 : 5)}
                     template={renderUpdatedCell}
                   />
                   <ColumnDirective
                     headerText="Actions"
-                    width={qw(showExport ? 8 : 7)} minWidth={qmin(showExport ? 8 : 7)}
+                    width={qw(showExport ? 7 : 6)} minWidth={qmin(showExport ? 7 : 6)}
                     allowSorting={false}
                     template={renderActions}
                   />

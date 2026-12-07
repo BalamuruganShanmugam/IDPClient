@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { store } from '@/store';
 import { LocalizationProvider } from './LocalizationProvider';
 import { SessionExpiryBridge } from './SessionExpiryBridge';
+import { LiveDocumentUpdates } from './LiveDocumentUpdates';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -23,6 +24,7 @@ export function AppProviders({ children }: PropsWithChildren) {
         <LocalizationProvider>
           <BrowserRouter>
             <SessionExpiryBridge />
+            <LiveDocumentUpdates />
             {children}
           </BrowserRouter>
         </LocalizationProvider>

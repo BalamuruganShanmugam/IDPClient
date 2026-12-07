@@ -63,12 +63,8 @@ export function ReprocessDialog({ documentIds, onClose, onDone }: Props) {
       <h2>{title}</h2>
       <p>
         {single ? 'The document is' : 'The documents are'} classified again against the current schemas, matched to {single ? 'its' : 'their'} schema
-        and sent to review. Use this after adding or deleting a schema. Approved documents are never reprocessed.
+        and sent to review.
       </p>
-      <ul className="note" style={{ paddingLeft: 18 }}>
-        <li>An open review is replaced by a new one. Changes a reviewer saved in it are not carried over.</li>
-        <li>The saved extraction is reused, so this is quick; OCR and extraction run again only when there is none.</li>
-      </ul>
       {error ? <p role="alert" style={{ color: '#b42318' }}>{error}</p> : null}
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 16 }}>
         <button type="button" disabled={busy} onClick={onClose}>Cancel</button>

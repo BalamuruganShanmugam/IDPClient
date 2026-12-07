@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getDashboardDocuments, getProcessingStages, subscribeToDocumentRepositoryChanges } from '@/services/document.service';
 import type { MockDocument } from '@/services/mockData';
+import { subscribeToLiveDocumentRefresh } from '@/services/liveDocumentActivity';
 import { LoadingState } from '@/shared/components/StateViews';
 
 export function ProcessingStatusPage() {
@@ -21,10 +22,12 @@ export function ProcessingStatusPage() {
 
     loadData();
     const unsubscribe = subscribeToDocumentRepositoryChanges(loadData);
+    const unsubscribeLive = subscribeToLiveDocumentRefresh(loadData);
 
     return () => {
       isActive = false;
       unsubscribe();
+      unsubscribeLive();
     };
   }, []);
 

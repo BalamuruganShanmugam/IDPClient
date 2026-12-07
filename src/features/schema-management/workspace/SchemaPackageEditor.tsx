@@ -9,7 +9,7 @@ import { ReprocessingStatus } from './components/ReprocessingStatus';
 import { SchemaApiError } from '../api/schemaHttpClient';
 import { getPackageGovernancePolicy } from '../governance/packageGovernancePolicy';
 import type { SchemaPackageDto } from '../catalog/models';
-import { getSchemaDisplayName, getSourceLabel, getVersionLabel } from '../catalog/schemaDisplay';
+import { getSchemaDisplayName, getSourceLabel } from '../catalog/schemaDisplay';
 import { ClassifierEditorPanel, validateClassifier, withClassifierDefaults, type ClassifierContent, type ClassifierSchemaField } from './components/ClassifierEditorPanel';
 import { generateDisplayName } from './fieldDefaults';
 import { SchemaRulesSection, validateSchemaRules } from './components/SchemaRulesSection';
@@ -351,7 +351,7 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
         outcome.destinationsUpdated ? `${outcome.destinationsUpdated} destination${outcome.destinationsUpdated === 1 ? '' : 's'} updated` : '',
         outcome.documentsReprocessing ? `${outcome.documentsReprocessing} document${outcome.documentsReprocessing === 1 ? ' is' : 's are'} being processed again` : '',
       ].filter(Boolean).join('; ');
-      setBanner({ tone: 'success', text: `${savedLabel(kind)} saved. Package version is now ${details.package.packageVersion}.${applied ? ` ${applied}.` : ''}` });
+      setBanner({ tone: 'success', text: `${savedLabel(kind)} saved.${applied ? ` ${applied}.` : ''}` });
       if (outcome.documentsReprocessing) setReprocessing({ schemaName: details.package.schemaName, count: outcome.documentsReprocessing });
       setBreakingChanges(null);
       setImpact(null);
@@ -374,7 +374,7 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
       setPackageEtag(details.etag);
       if (kind) await loadArtifact(kind);
       setResetDialog(null);
-      setBanner({ tone: 'success', text: `Schema reset to its default. Package version is now ${details.package.packageVersion}.` });
+      setBanner({ tone: 'success', text: 'Schema reset to its default.' });
     } catch (error) {
       if (error instanceof SchemaApiError && error.status === 409 && error.title === 'BreakingChange') setResetDialog({ changes: error.problems });
       else { setResetDialog(null); setBanner({ tone: 'error', text: describeError(error, 'Reset') }); }
@@ -523,7 +523,6 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
           <ButtonComponent type="button" cssClass="e-outline" onClick={cancel}>← Schemas</ButtonComponent>
           <h1>{getSchemaDisplayName(pkg)}</h1>
           <span className="pill schema-editor__source">{getSourceLabel(pkg.source)}</span>
-          <span className="mono schema-editor__version" title={pkg.packageVersion ? `Package ${pkg.packageVersion}` : undefined}>{getVersionLabel(pkg)}</span>
         </div>
         <div className="schema-editor__actions">
           <span title={canReset ? '' : 'The server does not offer reset for this package.'}>

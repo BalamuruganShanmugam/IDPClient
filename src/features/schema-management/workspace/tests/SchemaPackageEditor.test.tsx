@@ -59,7 +59,7 @@ describe('SchemaPackageEditor', () => {
     await open();
     expect(screen.getByRole('heading', { name: 'Invoice Processing' })).toBeInTheDocument();
     expect(screen.getByText('Prebuilt')).toBeInTheDocument();
-    expect(screen.getByText('v1.0')).toBeInTheDocument();
+    expect(screen.queryByText('v1.0')).toBeNull();
     for (const name of ['← Schemas', 'Reset to default', 'Cancel', 'Save changes']) expect(screen.getByRole('button', { name })).toBeInTheDocument();
     // The designer tab bar is removed; files are opened from the package file list.
     expect(screen.queryByRole('tablist')).toBeNull();
@@ -103,7 +103,7 @@ describe('SchemaPackageEditor', () => {
     const put = server.callsTo('PUT', /\/schema$/)[0];
     expect(put.headers['If-Match'] ?? put.headers['if-match']).toBe('"1"');
     expect((put.body as { fields: Array<{ hints?: string[] }> }).fields.some((field) => field.hints?.includes('Unique invoice reference'))).toBe(true);
-    expect(await screen.findByRole('status')).toHaveTextContent('Fields saved. Package version is now 1.0.1.');
+    expect(await screen.findByRole('status')).toHaveTextContent('Fields saved.');
     // The saved message closes by itself after 3 seconds.
     await waitFor(() => expect(screen.queryByText(/Fields saved\./)).toBeNull(), { timeout: 4500 });
     expect(server.callsTo('GET', /\/invoice-processing$/)).toHaveLength(2);

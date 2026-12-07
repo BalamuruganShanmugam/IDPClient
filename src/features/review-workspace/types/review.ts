@@ -187,8 +187,13 @@ export interface ReviewWorkspaceResponse {
 export interface FieldChange {
   fieldId: string;
   fieldValue: string | null;
-  /** V1: Validate = value confirmed unchanged; Edit = value corrected. Omitted by older clients. */
+  /** V1: Validate = value confirmed unchanged; Edit = value corrected. Omitted by older clients. Client-side only; never sent. */
   reviewAction?: 'Validate' | 'Edit';
+  /**
+   * Sent to the server (ModifiedFieldDto.action). Validate confirms the current value and needs no fieldValue; without an action a
+   * fieldValue is required (an empty string clears the field).
+   */
+  action?: 'Validate' | 'Correct';
   locationMetadata?: LocationMetadata;
 }
 

@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   renderDocumentTypeCell,
   renderSchemaNameCell,
-  renderSchemaVersionCell,
   renderStatusCell,
 } from '../../pages/ReviewQueuePage';
 import { toQueueItemViewModel, type ReviewQueueItemViewModel } from '../../mappers/reviewMappers';
@@ -40,18 +39,17 @@ const row = (o: Partial<ReviewQueueItemViewModel> = {}) =>
 
 describe('review queue metadata cells', () => {
   it('render server values', () => {
-    render(<>{renderDocumentTypeCell(row())}{renderSchemaNameCell(row())}{renderSchemaVersionCell(row())}</>);
+    render(<>{renderDocumentTypeCell(row())}{renderSchemaNameCell(row())}</>);
     expect(screen.getByText('Invoice')).toBeInTheDocument();
     expect(screen.getByText('invoice')).toBeInTheDocument();
-    expect(screen.getByText('2.1.0')).toBeInTheDocument();
+    // Schemas are not versioned: the queue shows no schema version.
+    expect(screen.queryByText('2.1.0')).toBeNull();
   });
   it('render accessible placeholders for missing values', () => {
     const r = row({ documentType: '—', schemaName: '—', schemaVersion: '—' });
-    const { container } = render(<>{renderDocumentTypeCell(r)}{renderSchemaNameCell(r)}{renderSchemaVersionCell(r)}</>);
+    const { container } = render(<>{renderDocumentTypeCell(r)}{renderSchemaNameCell(r)}</>);
     expect(screen.getByText('Document type not available')).toBeInTheDocument();
     expect(screen.getByText('Schema name not available')).toBeInTheDocument();
-    // The shared formatter (S-005R F2) shows '—' for a missing version; no queue-specific override.
-    expect(screen.getByText('Schema version not available')).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/null|undefined/);
   });
   it('status cell shows a placeholder label when status is missing', () => {

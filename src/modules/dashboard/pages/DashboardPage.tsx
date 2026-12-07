@@ -2,6 +2,7 @@ import { useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { ReactReduxContext } from 'react-redux';
 import { Link } from 'react-router-dom';
 import { getDashboardDocuments, subscribeToDocumentRepositoryChanges } from '@/services/document.service';
+import { subscribeToLiveDocumentRefresh } from '@/services/liveDocumentActivity';
 import type { MockDocument } from '@/services/mockData';
 import { ErrorState, LoadingState } from '@/shared/components/StateViews';
 import { AppRoutes } from '@/app/routing/RouteConstants';
@@ -55,9 +56,12 @@ export function DashboardPage() {
 
     loadDocuments();
     const unsubscribe = subscribeToDocumentRepositoryChanges(loadDocuments);
+    // Background processing moves documents into review without a user action: follow the live heartbeat too.
+    const unsubscribeLive = subscribeToLiveDocumentRefresh(loadDocuments);
     return () => {
       isActive = false;
       unsubscribe();
+      unsubscribeLive();
     };
   }, [reloadKey]);
 

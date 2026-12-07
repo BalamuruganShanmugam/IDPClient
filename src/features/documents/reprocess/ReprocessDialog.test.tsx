@@ -19,7 +19,9 @@ describe('ReprocessDialog', () => {
     render(<ReprocessDialog documentIds={['d1']} onClose={vi.fn()} onDone={onDone} />);
 
     expect(screen.getByRole('heading', { name: 'Reprocess Document' })).toBeInTheDocument();
-    expect(screen.getByText(/Changes a reviewer saved in it are not carried over/)).toBeInTheDocument();
+    expect(screen.getByText('The document is classified again against the current schemas, matched to its schema and sent to review.')).toBeInTheDocument();
+    // Only that sentence: no further notes.
+    expect(screen.queryByRole('list')).toBeNull();
     // No OCR/extraction choice: it cannot change classification.
     expect(screen.queryByRole('checkbox')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Reprocess' }));

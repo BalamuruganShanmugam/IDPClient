@@ -101,12 +101,14 @@ export function useReviewDraftEditor(reviewId: string | undefined): DraftEditor 
     savingRef.current = true;
     dispatch(reviewSessionActions.saveStarted());
     try {
-      const changes: FieldChange[] = dirty.map((fieldId) => ({
-        fieldId,
-        // Current client value from the dirty overrides map.
-        fieldValue: dirtyOverridesRef.current[fieldId] ?? null,
-        // The server's ModifiedFieldDto rejects unknown properties (400 InvalidValue), so reviewAction is never sent.
-      }));
+      const changes: FieldChange[] = dirty.map((fieldId) => {
+        const value = dirtyOverridesRef.current[fieldId] ?? null;
+        // A validated field confirms its current value: action Validate, no value needed. Without an action the server requires a
+        // fieldValue (400 otherwise), so an edited field always sends a string; clearing it sends "".
+        return actionsRef.current[fieldId] === 'Validate'
+          ? { fieldId, fieldValue: value, action: 'Validate' as const }
+          : { fieldId, fieldValue: value ?? '' };
+      });
       const savedNow: Record<string, 'Validate' | 'Edit'> = {};
       for (const fieldId of dirty) savedNow[fieldId] = actionsRef.current[fieldId] ?? 'Edit';
       const res = await saveMutation.mutateAsync({ changes, rowOperations });
@@ -183,6 +185,9 @@ export function useReviewDraftEditor(reviewId: string | undefined): DraftEditor 
       if (!canEdit) return;
       // A field already edited stays Edit: its value differs from what was extracted.
       if (actionsRef.current[fieldId] === 'Edit') return;
+      // A field with no value cannot be confirmed (the server refuses it); it needs a value typed in. Validate All skips it, so
+      // one empty cell no longer fails the whole save.
+      if (!(currentValue ?? '').trim()) return;
       dirtyOverridesRef.current[fieldId] = currentValue;
       actionsRef.current[fieldId] = 'Validate';
       setPendingActions((current) => ({ ...current, [fieldId]: 'Validate' }));
