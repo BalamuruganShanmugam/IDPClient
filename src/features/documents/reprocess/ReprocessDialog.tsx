@@ -34,15 +34,16 @@ type Props = {
 };
 
 /**
- * Confirms a manual reprocess. By default each document is classified again against the current schemas from its saved extraction,
- * which is quick; "Run OCR and extraction again" is for documents whose text was read wrongly. An open review is replaced.
+ * Confirms a manual reprocess: each document is classified again against the current schemas from its saved extraction, matched and
+ * sent to a fresh review. OCR and extraction are not run again: for the same file they give the same text, and classification reads
+ * that text, so a new run cannot change the result (the server still runs them when no saved extraction can be reused).
+ * An open review is replaced.
  */
 export function ReprocessDialog({ documentIds = [], group, onClose, onDone }: Props) {
-  const [reextract, setReextract] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const key = group ? group.scope : documentIds.join(',');
-  useEffect(() => { setReextract(false); setError(null); }, [key]);
+  useEffect(() => { setError(null); }, [key]);
 
   const count = group ? group.count : documentIds.length;
   const single = count === 1;
@@ -53,7 +54,7 @@ export function ReprocessDialog({ documentIds = [], group, onClose, onDone }: Pr
     setBusy(true);
     setError(null);
     try {
-      const result = await reprocessDocuments(group ? { scope: group.scope } : { documentIds }, reextract);
+      const result = await reprocessDocuments(group ? { scope: group.scope } : { documentIds }, false);
       notifyReprocessingChanged();
       onDone(result);
     } catch (err) {
@@ -73,14 +74,8 @@ export function ReprocessDialog({ documentIds = [], group, onClose, onDone }: Pr
       </p>
       <ul className="note" style={{ paddingLeft: 18 }}>
         <li>An open review is replaced by a new one. Changes a reviewer saved in it are not carried over.</li>
+        <li>The saved extraction is reused, so this is quick; OCR and extraction run again only when there is none.</li>
       </ul>
-      <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginTop: 12 }}>
-        <input type="checkbox" checked={reextract} onChange={(e) => setReextract(e.target.checked)} disabled={busy} />
-        <span>
-          Run OCR and extraction again
-          <span className="note" style={{ display: 'block' }}>Slower. Only needed when the text was read wrongly; otherwise the saved extraction is reused.</span>
-        </span>
-      </label>
       {error ? <p role="alert" style={{ color: '#b42318' }}>{error}</p> : null}
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 16 }}>
         <button type="button" disabled={busy} onClick={onClose}>Cancel</button>

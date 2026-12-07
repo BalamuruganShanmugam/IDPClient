@@ -20,7 +20,8 @@ describe('ReprocessDialog', () => {
 
     expect(screen.getByRole('heading', { name: 'Reprocess Document' })).toBeInTheDocument();
     expect(screen.getByText(/Changes a reviewer saved in it are not carried over/)).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: /Run OCR and extraction again/ })).not.toBeChecked();
+    // No OCR/extraction choice: it cannot change classification.
+    expect(screen.queryByRole('checkbox')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Reprocess' }));
 
     await waitFor(() => expect(onDone).toHaveBeenCalledWith({ queued: ['d1'], skipped: [] }));
@@ -29,16 +30,15 @@ describe('ReprocessDialog', () => {
     expect(notifyReprocessingChanged).toHaveBeenCalled();
   });
 
-  it('reprocesses a whole group with OCR and extraction when ticked', async () => {
+  it('reprocesses a whole group', async () => {
     mocked.mockResolvedValue({ queued: ['a', 'b'], skipped: [] });
     render(<ReprocessDialog group={{ scope: 'unclassified', label: 'Unclassified Documents', count: 12 }} onClose={vi.fn()} onDone={vi.fn()} />);
 
     expect(screen.getByRole('heading', { name: 'Reprocess Unclassified Documents' })).toBeInTheDocument();
     expect(screen.getByText('12 documents')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('checkbox', { name: /Run OCR and extraction again/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Reprocess' }));
 
-    await waitFor(() => expect(mocked).toHaveBeenCalledWith({ scope: 'unclassified' }, true));
+    await waitFor(() => expect(mocked).toHaveBeenCalledWith({ scope: 'unclassified' }, false));
   });
 
   it('keeps the dialog open with the error when the request fails', async () => {

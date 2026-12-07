@@ -103,8 +103,11 @@ export function normalizeField(field: SchemaFieldRecord): SchemaFieldRecord {
     ...withoutLegacy,
     type: normalizedType,
     keywords: toKeywords(field),
-    confidenceThreshold: typeof field.confidenceThreshold === 'number' ? field.confidenceThreshold : 90,
   };
+  // A field without its own threshold uses the review default (tenant setting). Never fill one in: saving would otherwise change
+  // the field's threshold, and so what goes to review, although the user did not touch it.
+  if (typeof field.confidenceThreshold === 'number') normalized.confidenceThreshold = field.confidenceThreshold;
+  else delete normalized.confidenceThreshold;
   const existingDisplayName = typeof field.displayName === 'string' ? field.displayName.trim() : '';
   if (!existingDisplayName && typeof field.name === 'string' && field.name.trim()) normalized.displayName = generateDisplayName(field.name);
   if (isContainerType(normalizedType)) {

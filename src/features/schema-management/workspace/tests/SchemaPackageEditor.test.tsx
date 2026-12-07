@@ -39,6 +39,7 @@ import { SchemaPackageWorkspacePage } from '../../pages/SchemaPackageWorkspacePa
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
 import authSlice from '@/store/authSlice';
+import { THRESHOLD_DEFAULT_LABEL } from '@/shared/metadata';
 
 const withStore = { wrapper: ({ children }: { children: React.ReactNode }) => <Provider store={configureStore({ reducer: { auth: authSlice } })}>{children}</Provider> };
 
@@ -330,6 +331,20 @@ describe('SchemaPackageEditor', () => {
     await waitFor(() => expect(server.callsTo('PUT', /\/invoice-processing\/schema$/)).toHaveLength(1));
     const saved = server.callsTo('PUT', /\/schema$/)[0].body as { fields: Array<{ confidenceThreshold?: number }> };
     expect(saved.fields[0].confidenceThreshold).toBe(80);
+  });
+
+  it('never adds a confidence threshold the user did not set, so the change popup does not report one', async () => {
+    await open();
+    expect(screen.getByLabelText('invoiceNumber confidence threshold')).toHaveValue(null);
+    expect(screen.getByLabelText('invoiceNumber confidence threshold')).toHaveAttribute('placeholder', THRESHOLD_DEFAULT_LABEL);
+    // Type a threshold, clear it again, and save: no field gains a threshold.
+    fireEvent.change(screen.getByLabelText('invoiceNumber confidence threshold'), { target: { value: '80' } });
+    fireEvent.change(screen.getByLabelText('invoiceNumber confidence threshold'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(server.callsTo('PUT', /\/invoice-processing\/schema$/)).toHaveLength(1));
+    const saved = server.callsTo('PUT', /\/schema$/)[0].body as { fields: Array<{ confidenceThreshold?: number; children?: Array<{ confidenceThreshold?: number }> }> };
+    const all = saved.fields.flatMap((f) => [f, ...(f.children ?? [])]);
+    expect(all.every((f) => f.confidenceThreshold === undefined)).toBe(true);
   });
 
   describe('classifier tab', () => {

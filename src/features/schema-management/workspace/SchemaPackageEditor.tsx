@@ -18,6 +18,7 @@ import { KeywordsInput } from './components/KeywordsInput';
 import { AddFieldDialog } from './components/AddFieldDialog';
 import { EMPTY_FIELD_FORM, FIELD_TYPE_LABELS, childFieldsFromForm, defaultChildrenFor, defaultFieldName, fieldTypeOptions, isContainerType, isValidFieldName, normalizeField, normalizeFieldType, toKeywords, validateSchemaFields, withDisplayOrder, type FieldContext, type FieldFormState } from './schemaFieldModel';
 import { addField as addFieldAt, fieldKey, getField, moveField, namePath, removeField as removeFieldAt, siblingsOf, updateField as updateFieldAt, type FieldPath } from './schemaFieldTree';
+import { THRESHOLD_DEFAULT_LABEL } from '@/shared/metadata';
 
 type Banner = { tone: 'error' | 'success' | 'warning'; text: string } | null;
 type Mode = 'visual' | 'json';
@@ -474,13 +475,15 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
                 min={50}
                 max={100}
                 step={1}
-                placeholder="90"
-                style={{ width: 68 }}
+                placeholder={THRESHOLD_DEFAULT_LABEL}
+                title="Empty: the review default confidence threshold is used."
+                style={{ width: 76 }}
                 aria-label={`${label} confidence threshold`}
-                value={field.confidenceThreshold ?? 90}
+                value={field.confidenceThreshold ?? ''}
                 onChange={(e) => {
                   const raw = e.target.value.trim();
-                  if (!raw) return updateField(path, { confidenceThreshold: 90 });
+                  // Cleared: back to the review default, not a fixed number.
+                  if (!raw) return updateField(path, { confidenceThreshold: undefined });
                   const n = Number(raw);
                   if (!Number.isNaN(n)) updateField(path, { confidenceThreshold: Math.min(100, Math.max(50, Math.round(n))) });
                 }}
