@@ -33,8 +33,10 @@ import {
   Resize,
   SkeletonComponent,
 } from '@/modules/document-repository/components/syncfusion';
-import { describeReprocessResult } from '@/features/documents/reprocess/ReprocessDialog';
-import { ReprocessMenu } from '@/features/documents/reprocess/ReprocessMenu';
+import { ReprocessDialog, describeReprocessResult } from '@/features/documents/reprocess/ReprocessDialog';
+import { DocumentRowAction } from '@/features/documents/reprocess/DocumentRowAction';
+import { notifyReprocessingChanged } from '@/features/schema-management/workspace/components/ReprocessingStatus';
+import { useQueryClient } from '@tanstack/react-query';
 
 const defaultPageSize = DEFAULT_PAGE_SIZE;
 const searchDebounceMs = 300;
@@ -185,9 +187,11 @@ function RepositorySkeleton() {
 export function DocumentInboxPageV2() {
   const navigate = useNavigate();
   const canUpload = useHasPermission('Documents.Upload');
-  // A group of documents can be reprocessed from the Reprocess menu (for example after adding a schema).
+  // Each row offers one action: Reprocess (in review, processing failed) or Retry Export (export failed).
   const canClassify = useHasPermission('Documents.Classify');
   const [reprocessNotice, setReprocessNotice] = useState<string | null>(null);
+  const [reprocessId, setReprocessId] = useState<string | null>(null);
+  const queryClient = useQueryClient();
   const location = useLocation();
   const [params, setParams] = useSearchParams();
   const searchInput = params.get('q') ?? '';
@@ -278,8 +282,8 @@ export function DocumentInboxPageV2() {
     if (target && target.closest('input[type="checkbox"]')) {
       return;
     }
-    // The export badge opens the export drawer; it must not also open the document.
-    if (target && target.closest('.export-badge-button')) {
+    // The export badge opens the export drawer, and the row action button does its own thing; neither opens the document.
+    if (target && target.closest('.export-badge-button, .document-row-action')) {
       return;
     }
 
@@ -318,9 +322,6 @@ export function DocumentInboxPageV2() {
               >
                 Export list
               </ButtonComponent>
-              {canClassify ? (
-                <ReprocessMenu onDone={(result) => { setReprocessNotice(describeReprocessResult(result)); void repositoryQuery.refetch(); }} />
-              ) : null}
               {canUpload ? (
                 <ButtonComponent
                   type="button"
@@ -430,6 +431,12 @@ export function DocumentInboxPageV2() {
                     <ColumnDirective field="pageCount" headerText="Pages" width={columnWidth('pages', EXPORTS_ENABLED)} minWidth={columnMinWidth('pages')} textAlign={columnAlign('pages', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <span>{(row as { pageCount?: number }).pageCount ?? '—'}</span>} />
                     <ColumnDirective field="receivedAt" headerText="Created" width={columnWidth('created', EXPORTS_ENABLED)} minWidth={columnMinWidth('created')} textAlign={columnAlign('created', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <DateCell value={row.receivedAt} />} />
                     <ColumnDirective field="updatedAt" headerText="Updated" width={columnWidth('updated', EXPORTS_ENABLED)} minWidth={columnMinWidth('updated')} textAlign={columnAlign('updated', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <DateCell value={row.updatedAt} />} />
+                    <ColumnDirective headerText="Actions" width={columnWidth('actions', EXPORTS_ENABLED)} minWidth={columnMinWidth('actions')} textAlign={columnAlign('actions', EXPORTS_ENABLED)}
+                      template={(row: RepositoryInboxDocument & { exportStatus?: string | null; reprocessing?: boolean }) => (canClassify && row.documentId ? (
+                        <DocumentRowAction documentId={row.documentId} status={row.repositoryStatus} exportStatus={row.exportStatus} reprocessing={row.reprocessing}
+                          onReprocess={setReprocessId}
+                          onNotice={(text, retried) => { setReprocessNotice(text); if (retried) void queryClient.invalidateQueries({ queryKey: ['exports'] }); }} />
+                      ) : null)} />
                   </ColumnsDirective>
                   <Inject services={[Resize]} />
                 </GridComponent>
@@ -451,6 +458,18 @@ export function DocumentInboxPageV2() {
         </section>
       </AppGrid>
           {EXPORTS_ENABLED && openExportId ? <ExportDrawer exportId={openExportId} onClose={() => setOpenExportId(null)} /> : null}
+          {reprocessId ? (
+            <ReprocessDialog
+              documentIds={[reprocessId]}
+              onClose={() => setReprocessId(null)}
+              onDone={(result) => {
+                setReprocessId(null);
+                setReprocessNotice(describeReprocessResult(result));
+                notifyReprocessingChanged();
+                void repositoryQuery.refetch();
+              }}
+            />
+          ) : null}
 
     </AppPage>
   );

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { ModalShell } from '@/features/schema-management/catalog/components/ModalShell';
 import { notifyReprocessingChanged } from '@/features/schema-management/workspace/components/ReprocessingStatus';
-import { reprocessDocuments, type ReprocessResult, type ReprocessScope } from '@/services/document.service';
+import { reprocessDocuments, type ReprocessResult } from '@/services/document.service';
 
-/** Document states a manual reprocess applies to. Approved, archived and processing documents are not reprocessed. */
-const REPROCESSABLE = new Set(['reviewrequired', 'needsreview', 'inreview', 'ready', 'failed', 'rejected']);
+/** Document states a manual reprocess applies to: in review, or processing failed. Never approved, completed, exported, rejected or processing. */
+const REPROCESSABLE = new Set(['reviewrequired', 'needsreview', 'inreview', 'failed']);
 
 export function canReprocess(status: string | null | undefined): boolean {
   return REPROCESSABLE.has((status ?? '').replace(/[^a-z]/gi, '').toLowerCase());
@@ -21,14 +21,8 @@ export function describeReprocessResult(result: ReprocessResult): string {
   return parts.join(' ');
 }
 
-/** A group from the Documents list's Reprocess menu, with how many documents it has now. */
-export type ReprocessGroup = { scope: ReprocessScope; label: string; count: number };
-
 type Props = {
-  /** One or more specific documents (the document page). */
-  documentIds?: string[];
-  /** Or a whole group (the Documents list). */
-  group?: ReprocessGroup;
+  documentIds: string[];
   onClose: () => void;
   onDone: (result: ReprocessResult) => void;
 };
@@ -39,22 +33,22 @@ type Props = {
  * that text, so a new run cannot change the result (the server still runs them when no saved extraction can be reused).
  * An open review is replaced.
  */
-export function ReprocessDialog({ documentIds = [], group, onClose, onDone }: Props) {
+export function ReprocessDialog({ documentIds, onClose, onDone }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const key = group ? group.scope : documentIds.join(',');
+  const key = documentIds.join(',');
   useEffect(() => { setError(null); }, [key]);
 
-  const count = group ? group.count : documentIds.length;
+  const count = documentIds.length;
   const single = count === 1;
-  const title = group ? `Reprocess ${group.label}` : single ? 'Reprocess Document' : `Reprocess ${count} Documents`;
+  const title = single ? 'Reprocess Document' : `Reprocess ${count} Documents`;
 
   async function submit() {
     if (busy || count === 0) return;
     setBusy(true);
     setError(null);
     try {
-      const result = await reprocessDocuments(group ? { scope: group.scope } : { documentIds }, false);
+      const result = await reprocessDocuments({ documentIds }, false);
       notifyReprocessingChanged();
       onDone(result);
     } catch (err) {
@@ -67,7 +61,6 @@ export function ReprocessDialog({ documentIds = [], group, onClose, onDone }: Pr
   return (
     <ModalShell label="Reprocess Documents Dialog" width="500px" role="alertdialog" onClose={() => { if (!busy) onClose(); }}>
       <h2>{title}</h2>
-      {group ? <p><b>{count} document{single ? '' : 's'}</b> across all pages.</p> : null}
       <p>
         {single ? 'The document is' : 'The documents are'} classified again against the current schemas, matched to {single ? 'its' : 'their'} schema
         and sent to review. Use this after adding or deleting a schema. Approved documents are never reprocessed.

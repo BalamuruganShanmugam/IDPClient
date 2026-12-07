@@ -29,6 +29,9 @@ import { PdfViewerSurface, getPdfViewer, resolveFieldLocation, useDocumentAvaila
 import { navigateToPage } from '@/features/review-workspace/services/DocumentNavigationService';
 import { useHasPermission } from '@/app/access/SectionGuard';
 import { ReprocessDialog, describeReprocessResult } from '@/features/documents/reprocess/ReprocessDialog';
+import { DocumentRowAction } from '@/features/documents/reprocess/DocumentRowAction';
+import { useExportStatusMap } from '@/features/review-workspace/fieldReview/useExportStatusMap';
+import { toExportStatus } from '@/features/review-workspace/fieldReview/exportStatus';
 import { reprocessingTitle, useReprocessingDocuments } from '@/features/schema-management/workspace/components/ReprocessingStatus';
 
 type ExtractionFieldRow = ExtractedFieldDto & { id: string; location: FieldLocation | null };
@@ -63,6 +66,8 @@ export function DocumentWorkspacePage() {
   // A document sent back for processing still has its previous fields; it shows "Reprocessing" until the new run finishes.
   const reprocessingDocuments = useReprocessingDocuments();
   const reprocessing = reprocessingDocuments.find((d) => d.documentId === documentId);
+  // Same single action as the Documents list row: Reprocess, or Retry Export when the export failed.
+  const exportStatuses = useExportStatusMap();
   const [fieldSearch, setFieldSearch] = useState('');
   const queryClient = useQueryClient();
   const workspaceQuery = useDocumentWorkspaceQuery(documentId);
@@ -233,9 +238,13 @@ export function DocumentWorkspacePage() {
             {docDownload.error ? <span role="alert" className="muted">{docDownload.error}</span> : null}
             <ExportDataMenu documentId={workspace.documentId} fileName={workspace.displayFileName ?? workspace.documentId} disabled={!extraction} />
             <button type="button" className="secondary-button" onClick={() => setHistoryOpen(true)}>View History</button>
-            {canClassify && (lifecycle === 'ReviewRequired' || lifecycle === 'InReview' || lifecycle === 'Failed' || lifecycle === 'Rejected')
-              ? <button type="button" className="secondary-button" onClick={() => setReprocessOpen(true)}>Reprocess</button>
-              : null}
+            {canClassify ? (
+              <DocumentRowAction documentId={workspace.documentId} status={lifecycle}
+                exportStatus={toExportStatus(exportStatuses.get(workspace.documentId))}
+                reprocessing={Boolean(reprocessing)}
+                onReprocess={() => setReprocessOpen(true)}
+                onNotice={(text, retried) => { setReviewNotice(text); if (retried) void queryClient.invalidateQueries({ queryKey: ['exports'] }); }} />
+            ) : null}
             {lifecycle === 'Approved' ? <button type="button" className="secondary-button" disabled={openingReview} onClick={() => void openReview()}>View Review Record</button> : null}
             {lifecycle === 'ReviewRequired' ? <button type="button" className="secondary-button" disabled={openingReview} aria-busy={openingReview} onClick={() => void openReview()}>{openingReview ? 'Opening…' : 'Open Review'}</button> : null}
             {reviewNotice ? <span role="alert" className="muted">{reviewNotice}</span> : null}

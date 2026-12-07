@@ -30,17 +30,6 @@ describe('ReprocessDialog', () => {
     expect(notifyReprocessingChanged).toHaveBeenCalled();
   });
 
-  it('reprocesses a whole group', async () => {
-    mocked.mockResolvedValue({ queued: ['a', 'b'], skipped: [] });
-    render(<ReprocessDialog group={{ scope: 'unclassified', label: 'Unclassified Documents', count: 12 }} onClose={vi.fn()} onDone={vi.fn()} />);
-
-    expect(screen.getByRole('heading', { name: 'Reprocess Unclassified Documents' })).toBeInTheDocument();
-    expect(screen.getByText('12 documents')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Reprocess' }));
-
-    await waitFor(() => expect(mocked).toHaveBeenCalledWith({ scope: 'unclassified' }, false));
-  });
-
   it('keeps the dialog open with the error when the request fails', async () => {
     mocked.mockRejectedValue(new Error('Approved documents are not reprocessed.'));
     const onDone = vi.fn();
@@ -51,9 +40,9 @@ describe('ReprocessDialog', () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 
-  it('offers reprocess only for documents that are not approved or processing', () => {
-    ['ReviewRequired', 'Review Required', 'InReview', 'Failed', 'Rejected'].forEach((s) => expect(canReprocess(s)).toBe(true));
-    ['Completed', 'Approved', 'Archived', 'Processing', 'Queued', undefined].forEach((s) => expect(canReprocess(s)).toBe(false));
+  it('offers reprocess only for documents in review or whose processing failed', () => {
+    ['ReviewRequired', 'Review Required', 'InReview', 'Failed'].forEach((s) => expect(canReprocess(s)).toBe(true));
+    ['Completed', 'Approved', 'Exported', 'Rejected', 'Archived', 'Processing', 'Queued', undefined].forEach((s) => expect(canReprocess(s)).toBe(false));
   });
 
   it('summarises queued and skipped documents', () => {

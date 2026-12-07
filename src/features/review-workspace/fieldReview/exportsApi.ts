@@ -136,3 +136,27 @@ export function formatPayload(value: string | null | undefined): string {
   if (!value) return '';
   try { return JSON.stringify(JSON.parse(value), null, 2); } catch { return value; }
 }
+
+/** Outcome of retrying a document's failed exports. */
+export type DocumentExportRetry = { retried: number; stillRetrying: number };
+
+/**
+ * "Retry Export" for one document: retries each destination whose latest export failed permanently. Exports still being retried
+ * automatically are left alone (the server refuses a manual retry for them).
+ */
+export async function retryFailedExportsForDocument(documentId: string): Promise<DocumentExportRetry> {
+  const query = new URLSearchParams({ page: '1', pageSize: String(EXPORT_LIST_PAGE_SIZE), documentId });
+  const payload = unwrap<ExportListResponse>(await requestJson<unknown>(`${API_ENDPOINTS.exports.list}?${query.toString()}`));
+  // Newest first: the first export per destination is its latest.
+  const latest = new Map<string, ExportListItemDto>();
+  for (const item of (payload.items ?? []).filter((i) => i.documentId === documentId)) {
+    const key = item.destinationName ?? item.id;
+    if (!latest.has(key)) latest.set(key, item);
+  }
+  const norm = (s?: string | null) => (s ?? '').replace(/[^a-z]/gi, '').toLowerCase();
+  const permanent = [...latest.values()].filter((i) => norm(i.status) === 'failedpermanent');
+  const transient = [...latest.values()].filter((i) => norm(i.status) === 'failed');
+  for (const item of permanent) await retryExport(item.id);
+  return { retried: permanent.length, stillRetrying: transient.length };
+}
+

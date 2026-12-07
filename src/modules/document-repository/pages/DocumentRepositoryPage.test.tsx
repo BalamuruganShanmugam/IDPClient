@@ -11,7 +11,9 @@ vi.mock('@/modules/document-repository/documentRepository.queries', () => ({
   useDocumentRepositoryInboxQuery: vi.fn(),
 }));
 
-vi.mock('@/modules/document-repository/components/syncfusion', () => ({
+vi.mock('@/modules/document-repository/components/syncfusion', async () => {
+  const React = await import('react');
+  return {
   ButtonComponent: ({ children, ...props }: { children?: React.ReactNode; onClick?: () => void; type?: string; cssClass?: string }) => (
     <button type="button" onClick={props.onClick}>{children}</button>
   ),
@@ -22,18 +24,31 @@ vi.mock('@/modules/document-repository/components/syncfusion', () => ({
       {dataSource.map((item) => <option key={item} value={item}>{item}</option>)}
     </select>
   ),
-  GridComponent: ({ dataSource = [], recordClick, rowSelected, rowDeselected }: { dataSource?: Array<{ documentId: string; displayFileName: string }>; recordClick?: (args: { data: { documentId: string }; rowData: { documentId: string } }) => void; rowSelected?: (args: { data: unknown }) => void; rowDeselected?: (args: { data: unknown }) => void }) => (
-    <div data-testid="repository-grid">
-      {dataSource.map((row) => (
-        <div key={row.documentId}>
-          {rowSelected ? <input type="checkbox" aria-label={`Select ${row.displayFileName}`} onChange={(e) => (e.target.checked ? rowSelected({ data: row }) : rowDeselected?.({ data: row }))} /> : null}
-          <button type="button" onClick={() => recordClick?.({ data: row, rowData: row })}>
-            {row.displayFileName}
-          </button>
-        </div>
-      ))}
-    </div>
-  ),
+  GridComponent: ({ dataSource = [], recordClick, children }: { dataSource?: Array<{ documentId: string; displayFileName: string }>; recordClick?: (args: { data: { documentId: string }; rowData: { documentId: string } }) => void; children?: React.ReactNode }) => {
+    // Render the Actions column's template, like the real grid does per row.
+    type Col = { headerText?: string; template?: (row: unknown) => React.ReactNode };
+    const columns: Col[] = [];
+    const walk = (node: React.ReactNode) => React.Children.forEach(node, (child) => {
+      if (!React.isValidElement(child)) return;
+      const props = child.props as Col & { children?: React.ReactNode };
+      if (props.headerText) columns.push(props);
+      if (props.children) walk(props.children);
+    });
+    walk(children);
+    const actions = columns.find((c) => c.headerText === 'Actions');
+    return (
+      <div data-testid="repository-grid">
+        {dataSource.map((row) => (
+          <div key={row.documentId}>
+            <button type="button" onClick={() => recordClick?.({ data: row, rowData: row })}>
+              {row.displayFileName}
+            </button>
+            {actions?.template ? actions.template(row) : null}
+          </div>
+        ))}
+      </div>
+    );
+  },
   Inject: () => null,
   Page: () => null,
   Resize: () => null,
@@ -44,12 +59,13 @@ vi.mock('@/modules/document-repository/components/syncfusion', () => ({
   ),
   Toolbar: () => null,
   ProgressBarComponent: ({ value }: { value: number }) => <progress max={100} value={value} />,
-}));
+};
+});
 
-vi.mock('@/services/document.service', async (original) => ({ ...(await original<object>()), reprocessDocuments: vi.fn(), getReprocessCandidateCount: vi.fn() }));
+vi.mock('@/services/document.service', async (original) => ({ ...(await original<object>()), reprocessDocuments: vi.fn() }));
 
 import { useDocumentRepositoryInboxQuery } from '@/modules/document-repository/documentRepository.queries';
-import { getReprocessCandidateCount, reprocessDocuments } from '@/services/document.service';
+import { reprocessDocuments } from '@/services/document.service';
 import { DocumentRepositoryPage } from './DocumentRepositoryPage';
 
 const mockedQuery = vi.mocked(useDocumentRepositoryInboxQuery);
@@ -120,17 +136,17 @@ describe('DocumentRepositoryPage', () => {
     expect(screen.getByText('Document details')).toBeInTheDocument();
   });
 
-  it('reprocesses a group from the Reprocess menu instead of row checkboxes', async () => {
+  it('offers Reprocess on the rows it applies to and reprocesses one document', async () => {
     const refetch = vi.fn();
+    const row = (documentId: string, displayFileName: string, repositoryStatus: string) => ({ documentId, displayFileName, documentType: 'Unknown', status: repositoryStatus, repositoryStatus, confidence: 40, receivedAt: '2026-10-15T08:00:00.000Z', updatedAt: '2026-10-15T08:00:00.000Z' });
     mockedQuery.mockReturnValue({
       data: {
-        items: [{ documentId: 'DOC-1', displayFileName: 'Unknown-1.pdf', documentType: 'Unknown', status: 'ReviewRequired', repositoryStatus: 'ReviewRequired', confidence: 40, receivedAt: '2026-10-15T08:00:00.000Z', updatedAt: '2026-10-15T08:00:00.000Z' }],
-        totalItems: 1, page: 1, pageSize: 8, pageCount: 1,
-        metrics: { totalDocuments: 1, processingDocuments: 0, needsReviewDocuments: 1, readyDocuments: 0, completedDocuments: 0, failedDocuments: 0, averageConfidence: 40 },
+        items: [row('DOC-1', 'Unknown-1.pdf', 'ReviewRequired'), row('DOC-2', 'Approved-2.pdf', 'Completed'), row('DOC-3', 'Rejected-3.pdf', 'Rejected'), row('DOC-4', 'Failed-4.pdf', 'Failed')],
+        totalItems: 4, page: 1, pageSize: 8, pageCount: 1,
+        metrics: { totalDocuments: 4, processingDocuments: 0, needsReviewDocuments: 1, readyDocuments: 0, completedDocuments: 1, failedDocuments: 1, averageConfidence: 40 },
       },
       isPending: false, isError: false, error: null, refetch,
     } as never);
-    vi.mocked(getReprocessCandidateCount).mockResolvedValue(1);
     vi.mocked(reprocessDocuments).mockResolvedValue({ queued: ['DOC-1'], skipped: [] });
     render(
       <Provider store={configureStore({ reducer: { auth: authSlice } })}><QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/documents/repository']}>
@@ -138,12 +154,16 @@ describe('DocumentRepositoryPage', () => {
       </MemoryRouter></QueryClientProvider></Provider>,
     );
 
+    // No top dropdown and no row checkboxes: one button on each row it applies to (in review, processing failed).
+    expect(screen.queryByRole('button', { name: 'Reprocess ▾' })).toBeNull();
     expect(screen.queryByRole('checkbox')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Reprocess ▾' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: /Unclassified Documents/ }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Reprocess' }));
+    expect(screen.getAllByRole('button', { name: 'Reprocess' })).toHaveLength(2);
 
-    expect(reprocessDocuments).toHaveBeenCalledWith({ scope: 'unclassified' }, false);
+    await userEvent.click(screen.getAllByRole('button', { name: 'Reprocess' })[0]);
+    expect(screen.getByRole('heading', { name: 'Reprocess Document' })).toBeInTheDocument();
+    await userEvent.click(screen.getAllByRole('button', { name: 'Reprocess' }).at(-1)!);
+
+    expect(reprocessDocuments).toHaveBeenCalledWith({ documentIds: ['DOC-1'] }, false);
     expect(await screen.findByText('1 document is being reprocessed.')).toBeInTheDocument();
     expect(refetch).toHaveBeenCalled();
   });
