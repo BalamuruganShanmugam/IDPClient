@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { AppRoutes } from '@/app/routing/RouteConstants';
 import { useHasPermission } from '@/app/access/SectionGuard';
@@ -248,6 +248,14 @@ export function DocumentInboxPageV2() {
   // Documents a schema change sent back for processing show "Reprocessing" until they have a fresh review.
   const reprocessing = useReprocessingDocuments();
   const reprocessingReasons = useMemo(() => new Map(reprocessing.map((d) => [d.documentId, d.reason ?? null])), [reprocessing]);
+  // A document starting or finishing a reprocess changes its status too: reload the list so both agree.
+  const reprocessingKey = reprocessing.map((d) => d.documentId).sort().join(',');
+  const lastReprocessingKey = useRef(reprocessingKey);
+  useEffect(() => {
+    if (lastReprocessingKey.current === reprocessingKey) return;
+    lastReprocessingKey.current = reprocessingKey;
+    void repositoryQuery.refetch();
+  }, [reprocessingKey, repositoryQuery]);
   const itemsWithExport = useMemo(
     () => repository.items.map((row) => ({
       ...row,

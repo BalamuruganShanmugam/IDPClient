@@ -27,13 +27,20 @@ function rowsOf(columns: ReviewSchemaNode[], placed: Map<string, ReviewFieldCard
   return [...rows.values()].sort((a, b) => a.rowIndex - b.rowIndex);
 }
 
+/** A cell that carries something: an extracted value, a value it had before an edit, or an edit in progress. Empty placeholders do not. */
+function hasContent(card: ReviewFieldCard | undefined): boolean {
+  if (!card) return false;
+  return Boolean((card.fieldValue ?? '').trim() || (card.originalValue ?? '').trim() || card.isDirty);
+}
+
 /**
- * The table columns the grid shows: a column no extracted field was matched to, in any row, is left out unless it is required (a
- * required column stays so its missing values are flagged). A table without rows shows every column, so a row can still be added.
+ * The table columns the grid shows: a column nothing was extracted into, in any row, is left out unless it is required (a required
+ * column stays so its missing values are flagged). Empty cells the server created for such a column (older reviews) do not count.
+ * A table without rows shows every column, so a row can still be added.
  */
 export function shownColumns(columns: ReviewSchemaNode[], rows: TableRow[]): ReviewSchemaNode[] {
   if (rows.length === 0) return columns;
-  const shown = columns.filter((c) => c.required || rows.some((r) => r.cells[c.path]));
+  const shown = columns.filter((c) => c.required || rows.some((r) => hasContent(r.cells[c.path])));
   return shown.length > 0 ? shown : columns;
 }
 

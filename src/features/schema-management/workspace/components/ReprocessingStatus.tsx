@@ -77,7 +77,7 @@ export function reprocessingTitle(reason?: string | null): string {
  * Every document currently being processed again (after a schema change or a manual reprocess), refreshed while there are some;
  * for lists and pages that mark those documents "Reprocessing".
  */
-export function useReprocessingDocuments(pollMs = 10000) {
+export function useReprocessingDocuments(pollMs = 10000, idlePollMs = 15000) {
   const [items, setItems] = useState<ReprocessingDocument[]>([]);
   useEffect(() => {
     let stopped = false;
@@ -88,7 +88,9 @@ export function useReprocessingDocuments(pollMs = 10000) {
         const next = await getReprocessing();
         if (stopped) return;
         setItems(next);
-        if (next.length > 0) timer = setTimeout(() => { void tick(); }, pollMs);
+        // While nothing is reprocessing it still checks now and then: a schema change saved on another page (or by another user)
+        // sends documents back without this page knowing.
+        timer = setTimeout(() => { void tick(); }, next.length > 0 ? pollMs : idlePollMs);
       } catch {
         // No list when the server cannot say; nothing is marked.
       }
@@ -97,7 +99,7 @@ export function useReprocessingDocuments(pollMs = 10000) {
     listeners.add(refresh);
     void tick();
     return () => { stopped = true; listeners.delete(refresh); if (timer) clearTimeout(timer); };
-  }, [pollMs]);
+  }, [pollMs, idlePollMs]);
   return items;
 }
 

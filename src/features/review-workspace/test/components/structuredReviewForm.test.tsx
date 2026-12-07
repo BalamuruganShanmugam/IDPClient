@@ -90,6 +90,18 @@ function Harness({ fields = FIELDS, issues = ISSUES, onValidate, onAddRow, onDel
 }
 
 describe('ExtractionReviewPanel review pane', () => {
+  it('treats empty cells the server created for an optional column as not matched', () => {
+    const withEmptyDiscount = [...FIELDS,
+      card('d1', 'LineItems.Discount', '', { schemaPath: 'LineItems.Discount', rowIndex: 1 }),
+      card('d2', 'LineItems.Discount', null, { schemaPath: 'LineItems.Discount', rowIndex: 2 })];
+    const table = buildFormModel(STRUCTURE, withEmptyDiscount).nodes.find((n) => n.kind === 'table');
+    expect(table?.kind === 'table' && table.columns.map((c) => c.path)).toEqual(['LineItems.Description', 'LineItems.Amount']);
+    // Once the reviewer types into it, it shows.
+    const edited = withEmptyDiscount.map((f) => (f.fieldId === 'd1' ? { ...f, fieldValue: '5%', isDirty: true } : f));
+    const shown = buildFormModel(STRUCTURE, edited).nodes.find((n) => n.kind === 'table');
+    expect(shown?.kind === 'table' && shown.columns.map((c) => c.path)).toContain('LineItems.Discount');
+  });
+
   it('leaves out a table column no field was matched to unless it is required', () => {
     render(<Harness />);
     const table = screen.getByRole('table');
