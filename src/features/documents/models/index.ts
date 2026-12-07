@@ -30,6 +30,8 @@ export type DocumentRepositoryItemDto = {
   displayFileName: string;
   documentType: string;
   documentStatus: DocumentLifecycleStatus;
+  /** Server-decided (S-012): the document was approved automatically; the client never computes this. */
+  autoApproved?: boolean;
   currentStage: WorkflowStage;
   progress: number;
   status?: DocumentLifecycleStatus;
