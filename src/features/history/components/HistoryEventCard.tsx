@@ -24,6 +24,8 @@ function eventLabel(eventType: string) {
     // A schema change closes the review without a decision and sends the document back for processing.
     case 'ReviewSuperseded': return 'Review Replaced (Schema Changed)';
     case 'ReprocessRequested': return 'Reprocessing Requested';
+    // After a schema change the saved extraction is matched to the new schema; no OCR or re-extraction.
+    case 'SchemaRematched': return 'Matched to Updated Schema';
     case 'FieldValidated': return 'Field Validated';
     case 'FieldCorrected': return 'Field Corrected';
     case 'ExportQueued': return 'Export Queued';

@@ -19,6 +19,8 @@ export function installFakeSchemaServer() {
   const impacts: Record<string, (notRenamed: string[]) => unknown> = {};
   const saveOutcomes: Record<string, { destinations: number; documents: number }> = {};
   let reprocessing: unknown[] = [];
+  // Documents using a package, shown before it is deactivated or deleted. Unset packages have none.
+  const usages: Record<string, { underReview: number; openNow: number; processing: number; replacedBy?: string | null }> = {};
 
   const cap = (action: string) => action.charAt(0).toUpperCase() + action.slice(1);
   const withCounts = (item: SchemaPackageDto) => {
@@ -86,6 +88,13 @@ export function installFakeSchemaServer() {
     }
     const root = '/api/v1/schema-packages';
     if (path === `${root}/reprocessing` && method === 'GET') return json(200, reprocessing);
+    const usageMatch = path.match(/^\/api\/v1\/schema-packages\/([^/]+)\/usage$/);
+    if (usageMatch && method === 'GET') {
+      const id = decodeURIComponent(usageMatch[1]);
+      const item = packages.find((p) => p.packageId === id);
+      if (!item) return json(404, { title: 'Not found', detail: 'Unknown package.' });
+      return json(200, { schemaName: item.schemaName, ...(usages[id] ?? { underReview: 0, openNow: 0, processing: 0, replacedBy: null }) });
+    }
     const impactMatch = path.match(/^\/api\/v1\/schema-packages\/([^/]+)\/schema\/impact$/);
     if (impactMatch && method === 'POST') {
       const preview = impacts[decodeURIComponent(impactMatch[1])];
@@ -191,6 +200,7 @@ export function installFakeSchemaServer() {
       if (outcome) saveOutcomes[packageId] = outcome;
     },
     setReprocessing(items: unknown[]) { reprocessing = items; },
+    setUsage(packageId: string, usage: { underReview: number; openNow?: number; processing: number; replacedBy?: string | null }) { usages[packageId] = { openNow: 0, ...usage }; },
     restore() { spy.mockRestore(); },
   };
 }

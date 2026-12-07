@@ -156,6 +156,44 @@ describe('SchemaCatalogGrid', () => {
     await waitFor(() => expect(screen.getByLabelText('Enable Invoice Processing')).toBeChecked());
   });
 
+  it('shows the documents still on a schema before deactivating it, and Cancel keeps it active', async () => {
+    await renderReady();
+    const invoice = 'invoice-processing';
+    server.setUsage(invoice, { underReview: 3, openNow: 1, processing: 2 });
+    fireEvent.click(screen.getByLabelText('Enable Invoice Processing'));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Deactivate Package Dialog' });
+    expect(dialog).toHaveTextContent('3 documents are under review (1 open by a reviewer now) and 2 documents are still processing');
+    expect(dialog).toHaveTextContent('They are not reprocessed. They finish with this schema as it is now');
+    expect(dialog).toHaveTextContent('New documents are no longer matched to this schema after you deactivate it.');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('alertdialog', { name: 'Deactivate Package Dialog' })).toBeNull();
+    expect(server.callsTo('POST', /\/disable$/)).toHaveLength(0);
+    await waitFor(() => expect(screen.getByLabelText('Enable Invoice Processing')).toBeChecked());
+
+    fireEvent.click(screen.getByLabelText('Enable Invoice Processing'));
+    fireEvent.click(within(await screen.findByRole('alertdialog', { name: 'Deactivate Package Dialog' })).getByRole('button', { name: 'Deactivate' }));
+    await waitFor(() => expect(screen.getByTestId('toast')).toHaveTextContent('Schema package deactivated successfully.'));
+    expect(server.callsTo('POST', /\/disable$/)).toHaveLength(1);
+  });
+
+  it('deactivates straight away when no document uses the schema', async () => {
+    await renderReady();
+    fireEvent.click(screen.getByLabelText('Enable Invoice Processing'));
+    await waitFor(() => expect(screen.getByTestId('toast')).toHaveTextContent('Schema package deactivated successfully.'));
+    expect(screen.queryByRole('alertdialog', { name: 'Deactivate Package Dialog' })).toBeNull();
+  });
+
+  it('shows the documents still on a schema in the delete dialog', async () => {
+    await renderReady();
+    server.setUsage('purchase-orders', { underReview: 1, processing: 0 });
+    const purchase = screen.getAllByRole('row').find((r) => r.textContent?.includes('Purchase'))!;
+    fireEvent.click(within(purchase).getByRole('button', { name: 'Delete' }));
+    const dialog = screen.getByRole('alertdialog', { name: 'Delete Package Dialog' });
+    await waitFor(() => expect(dialog).toHaveTextContent('1 document is under review with the'));
+    expect(dialog).toHaveTextContent('after you delete it.');
+  });
+
   it('updates the row in place without reloading the package list', async () => {
     await renderReady();
     const listCalls = () => server.callsTo('GET', /\/api\/v1\/schema-packages$/).length;

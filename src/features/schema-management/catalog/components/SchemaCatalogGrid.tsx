@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AllowedActionModel } from '../../governance/packageGovernancePolicy';
 import { ButtonComponent, SwitchComponent } from '@syncfusion/ej2-react-buttons';
 import { SplitButtonComponent, type MenuEventArgs } from '@syncfusion/ej2-react-splitbuttons';
@@ -11,7 +11,8 @@ import { DuplicatePackageDialog } from './DuplicatePackageDialog';
 import { PackageExportDialog } from './PackageExportShell';
 import { SchemaCreationDialog } from './SchemaCreationDialog';
 import { PackageImportShell } from '../../import/components/PackageImportShell';
-import { archiveSchemaPackage, setSchemaPackageEnabled } from '../api/schemaCatalogApi';
+import { archiveSchemaPackage, getPackageUsage, hasUsage, setSchemaPackageEnabled, type PackageUsage } from '../api/schemaCatalogApi';
+import { PackageUsageNotice } from './PackageUsageNotice';
 import { SchemaApiError } from '../../api/schemaHttpClient';
 import { ModalShell } from './ModalShell';
 import { SchemaToast, type SchemaToastHandle } from './SchemaToast';
@@ -47,6 +48,17 @@ export function SchemaCatalogGrid({ mode = 'ready' }: { mode?: 'loading' | 'erro
   const gridRef = useRef<GridComponent | null>(null);
   const [, redrawCell] = useState(0);
   const [archiveReason, setArchiveReason] = useState('');
+  // Documents still on a schema are shown before it is deactivated or deleted; they finish with its current definition.
+  const [disableDialog, setDisableDialog] = useState<{ row: SchemaPackageDto; usage: PackageUsage } | null>(null);
+  const [deleteUsage, setDeleteUsage] = useState<PackageUsage | null>(null);
+  const deleteRowId = rowDialog?.kind === 'delete' ? rowDialog.row.packageId : null;
+  useEffect(() => {
+    setDeleteUsage(null);
+    if (!deleteRowId) return;
+    let current = true;
+    getPackageUsage(deleteRowId).then((usage) => { if (current) setDeleteUsage(usage); }).catch(() => { /* the dialog works without it */ });
+    return () => { current = false; };
+  }, [deleteRowId]);
   // The editor opens in place: the address bar stays on the Admin page. Routes returned by the server end in the package id.
   const go = (route: string) => setEditingId(decodeURIComponent(route.split('/').filter(Boolean).pop() ?? ''));
 
@@ -68,6 +80,27 @@ export function SchemaCatalogGrid({ mode = 'ready' }: { mode?: 'loading' | 'erro
   }
 
   async function toggle(row: SchemaPackageDto, enabled: boolean) {
+    if (!enabled) {
+      let usage: PackageUsage | null = null;
+      try {
+        usage = await getPackageUsage(row.packageId);
+      } catch {
+        usage = null; // Deactivation never strands documents, so a failed lookup does not block it.
+      }
+      if (hasUsage(usage)) {
+        setDisableDialog({ row, usage });
+        return;
+      }
+    }
+    await applyToggle(row, enabled);
+  }
+
+  function cancelDisable() {
+    setDisableDialog(null);
+    setSwitchEpoch((value) => value + 1); // puts the switch back on
+  }
+
+  async function applyToggle(row: SchemaPackageDto, enabled: boolean) {
     // Activating a schema deactivates the schema that currently handles the same document type (one active schema per type).
     const replaced = enabled ? items.find((item) => item.packageId !== row.packageId && item.status === 'Enabled' && item.documentType.toLowerCase() === row.documentType.toLowerCase()) : undefined;
     try {
@@ -213,11 +246,23 @@ export function SchemaCatalogGrid({ mode = 'ready' }: { mode?: 'loading' | 'erro
           <h2>Delete Schema</h2>
           <p>Are you sure you want to delete "{getSchemaDisplayName(rowDialog.row)}"?</p>
           <p className="note">This removes the package from the catalog. Package Type: {getSourceLabel(rowDialog.row.source)}</p>
+          {hasUsage(deleteUsage) && <PackageUsageNotice usage={deleteUsage} action="delete" />}
           <label htmlFor="archive-reason" style={{ display: 'block', marginBottom: 6, fontWeight: 500 }}>Reason</label>
           <input id="archive-reason" aria-label="Reason" style={{ width: '100%' }} value={archiveReason} onChange={(event) => setArchiveReason(event.target.value)} />
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 16 }}>
             <button type="button" disabled={deleting} onClick={() => { setRowDialog(null); setArchiveReason(''); }}>Cancel</button>
             <button type="button" className="e-btn e-danger" disabled={!archiveReason.trim() || deleting} onClick={() => { void confirmDelete(rowDialog.row); }}>{deleting ? 'Deleting…' : 'Confirm Delete'}</button>
+          </div>
+        </ModalShell>
+      )}
+      {disableDialog && (
+        <ModalShell label="Deactivate Package Dialog" width="480px" role="alertdialog" onClose={cancelDisable}>
+          <h2>Deactivate Schema</h2>
+          <p>Deactivate "{getSchemaDisplayName(disableDialog.row)}"?</p>
+          <PackageUsageNotice usage={disableDialog.usage} action="deactivate" />
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 16 }}>
+            <button type="button" onClick={cancelDisable}>Cancel</button>
+            <button type="button" className="e-btn e-primary" onClick={() => { const row = disableDialog.row; setDisableDialog(null); void applyToggle(row, false); }}>Deactivate</button>
           </div>
         </ModalShell>
       )}

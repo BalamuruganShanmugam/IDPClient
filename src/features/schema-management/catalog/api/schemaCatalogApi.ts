@@ -40,3 +40,19 @@ export function archiveSchemaPackage(packageId: string, reason: string): Promise
 export function restoreSchemaPackage(packageId: string): Promise<{ packageId: string; status: SchemaPackageStatus }> {
   return schemaRequest(schemaPackageEndpoints.restore(packageId), { method: 'POST' });
 }
+
+/** Documents that use a package's schema now; shown before it is disabled or deleted. */
+export type PackageUsage = { schemaName: string; underReview: number; openNow: number; processing: number; replacedBy?: string | null };
+
+export async function getPackageUsage(packageId: string): Promise<PackageUsage | null> {
+  try {
+    return await schemaRequest<PackageUsage>(schemaPackageEndpoints.usage(packageId));
+  } catch (error) {
+    if (error instanceof SchemaApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+export function hasUsage(usage: PackageUsage | null | undefined): usage is PackageUsage {
+  return Boolean(usage && (usage.underReview > 0 || usage.processing > 0));
+}

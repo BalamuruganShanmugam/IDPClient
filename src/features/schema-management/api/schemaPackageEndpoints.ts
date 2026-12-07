@@ -14,6 +14,7 @@ export const schemaPackageEndpoints = {
   reset: (packageId: string) => `${base}/${encodeURIComponent(packageId)}/reset`,
   schemaImpact: (packageId: string) => `${base}/${encodeURIComponent(packageId)}/schema/impact`,
   reprocessing: `${base}/reprocessing`,
+  usage: (packageId: string) => `${base}/${encodeURIComponent(packageId)}/usage`,
   restore: (packageId: string) => `${base}/${encodeURIComponent(packageId)}/restore`,
   export: (packageId: string) => `${base}/${encodeURIComponent(packageId)}/export`,
   exportDownload: (packageId: string) => `${base}/${encodeURIComponent(packageId)}/export/download`,
