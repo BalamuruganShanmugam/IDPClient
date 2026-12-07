@@ -108,6 +108,9 @@ export type ExtractedFieldDto = {
   locationMetadata?: FieldRegionDto | null;
   boundingBox?: FieldRegionDto | null;
   polygon?: Array<{ x: number; y: number }> | null;
+  /** Where review places the field (schema path; a table cell is "Table.Column") and its table row; absent on older servers. */
+  schemaPath?: string | null;
+  rowIndex?: number | null;
 };
 
 export type FieldRegionDto = {

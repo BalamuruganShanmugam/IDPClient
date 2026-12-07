@@ -20,6 +20,9 @@ export const extractedFieldSchema = z.object({
   locationMetadata: regionSchema.nullish(),
   boundingBox: regionSchema.nullish(),
   polygon: z.array(z.object({ x: z.coerce.number(), y: z.coerce.number() })).nullish(),
+  // Where review places the field: schema path and, inside a table, its 1-based row. Lets the document view show the same table rows.
+  schemaPath: z.string().nullish(),
+  rowIndex: z.coerce.number().nullish(),
 });
 
 export const documentExtractionSchema = z.object({

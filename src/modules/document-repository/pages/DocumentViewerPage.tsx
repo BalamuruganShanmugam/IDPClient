@@ -29,6 +29,7 @@ import { PdfViewerSurface, getPdfViewer, resolveFieldLocation, useDocumentAvaila
 import { navigateToPage } from '@/features/review-workspace/services/DocumentNavigationService';
 import { useHasPermission } from '@/app/access/SectionGuard';
 import { ReprocessDialog, describeReprocessResult } from '@/features/documents/reprocess/ReprocessDialog';
+import { reprocessingTitle, useReprocessingDocuments } from '@/features/schema-management/workspace/components/ReprocessingStatus';
 
 type ExtractionFieldRow = ExtractedFieldDto & { id: string; location: FieldLocation | null };
 
@@ -59,6 +60,9 @@ export function DocumentWorkspacePage() {
   // Manual reprocess (classify again against the current schemas); not offered for approved or processing documents.
   const [reprocessOpen, setReprocessOpen] = useState(false);
   const canClassify = useHasPermission('Documents.Classify');
+  // A document sent back for processing still has its previous fields; it shows "Reprocessing" until the new run finishes.
+  const reprocessingDocuments = useReprocessingDocuments();
+  const reprocessing = reprocessingDocuments.find((d) => d.documentId === documentId);
   const [fieldSearch, setFieldSearch] = useState('');
   const queryClient = useQueryClient();
   const workspaceQuery = useDocumentWorkspaceQuery(documentId);
@@ -78,6 +82,13 @@ export function DocumentWorkspacePage() {
     if (wasExtractionPending.current && !extractionPending) void refetchExtraction();
     wasExtractionPending.current = extractionPending;
   }, [extractionPending, refetchExtraction]);
+  // A reprocess replaces existing fields, so they are fetched again when the document leaves processing.
+  const processingNow = Boolean(workspace) && isActiveLifecycleState(toLifecycleState(workspace?.status ?? workspace?.documentStatus));
+  const wasProcessing = useRef(false);
+  useEffect(() => {
+    if (wasProcessing.current && !processingNow) void refetchExtraction();
+    wasProcessing.current = processingNow;
+  }, [processingNow, refetchExtraction]);
 
   useEffect(() => {
     if (!extraction?.fields?.length) {
@@ -134,8 +145,9 @@ export function DocumentWorkspacePage() {
   }
 
   const reportedLifecycle = toLifecycleState(workspace.status ?? workspace.documentStatus, workspace.currentStage);
-  // Safety net: extraction results exist, so the document cannot still be queued/processing.
-  const lifecycle = isActiveLifecycleState(reportedLifecycle) && (extraction?.fields?.length ?? 0) > 0 ? 'ReviewRequired' : reportedLifecycle;
+  // Safety net: extraction results exist, so the document cannot still be queued/processing. Not while it is reprocessing: then the
+  // fields are the previous run's and the document really is processing.
+  const lifecycle = !reprocessing && isActiveLifecycleState(reportedLifecycle) && (extraction?.fields?.length ?? 0) > 0 ? 'ReviewRequired' : reportedLifecycle;
   const backTo = (location.state as { from?: string } | null)?.from ?? AppRoutes.documentsRepository;
   const documentTitle = workspace.displayFileName ?? 'Document';
   const documentUrl = workspace.documentUrl ?? workspace.previewUrl;
@@ -210,7 +222,9 @@ export function DocumentWorkspacePage() {
             <p className="eyebrow">DOCUMENT DETAILS</p>
             <div className="document-viewer__title-row">
               <h1>{documentTitle}</h1>
-              <StatusBadge state={lifecycle} />
+              {reprocessing && isActiveLifecycleState(lifecycle)
+                ? <span className="pill p-warn" title={reprocessingTitle(reprocessing.reason)}>Reprocessing</span>
+                : <StatusBadge state={lifecycle} />}
             </div>
             <p className="muted">Document Investigation Workspace · <strong>Read Only</strong></p>
           </div>
@@ -226,6 +240,11 @@ export function DocumentWorkspacePage() {
             {lifecycle === 'ReviewRequired' ? <button type="button" className="secondary-button" disabled={openingReview} aria-busy={openingReview} onClick={() => void openReview()}>{openingReview ? 'Opening…' : 'Open Review'}</button> : null}
             {reviewNotice ? <span role="alert" className="muted">{reviewNotice}</span> : null}
           </div>
+          {reprocessing && isActiveLifecycleState(lifecycle) ? (
+            <p role="status" className="muted document-viewer__reprocessing">
+              Reprocessing: {reprocessingTitle(reprocessing.reason).toLowerCase()}. The fields below are from the previous run and are replaced when it finishes.
+            </p>
+          ) : null}
           {reprocessOpen ? (
             <ReprocessDialog
               documentIds={[workspace.documentId]}

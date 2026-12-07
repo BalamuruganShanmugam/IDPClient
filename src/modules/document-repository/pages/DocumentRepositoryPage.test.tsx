@@ -46,10 +46,10 @@ vi.mock('@/modules/document-repository/components/syncfusion', () => ({
   ProgressBarComponent: ({ value }: { value: number }) => <progress max={100} value={value} />,
 }));
 
-vi.mock('@/services/document.service', async (original) => ({ ...(await original<object>()), reprocessDocuments: vi.fn() }));
+vi.mock('@/services/document.service', async (original) => ({ ...(await original<object>()), reprocessDocuments: vi.fn(), getReprocessCandidateCount: vi.fn() }));
 
 import { useDocumentRepositoryInboxQuery } from '@/modules/document-repository/documentRepository.queries';
-import { reprocessDocuments } from '@/services/document.service';
+import { getReprocessCandidateCount, reprocessDocuments } from '@/services/document.service';
 import { DocumentRepositoryPage } from './DocumentRepositoryPage';
 
 const mockedQuery = vi.mocked(useDocumentRepositoryInboxQuery);
@@ -120,39 +120,32 @@ describe('DocumentRepositoryPage', () => {
     expect(screen.getByText('Document details')).toBeInTheDocument();
   });
 
-  it('reprocesses the selected documents and skips approved ones', async () => {
+  it('reprocesses a group from the Reprocess menu instead of row checkboxes', async () => {
     const refetch = vi.fn();
-    const row = (documentId: string, displayFileName: string, repositoryStatus: string) => ({ documentId, displayFileName, documentType: 'Unknown', status: repositoryStatus, repositoryStatus, confidence: 40, receivedAt: '2026-10-15T08:00:00.000Z', updatedAt: '2026-10-15T08:00:00.000Z' });
     mockedQuery.mockReturnValue({
       data: {
-        items: [row('DOC-1', 'Unknown-1.pdf', 'ReviewRequired'), row('DOC-2', 'Approved-2.pdf', 'Completed'), row('DOC-3', 'Failed-3.pdf', 'Failed')],
-        totalItems: 3, page: 1, pageSize: 8, pageCount: 1,
-        metrics: { totalDocuments: 3, processingDocuments: 0, needsReviewDocuments: 1, readyDocuments: 0, completedDocuments: 1, failedDocuments: 1, averageConfidence: 40 },
+        items: [{ documentId: 'DOC-1', displayFileName: 'Unknown-1.pdf', documentType: 'Unknown', status: 'ReviewRequired', repositoryStatus: 'ReviewRequired', confidence: 40, receivedAt: '2026-10-15T08:00:00.000Z', updatedAt: '2026-10-15T08:00:00.000Z' }],
+        totalItems: 1, page: 1, pageSize: 8, pageCount: 1,
+        metrics: { totalDocuments: 1, processingDocuments: 0, needsReviewDocuments: 1, readyDocuments: 0, completedDocuments: 0, failedDocuments: 0, averageConfidence: 40 },
       },
       isPending: false, isError: false, error: null, refetch,
     } as never);
-    vi.mocked(reprocessDocuments).mockResolvedValue({ queued: ['DOC-1', 'DOC-3'], skipped: [] });
+    vi.mocked(getReprocessCandidateCount).mockResolvedValue(1);
+    vi.mocked(reprocessDocuments).mockResolvedValue({ queued: ['DOC-1'], skipped: [] });
     render(
       <Provider store={configureStore({ reducer: { auth: authSlice } })}><QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/documents/repository']}>
         <Routes><Route path="/documents/repository" element={<DocumentRepositoryPage />} /></Routes>
       </MemoryRouter></QueryClientProvider></Provider>,
     );
 
-    expect(screen.queryByRole('toolbar', { name: 'Selected documents' })).toBeNull();
-    await userEvent.click(screen.getByLabelText('Select Unknown-1.pdf'));
-    await userEvent.click(screen.getByLabelText('Select Approved-2.pdf'));
-    await userEvent.click(screen.getByLabelText('Select Failed-3.pdf'));
-    expect(screen.getByRole('toolbar', { name: 'Selected documents' })).toHaveTextContent('3 selected');
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Reprocess ▾' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: /Unclassified Documents/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Reprocess' }));
 
-    await userEvent.click(screen.getByRole('button', { name: 'Reprocess' }));
-    expect(screen.getByRole('heading', { name: 'Reprocess 2 Documents' })).toBeInTheDocument();
-    expect(screen.getByText('1 selected document is approved or still processing and will be skipped.')).toBeInTheDocument();
-    await userEvent.click(screen.getAllByRole('button', { name: 'Reprocess' }).at(-1)!);
-
-    expect(reprocessDocuments).toHaveBeenCalledWith(['DOC-1', 'DOC-3'], false);
-    expect(await screen.findByRole('status')).toHaveTextContent('2 documents are being reprocessed.');
+    expect(reprocessDocuments).toHaveBeenCalledWith({ scope: 'unclassified' }, false);
+    expect(await screen.findByText('1 document is being reprocessed.')).toBeInTheDocument();
     expect(refetch).toHaveBeenCalled();
-    expect(screen.queryByRole('toolbar', { name: 'Selected documents' })).toBeNull();
   });
 
   it('keeps export UI hidden while the Integration module is incomplete', async () => {

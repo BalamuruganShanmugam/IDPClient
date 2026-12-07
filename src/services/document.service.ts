@@ -285,13 +285,25 @@ export async function requestReview(documentId: string): Promise<void> {
 /** Documents queued for reprocessing, and those skipped with the reason (approved, archived, already processing). */
 export type ReprocessResult = { queued: string[]; skipped: { documentId: string; reason: string }[] };
 
+/** Groups the Documents list can reprocess in one go, across all pages. */
+export type ReprocessScope = 'unclassified' | 'failed' | 'notApproved';
+
+/** Which documents to reprocess: by id, or a whole group. */
+export type ReprocessTarget = { documentIds: string[] } | { scope: ReprocessScope };
+
 /**
  * Reprocesses documents that are not approved (POST documents/reprocess). By default they are classified again against the current
  * schemas from the saved extraction (no OCR); reextract also runs OCR and extraction again.
  */
-export async function reprocessDocuments(documentIds: string[], reextract: boolean): Promise<ReprocessResult> {
-  const result = await requestJson<ReprocessResult>(API_ENDPOINTS.documents.reprocess, { method: 'POST', body: JSON.stringify({ documentIds, reextract }) });
+export async function reprocessDocuments(target: ReprocessTarget, reextract: boolean): Promise<ReprocessResult> {
+  const result = await requestJson<ReprocessResult>(API_ENDPOINTS.documents.reprocess, { method: 'POST', body: JSON.stringify({ ...target, reextract }) });
   return { queued: result?.queued ?? [], skipped: result?.skipped ?? [] };
+}
+
+/** How many documents of a group would be reprocessed now. */
+export async function getReprocessCandidateCount(scope: ReprocessScope): Promise<number> {
+  const result = await requestJson<{ count?: number }>(`${API_ENDPOINTS.documents.reprocessCandidates}?scope=${encodeURIComponent(scope)}`);
+  return typeof result?.count === 'number' ? result.count : 0;
 }
 
 /** "Export Data" formats: the document's data shaped like its schema, without any destination field mapping. */

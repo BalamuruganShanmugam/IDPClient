@@ -43,6 +43,7 @@ export const API_ENDPOINTS = {
     complete: (documentId: string) => `${API_VERSION_PREFIX}/documents/${documentId}/complete`,
     requestReview: (documentId: string) => `${API_VERSION_PREFIX}/documents/${documentId}/request-review`,
     reprocess: `${API_VERSION_PREFIX}/documents/reprocess`,
+    reprocessCandidates: `${API_VERSION_PREFIX}/documents/reprocess/candidates`,
   },
   processing: {
     ocr: `${API_VERSION_PREFIX}/processing/ocr`,

@@ -27,6 +27,16 @@ function rowsOf(columns: ReviewSchemaNode[], placed: Map<string, ReviewFieldCard
   return [...rows.values()].sort((a, b) => a.rowIndex - b.rowIndex);
 }
 
+/**
+ * The table columns the grid shows: a column no extracted field was matched to, in any row, is left out unless it is required (a
+ * required column stays so its missing values are flagged). A table without rows shows every column, so a row can still be added.
+ */
+export function shownColumns(columns: ReviewSchemaNode[], rows: TableRow[]): ReviewSchemaNode[] {
+  if (rows.length === 0) return columns;
+  const shown = columns.filter((c) => c.required || rows.some((r) => r.cells[c.path]));
+  return shown.length > 0 ? shown : columns;
+}
+
 export function buildFormModel(structure: ReviewSchemaNode[], fields: ReviewFieldCard[]): FormModel {
   const known = new Set<string>();
   const collect = (nodes: ReviewSchemaNode[]) => nodes.forEach((n) => { known.add(n.path); collect(n.children); });
@@ -39,7 +49,10 @@ export function buildFormModel(structure: ReviewSchemaNode[], fields: ReviewFiel
   }
 
   const toNode = (node: ReviewSchemaNode): FormNode => {
-    if (node.kind === 'table') return { kind: 'table', node, columns: node.children, rows: rowsOf(node.children, placed), tableTitle: node.displayName || node.name, rowNoun: 'Row' };
+    if (node.kind === 'table') {
+      const rows = rowsOf(node.children, placed);
+      return { kind: 'table', node, columns: shownColumns(node.children, rows), rows, tableTitle: node.displayName || node.name, rowNoun: 'Row' };
+    }
     if (node.kind === 'group') {
       const simple = node.children.filter((c) => c.kind === 'field');
       const nested = node.children.filter((c) => c.kind !== 'field').map(toNode);

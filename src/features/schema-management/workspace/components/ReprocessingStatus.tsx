@@ -57,9 +57,25 @@ export function ReprocessingStatus({ schemaName, startedWith }: { schemaName: st
   );
 }
 
+// Lists ask again at once when a reprocess starts (the hook stops polling while nothing is reprocessing).
+const listeners = new Set<() => void>();
+
+/** Tells every reprocessing list to refresh now, for example right after the user started a reprocess. */
+export function notifyReprocessingChanged() {
+  listeners.forEach((listener) => listener());
+}
+
+/** Label for a document being processed again, from the reason the server gives. */
+export function reprocessingTitle(reason?: string | null): string {
+  const text = (reason ?? '').toLowerCase();
+  if (text.includes('re-extracted')) return 'Processed again with OCR and extraction (requested manually)';
+  if (text.includes('manually')) return 'Classified again against the current schemas (requested manually)';
+  return 'Processed again after a schema change';
+}
+
 /**
- * Every document currently being processed again after a schema change (any schema), refreshed while there are some; for lists that
- * mark those rows "Reprocessing".
+ * Every document currently being processed again (after a schema change or a manual reprocess), refreshed while there are some;
+ * for lists and pages that mark those documents "Reprocessing".
  */
 export function useReprocessingDocuments(pollMs = 10000) {
   const [items, setItems] = useState<ReprocessingDocument[]>([]);
@@ -67,6 +83,7 @@ export function useReprocessingDocuments(pollMs = 10000) {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tick = async () => {
+      if (timer) { clearTimeout(timer); timer = undefined; }
       try {
         const next = await getReprocessing();
         if (stopped) return;
@@ -76,8 +93,10 @@ export function useReprocessingDocuments(pollMs = 10000) {
         // No list when the server cannot say; nothing is marked.
       }
     };
+    const refresh = () => { void tick(); };
+    listeners.add(refresh);
     void tick();
-    return () => { stopped = true; if (timer) clearTimeout(timer); };
+    return () => { stopped = true; listeners.delete(refresh); if (timer) clearTimeout(timer); };
   }, [pollMs]);
   return items;
 }
@@ -88,7 +107,7 @@ export function ReprocessingNotice() {
   if (items.length === 0) return null;
   return (
     <div role="status" aria-live="polite" className="schema-editor__banner schema-editor__banner--warning" style={{ marginBottom: 12 }}>
-      <b>Reprocessing {items.length} document{items.length === 1 ? '' : 's'} after a schema change.</b> {items.length === 1 ? 'It returns' : 'They return'} to this queue with a fresh review when done:{' '}
+      <b>Reprocessing {items.length} document{items.length === 1 ? '' : 's'}.</b> {items.length === 1 ? 'It returns' : 'They return'} to this queue with a fresh review when done:{' '}
       {items.slice(0, 5).map((d) => d.fileName).join(', ')}{items.length > 5 ? ` and ${items.length - 5} more` : ''}.
     </div>
   );

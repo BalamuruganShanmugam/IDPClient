@@ -90,6 +90,17 @@ function Harness({ fields = FIELDS, issues = ISSUES, onValidate, onAddRow, onDel
 }
 
 describe('ExtractionReviewPanel review pane', () => {
+  it('leaves out a table column no field was matched to unless it is required', () => {
+    render(<Harness />);
+    const table = screen.getByRole('table');
+    // Discount: optional, nothing extracted in any row. Description: required, kept. Amount: has values.
+    expect(within(table).queryByRole('columnheader', { name: /Discount/ })).toBeNull();
+    expect(within(table).getByRole('columnheader', { name: /Description/ })).toBeInTheDocument();
+    expect(within(table).getByRole('columnheader', { name: /Amount/ })).toBeInTheDocument();
+    const lineItems = buildFormModel(STRUCTURE, FIELDS).nodes.find((n) => n.kind === 'table');
+    expect(lineItems?.kind === 'table' && lineItems.columns.map((c) => c.path)).toEqual(['LineItems.Description', 'LineItems.Amount']);
+  });
+
   it('shows a table as one grid that scrolls inside the pane', () => {
     render(<Harness />);
     const table = screen.getByRole('table');

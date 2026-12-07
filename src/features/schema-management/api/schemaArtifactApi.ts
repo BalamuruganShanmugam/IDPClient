@@ -94,7 +94,8 @@ export async function previewSchemaChange(packageId: string, content: unknown, n
   return data;
 }
 
-export type ReprocessingDocument = { documentId: string; fileName: string; schemaName?: string | null; status: string; stage: string; progress: number; queuedAt: string };
+/** A document being processed again; reason is "Schema changed", "Reprocessed manually" or "Re-extracted manually". */
+export type ReprocessingDocument = { documentId: string; fileName: string; schemaName?: string | null; status: string; stage: string; progress: number; queuedAt: string; reason?: string | null };
 
 /** Documents a schema change sent back for processing that have not finished yet. */
 export async function getReprocessing(schemaName?: string): Promise<ReprocessingDocument[]> {
