@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useHasPermission } from '@/app/access/SectionGuard';
 import { IntegrationsBreadcrumb } from '../IntegrationsBreadcrumb';
 import { EmptyState, ErrorState, LoadingState } from '@/shared/components/StateViews';
 import { SftpSourceDialog } from './SftpSourceDialog';
@@ -25,6 +26,7 @@ function StatusPill({ status }: { status: string }) {
 
 /** Integrations > SFTP sources (S-009F client). Sits next to Watched folders. */
 export function SftpSourcesPage() {
+  const canManage = useHasPermission('Integrations.Manage');
   const sources = useSftpSources();
   const settings = useSftpSettings();
   const activity = useSftpActivity(sources.data?.map((s) => s.id));
@@ -60,7 +62,7 @@ export function SftpSourcesPage() {
           <h1>SFTP sources</h1>
           <p className="sub">PDF, JPG and PNG files on your SFTP servers are fetched on a schedule and sent straight to processing.</p>
         </div>
-        <button type="button" className="button primary" onClick={() => setDialog({ open: true, source: null })}>Add SFTP source</button>
+        {canManage ? <button type="button" className="button primary" onClick={() => setDialog({ open: true, source: null })}>Add SFTP source</button> : null}
       </div>
 
       {settings.data && !settings.data.enabled ? (
@@ -107,7 +109,7 @@ export function SftpSourcesPage() {
                     <td>{s.importedToday}</td>
                     <td>{when(s.lastCheckedOn)}</td>
                     <td className="email-sources__actions">
-                      <button type="button" className="secondary-button" aria-label={`Edit ${s.name}`} onClick={() => setDialog({ open: true, source: s })}>Edit</button>
+                      {canManage ? <button type="button" className="secondary-button" aria-label={`Edit ${s.name}`} onClick={() => setDialog({ open: true, source: s })}>Edit</button> : null}
                       {s.status !== 'Draft' ? (
                         <button type="button" className="secondary-button" aria-label={`${polling(s) ? 'Pause' : 'Resume'} ${s.name}`} disabled={toggle.isPending}
                           onClick={() => { void run(() => toggle.mutateAsync({ id: s.id, enabled: !polling(s) }), polling(s) ? `${s.name} paused. New files stay on the server.` : `${s.name} resumed.`); }}>
@@ -117,7 +119,7 @@ export function SftpSourcesPage() {
                         <button type="button" className="button primary" aria-label={`Start ${s.name}`} disabled={toggle.isPending}
                           onClick={() => { void run(() => toggle.mutateAsync({ id: s.id, enabled: true }), `${s.name} started.`); }}>Start</button>
                       )}
-                      <button type="button" className="secondary-button" aria-label={`Delete ${s.name}`} onClick={() => { setTypedName(''); setConfirmDelete(s); }}>Delete</button>
+                      {canManage ? <button type="button" className="secondary-button" aria-label={`Delete ${s.name}`} onClick={() => { setTypedName(''); setConfirmDelete(s); }}>Delete</button> : null}
                       {polling(s) ? (
                         <button type="button" className="secondary-button" aria-label={`Sync ${s.name}`} disabled={pollNow.isPending}
                           onClick={() => { void run(() => pollNow.mutateAsync(s.id), `${s.name} will be checked within a minute.`); }}>Sync</button>

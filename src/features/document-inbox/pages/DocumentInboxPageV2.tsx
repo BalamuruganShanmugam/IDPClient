@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { AppRoutes } from '@/app/routing/RouteConstants';
+import { useHasPermission } from '@/app/access/SectionGuard';
 import { AppCard, AppGrid, AppPage } from '@/shared/components/Shell';
 import { EmptyState, ErrorState } from '@/shared/components/StateViews';
 import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS, PaginationFooter } from '@/shared/components/PaginationFooter';
@@ -181,6 +182,7 @@ function RepositorySkeleton() {
 
 export function DocumentInboxPageV2() {
   const navigate = useNavigate();
+  const canUpload = useHasPermission('Documents.Upload');
   const location = useLocation();
   const [params, setParams] = useSearchParams();
   const searchInput = params.get('q') ?? '';
@@ -302,13 +304,15 @@ export function DocumentInboxPageV2() {
               >
                 Export list
               </ButtonComponent>
-              <ButtonComponent
-                type="button"
-                cssClass="e-primary repository-inbox__action-button"
-                onClick={() => navigate(AppRoutes.documentsUpload)}
-              >
-                Upload
-              </ButtonComponent>
+              {canUpload ? (
+                <ButtonComponent
+                  type="button"
+                  cssClass="e-primary repository-inbox__action-button"
+                  onClick={() => navigate(AppRoutes.documentsUpload)}
+                >
+                  Upload
+                </ButtonComponent>
+              ) : null}
             </div>
           </header>
 

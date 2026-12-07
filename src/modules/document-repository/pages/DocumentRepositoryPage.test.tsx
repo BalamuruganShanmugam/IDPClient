@@ -1,6 +1,9 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Provider } from 'react-redux';
+import { configureStore } from '@reduxjs/toolkit';
+import authSlice from '@/store/authSlice';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -94,12 +97,12 @@ describe('DocumentRepositoryPage', () => {
     } as never);
 
     render(
-      <QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/documents/repository']}>
+      <Provider store={configureStore({ reducer: { auth: authSlice } })}><QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/documents/repository']}>
         <Routes>
           <Route path="/documents/repository" element={<DocumentRepositoryPage />} />
           <Route path="/documents/:documentId" element={<div>Document details</div>} />
         </Routes>
-      </MemoryRouter></QueryClientProvider>,
+      </MemoryRouter></QueryClientProvider></Provider>,
     );
 
     expect(screen.getByRole('heading', { name: 'Documents' })).toBeInTheDocument();
@@ -117,9 +120,9 @@ describe('DocumentRepositoryPage', () => {
       isPending: false, isError: false, error: null, refetch: vi.fn(),
     } as never);
     render(
-      <QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/documents/repository?export=ExportFailed']}>
+      <Provider store={configureStore({ reducer: { auth: authSlice } })}><QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/documents/repository?export=ExportFailed']}>
         <Routes><Route path="/documents/repository" element={<DocumentRepositoryPage />} /></Routes>
-      </MemoryRouter></QueryClientProvider>,
+      </MemoryRouter></QueryClientProvider></Provider>,
     );
     expect(screen.queryByLabelText('Export status')).toBeNull();
     expect(screen.queryByRole('group', { name: 'Export filter' })).toBeNull();

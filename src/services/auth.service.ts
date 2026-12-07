@@ -3,7 +3,7 @@ import { ApiError, errorText, requestJson, isServerApiConfigured } from './apiCl
 import { API_ENDPOINTS } from './apiRoutes';
 import { clearAuthToken, readAuthToken, writeAuthToken } from './httpBase';
 import { mockTenant, mockUser } from './mockData';
-import type { MockUser, RoleAssignment } from '@/store/authSlice';
+import type { MockUser, PermissionScope, RoleAssignment } from '@/store/authSlice';
 import type { MockTenant } from '@/store/tenantSlice';
 
 const SESSION_KEY = 'bold-idp.mock-session';
@@ -22,6 +22,7 @@ type SessionUserDto = {
   roles: string[];
   roleAssignments: RoleAssignment[];
   permissions: string[];
+  permissionScopes?: Record<string, PermissionScope>;
   tenantId: string;
   tenantName: string;
 };
@@ -39,6 +40,7 @@ function toSession(user: SessionUserDto, tenant: TenantDto): MockSession {
       roles: user.roles ?? [user.role],
       roleAssignments: user.roleAssignments ?? [],
       permissions: user.permissions ?? [],
+      permissionScopes: user.permissionScopes ?? {},
       tenantId: user.tenantId,
       tenantName: user.tenantName,
     },

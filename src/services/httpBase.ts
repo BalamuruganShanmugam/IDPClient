@@ -1,6 +1,6 @@
 // Shared base for the three HTTP clients (apiClient, reviewHttpClient, schemaHttpClient). It holds only what they used to
 // copy from each other. Each client keeps its own public functions, error class and retry rules. Do not add a new client here.
-import { notifyUnauthorized } from './sessionExpiry';
+import { notifyForbidden, notifyUnauthorized } from './sessionExpiry';
 
 export const AUTH_TOKEN_KEY = 'bold-idp-auth-token';
 
@@ -37,7 +37,8 @@ export function authorizationHeader(): { Authorization?: string } {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-/** Report a rejected session. Call with the response status; only a 401 is acted on. */
+/** Report a rejected session or permission. Call with the response status; only 401 and 403 are acted on. */
 export function reportUnauthorized(status: number, path: string) {
   if (status === 401) notifyUnauthorized(path);
+  if (status === 403) notifyForbidden(path);
 }

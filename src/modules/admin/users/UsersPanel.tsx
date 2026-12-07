@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { roleLabel } from '@/app/access/roleAccess';
+import { roleLabel, SCHEMA_SCOPED_ROLES } from '@/app/access/roleAccess';
+import { requestSessionRefresh } from '@/services/sessionExpiry';
 import { errorText } from '@/services/apiClient';
 import { useAppSelector } from '@/store/hooks';
 import { UserDialog } from './UserDialog';
@@ -37,8 +38,13 @@ export function formatWhen(value: string | null | undefined) {
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
+/** A scoped role limited to selected schemas but with none left (e.g. all deleted): it grants nothing on documents. */
+function hasNoSchemas(role: AdminUser['roles'][number]) {
+  return SCHEMA_SCOPED_ROLES.has(role.role) && !role.allSchemas && role.schemaIds.length === 0;
+}
+
 function rolesText(user: AdminUser) {
-  return user.roles.map((r) => roleLabel(r.role) + (r.allSchemas ? '' : ` (${r.schemaIds.length} schema${r.schemaIds.length === 1 ? '' : 's'})`)).join(', ');
+  return user.roles.map((r) => roleLabel(r.role) + (r.allSchemas ? '' : hasNoSchemas(r) ? ' (No schemas)' : ` (${r.schemaIds.length} schema${r.schemaIds.length === 1 ? '' : 's'})`)).join(', ');
 }
 
 async function copyText(text: string) {
@@ -202,6 +208,8 @@ export function UsersPanel() {
           onClose={() => setDialogUser(undefined)}
           onSaved={(saved, created) => {
             setDialogUser(undefined);
+            // An administrator who changed their own roles sees the new menus without signing in again.
+            if (saved.id === currentUserId) requestSessionRefresh();
             setNotice(created || saved.invitationDelivery
               ? invitationNotice(saved.email, saved.invitationDelivery, !created)
               : { kind: 'ok', text: `${saved.name} was saved.` });

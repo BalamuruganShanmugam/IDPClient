@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useHasPermission } from '@/app/access/SectionGuard';
 import { IntegrationsBreadcrumb } from '../IntegrationsBreadcrumb';
 import { IntegrationsTabs } from '../IntegrationsTabs';
 import { useIntegrationDestinations, type IntegrationDestination } from '../hooks/useIntegrationDestinations';
@@ -8,6 +9,7 @@ import { KIND_TO_API, kindFromApi, type DestinationKind } from './destinationCon
 const KINDS: DestinationKind[] = ['REST API', 'Database', 'SFTP'];
 
 export function DestinationsPage() {
+  const canManage = useHasPermission('Integrations.Manage');
   const { destinations, loading, error, refetch, createDestination, updateDestination, deleteDestination } = useIntegrationDestinations();
   const [wizard, setWizard] = useState<{ kind: DestinationKind; dest: IntegrationDestination | null } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -47,7 +49,7 @@ export function DestinationsPage() {
       </div>
       <IntegrationsTabs current="destinations" />
       <div className="bar">
-        {KINDS.map((k) => <button key={k} type="button" className="btn pri" onClick={() => setWizard({ kind: k, dest: null })}>Add {k}</button>)}
+        {canManage && KINDS.map((k) => <button key={k} type="button" className="btn pri" onClick={() => setWizard({ kind: k, dest: null })}>Add {k}</button>)}
       </div>
       {notice ? <p className="schema-editor__banner schema-editor__banner--success" role="status">{notice}</p> : null}
       {error ? <p className="schema-editor__banner schema-editor__banner--error" role="alert">{error}</p> : null}
@@ -63,9 +65,9 @@ export function DestinationsPage() {
                   <td>{kindFromApi(d.destinationType)}</td>
                   <td><span className={`pill ${d.isEnabled ? 'p-ok' : 'p-n'}`}>{d.isEnabled ? 'Active' : 'Paused'}</span></td>
                   <td>
-                    <button type="button" className="btn sm" aria-label={`Edit ${d.name}`} onClick={() => setWizard({ kind: kindFromApi(d.destinationType)!, dest: d })}>Edit</button>{' '}
+                    {canManage ? <button type="button" className="btn sm" aria-label={`Edit ${d.name}`} onClick={() => setWizard({ kind: kindFromApi(d.destinationType)!, dest: d })}>Edit</button> : null}{' '}
                     <button type="button" className="btn sm" aria-label={`${d.isEnabled ? 'Pause' : 'Resume'} ${d.name}`} onClick={() => { void togglePause(d); }}>{d.isEnabled ? 'Pause' : 'Resume'}</button>{' '}
-                    <button type="button" className="btn sm" aria-label={`Delete ${d.name}`} onClick={() => { void deleteDestination(d.id); }}>Delete</button>
+                    {canManage ? <button type="button" className="btn sm" aria-label={`Delete ${d.name}`} onClick={() => { void deleteDestination(d.id); }}>Delete</button> : null}
                   </td>
                 </tr>
               ))}

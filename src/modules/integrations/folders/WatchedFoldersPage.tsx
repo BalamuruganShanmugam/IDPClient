@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useHasPermission } from '@/app/access/SectionGuard';
 import { IntegrationsBreadcrumb } from '../IntegrationsBreadcrumb';
 import { EmptyState, ErrorState, LoadingState } from '@/shared/components/StateViews';
 import { WatchedFolderDialog } from './WatchedFolderDialog';
@@ -21,6 +22,7 @@ function StatusPill({ status }: { status: string }) {
 
 /** Integrations > Watched folders (S-009D client). */
 export function WatchedFoldersPage() {
+  const canManage = useHasPermission('Integrations.Manage');
   const sources = useFolderSources();
   const settings = useFolderIntakeSettings();
   const activity = useFolderActivity(sources.data?.map((s) => s.id));
@@ -53,7 +55,7 @@ export function WatchedFoldersPage() {
           <h1>Watched folders</h1>
           <p className="sub">PDF, JPG and PNG files dropped into a folder on the Bold IDP server are imported and auto-classified.</p>
         </div>
-        <button type="button" className="button primary" onClick={() => setDialog({ open: true, source: null })}>Add watched folder</button>
+        {canManage ? <button type="button" className="button primary" onClick={() => setDialog({ open: true, source: null })}>Add watched folder</button> : null}
       </div>
 
       {settings.data && !settings.data.enabled ? (
@@ -100,12 +102,12 @@ export function WatchedFoldersPage() {
                         <button type="button" className="button primary" disabled={checkAgain.isPending}
                           onClick={() => { void run(() => checkAgain.mutateAsync(s.id), `${s.name} will be checked again within a minute.`); }}>Check again</button>
                       ) : null}
-                      <button type="button" className="secondary-button" aria-label={`Edit ${s.name}`} onClick={() => setDialog({ open: true, source: s })}>Edit</button>
+                      {canManage ? <button type="button" className="secondary-button" aria-label={`Edit ${s.name}`} onClick={() => setDialog({ open: true, source: s })}>Edit</button> : null}
                       <button type="button" className="secondary-button" aria-label={`${s.enabled ? 'Pause' : 'Resume'} ${s.name}`} disabled={toggle.isPending}
                         onClick={() => { void run(() => toggle.mutateAsync({ id: s.id, enabled: !s.enabled }), s.enabled ? `${s.name} paused. New files stay in the folder.` : `${s.name} resumed.`); }}>
                         {s.enabled ? 'Pause' : 'Resume'}
                       </button>
-                      <button type="button" className="secondary-button" aria-label={`Delete ${s.name}`} onClick={() => setConfirmDelete(s)}>Delete</button>
+                      {canManage ? <button type="button" className="secondary-button" aria-label={`Delete ${s.name}`} onClick={() => setConfirmDelete(s)}>Delete</button> : null}
                       {s.enabled && s.status !== 'NeedsAttention' ? (
                         <button type="button" className="secondary-button" aria-label={`Sync ${s.name}`} disabled={checkAgain.isPending}
                           onClick={() => { void run(() => checkAgain.mutateAsync(s.id), `${s.name} will be checked within a minute.`); }}>Sync</button>

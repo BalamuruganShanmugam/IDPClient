@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useHasPermission } from '@/app/access/SectionGuard';
 import { IntegrationsBreadcrumb } from '../IntegrationsBreadcrumb';
 import { EmptyState, ErrorState, LoadingState } from '@/shared/components/StateViews';
 import { EmailSourceDialog } from './EmailSourceDialog';
@@ -22,6 +23,7 @@ function StatusPill({ status }: { status: string }) {
 
 /** Integrations > Email sources (S-009C client). */
 export function EmailSourcesPage() {
+  const canManage = useHasPermission('Integrations.Manage');
   const sources = useEmailSources();
   const activity = useEmailActivity();
   const toggle = useToggleEmailSource();
@@ -64,7 +66,7 @@ export function EmailSourcesPage() {
           <h1>Email sources</h1>
           <p className="sub">PDF, JPG and PNG attachments from Microsoft 365, Gmail and IMAP (Outlook or Gmail) mailboxes are imported and auto-classified.</p>
         </div>
-        <button type="button" className="button primary" onClick={() => setDialog({ open: true, source: null })}>Add email source</button>
+        {canManage ? <button type="button" className="button primary" onClick={() => setDialog({ open: true, source: null })}>Add email source</button> : null}
       </div>
 
       {settings.data && !live ? (
@@ -111,12 +113,12 @@ export function EmailSourcesPage() {
                         <button type="button" className="button primary" disabled={reconnect.isPending}
                           onClick={() => { void run(() => signInAgain(s), `${s.name} is signed in again.`); }}>Sign in again</button>
                       ) : null}
-                      <button type="button" className="secondary-button" aria-label={`Edit ${s.name}`} onClick={() => setDialog({ open: true, source: s })}>Edit</button>
+                      {canManage ? <button type="button" className="secondary-button" aria-label={`Edit ${s.name}`} onClick={() => setDialog({ open: true, source: s })}>Edit</button> : null}
                       <button type="button" className="secondary-button" aria-label={`${s.enabled ? 'Pause' : 'Resume'} ${s.name}`} disabled={toggle.isPending}
                         onClick={() => { void run(() => toggle.mutateAsync({ id: s.id, enabled: !s.enabled }), s.enabled ? `${s.name} paused. New email stays in the mailbox.` : `${s.name} resumed.`); }}>
                         {s.enabled ? 'Pause' : 'Resume'}
                       </button>
-                      <button type="button" className="secondary-button" aria-label={`Delete ${s.name}`} onClick={() => setConfirmDelete(s)}>Delete</button>
+                      {canManage ? <button type="button" className="secondary-button" aria-label={`Delete ${s.name}`} onClick={() => setConfirmDelete(s)}>Delete</button> : null}
                       {s.enabled && s.status !== 'NeedsAttention' ? (
                         <button type="button" className="secondary-button" aria-label={`Sync ${s.name}`} disabled={pollNow.isPending}
                           onClick={() => { void run(() => pollNow.mutateAsync(s.id), `${s.name} will be checked within a minute.`); }}>Sync</button>

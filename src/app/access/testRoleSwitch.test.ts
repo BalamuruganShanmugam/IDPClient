@@ -19,9 +19,9 @@ describe('test role switch', () => {
   });
 
   it('mirrors the server role-permission map', () => {
-    expect(TEST_ROLE_PERMISSIONS.SchemaDesigner).toEqual(['Schema.Read', 'Schema.Manage', 'Integrations.Read', 'Integrations.Manage']);
-    expect(TEST_ROLE_PERMISSIONS.DocumentProcessor).toEqual([]);
-    expect(TEST_ROLE_PERMISSIONS.ProcessingSupervisor).toEqual(['Review.Read', 'Review.Work', 'Review.Assign', 'Review.Audit.Read']);
+    expect(TEST_ROLE_PERMISSIONS.SchemaDesigner).toEqual(['Schema.Read', 'Schema.Manage', 'Integrations.Read', 'Integrations.Manage', 'Analytics.Read']);
+    expect(TEST_ROLE_PERMISSIONS.DocumentProcessor).toEqual(['Documents.Upload', 'Documents.Classify']);
+    expect(TEST_ROLE_PERMISSIONS.ProcessingSupervisor).toEqual(['Review.Read', 'Review.Work', 'Review.Assign', 'Review.Audit.Read', 'Analytics.Read', 'Documents.Classify']);
   });
 
   it('keeps the original signed-in roles so the switch can return to them', () => {

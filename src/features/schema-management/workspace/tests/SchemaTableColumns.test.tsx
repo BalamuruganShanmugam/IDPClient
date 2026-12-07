@@ -32,6 +32,11 @@ vi.mock('@syncfusion/ej2-react-grids', async () => {
 });
 
 import { SchemaPackageEditor } from '../SchemaPackageEditor';
+import { Provider } from 'react-redux';
+import { configureStore } from '@reduxjs/toolkit';
+import authSlice from '@/store/authSlice';
+
+const withStore = { wrapper: ({ children }: { children: React.ReactNode }) => <Provider store={configureStore({ reducer: { auth: authSlice } })}>{children}</Provider> };
 
 type SavedField = { name: string; dataType?: string; displayOrder?: number; children?: SavedField[] };
 
@@ -54,7 +59,7 @@ describe('SchemaPackageEditor tables and groups', () => {
   afterEach(() => { server.restore(); vi.restoreAllMocks(); });
 
   async function openWith(json = SCHEMA_WITH_TABLE) {
-    render(<SchemaPackageEditor packageId="invoice-processing" onClose={vi.fn()} />);
+    render(<SchemaPackageEditor packageId="invoice-processing" onClose={vi.fn()} />, withStore);
     await screen.findByRole('region', { name: 'Schema editor' });
     await screen.findByRole('grid');
     fireEvent.click(screen.getByRole('button', { name: 'JSON' }));

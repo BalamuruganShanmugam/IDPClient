@@ -36,6 +36,11 @@ import { SchemaPackageEditor } from '../SchemaPackageEditor';
 
 const fileButton = (name: string) => within(screen.getByRole('navigation', { name: 'Package files' })).getByRole('button', { name });
 import { SchemaPackageWorkspacePage } from '../../pages/SchemaPackageWorkspacePage';
+import { Provider } from 'react-redux';
+import { configureStore } from '@reduxjs/toolkit';
+import authSlice from '@/store/authSlice';
+
+const withStore = { wrapper: ({ children }: { children: React.ReactNode }) => <Provider store={configureStore({ reducer: { auth: authSlice } })}>{children}</Provider> };
 
 describe('SchemaPackageEditor', () => {
   let server: ReturnType<typeof installFakeSchemaServer>;
@@ -43,7 +48,7 @@ describe('SchemaPackageEditor', () => {
   afterEach(() => server.restore());
 
   async function open(onClose = vi.fn(), id = 'invoice-processing') {
-    render(<SchemaPackageEditor packageId={id} onClose={onClose} />);
+    render(<SchemaPackageEditor packageId={id} onClose={onClose} />, withStore);
     await screen.findByRole('region', { name: 'Schema editor' });
     await screen.findByRole('grid');
     return onClose;
@@ -408,12 +413,12 @@ describe('SchemaPackageEditor', () => {
   });
 
   it('shows a clear error when the package cannot be loaded', async () => {
-    render(<SchemaPackageEditor packageId="missing" onClose={vi.fn()} />);
+    render(<SchemaPackageEditor packageId="missing" onClose={vi.fn()} />, withStore);
     expect(await screen.findByRole('alert')).toHaveTextContent('Package not found.');
   });
 
   it('opens from a direct link without any other page chrome', async () => {
-    render(<MemoryRouter initialEntries={['/admin/schemas/invoice-processing']}><Routes><Route path="/admin/schemas/:packageId" element={<SchemaPackageWorkspacePage />} /><Route path="/admin/schemas" element={<p>catalog</p>} /></Routes></MemoryRouter>);
+    render(<MemoryRouter initialEntries={['/admin/schemas/invoice-processing']}><Routes><Route path="/admin/schemas/:packageId" element={<SchemaPackageWorkspacePage />} /><Route path="/admin/schemas" element={<p>catalog</p>} /></Routes></MemoryRouter>, withStore);
     expect(await screen.findByRole('region', { name: 'Schema editor' })).toBeInTheDocument();
     await screen.findByRole('grid');
     fireEvent.click(screen.getByRole('button', { name: '← Schemas' }));
@@ -443,7 +448,7 @@ describe('SchemaPackageEditor rules section', () => {
   afterEach(() => server.restore());
 
   async function openJson(json: string) {
-    render(<SchemaPackageEditor packageId="invoice-processing" onClose={vi.fn()} />);
+    render(<SchemaPackageEditor packageId="invoice-processing" onClose={vi.fn()} />, withStore);
     await screen.findByRole('grid');
     fireEvent.click(screen.getByRole('button', { name: 'JSON' }));
     fireEvent.change(screen.getByLabelText('JSON editor'), { target: { value: json } });

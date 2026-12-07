@@ -1,7 +1,7 @@
 import { Outlet } from 'react-router-dom';
 import { UnauthorizedPage } from '@/shared/components/UnauthorizedPage';
 import { useAppSelector } from '@/store/hooks';
-import { rolesOf } from '@/app/access/roleAccess';
+import { hasPermission } from '@/app/access/roleAccess';
 
 const AUTHORIZED_ROLES = new Set(['TenantAdmin', 'SchemaDesigner']);
 
@@ -15,7 +15,7 @@ export function hasSchemaManagementAccess(role?: string | readonly string[] | nu
 export function SchemaManagementGuard() {
   const user = useAppSelector((state) => state.auth.user);
 
-  if (!hasSchemaManagementAccess(rolesOf(user))) {
+  if (!user || !hasPermission(user, 'Schema.Read')) {
     return <UnauthorizedPage />;
   }
 

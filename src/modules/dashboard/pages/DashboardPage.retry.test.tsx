@@ -133,9 +133,10 @@ describe('Home (S-011)', () => {
     expect(screen.getByRole('link', { name: 'Extract: 3 documents' })).toHaveAttribute('href', '/monitor?tab=transactions&stage=Extract');
     unmount();
 
-    // Document Processor can open Monitor (product decision 2026-11-30) but not Review: stages link to Monitor, Review is not a link.
+    // Document Processor has no Analytics.Read (no Monitor) and no Review.Read: no stage is a link.
     renderPage({ role: 'DocumentProcessor' });
-    expect(await screen.findByRole('link', { name: 'Extract: 3 documents' })).toHaveAttribute('href', '/monitor?tab=transactions&stage=Extract');
+    await screen.findByText('Extract');
+    expect(screen.queryByRole('link', { name: 'Extract: 3 documents' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Review: 5 documents' })).toBeNull();
   });
 

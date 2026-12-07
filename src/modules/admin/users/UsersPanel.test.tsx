@@ -68,6 +68,14 @@ function renderPanel() {
 
 const row = async (name: string) => (await screen.findByText(name)).closest('tr') as HTMLElement;
 
+describe('UsersPanel scoped roles', () => {
+  it('flags a scoped role limited to selected schemas with none left as "No schemas"', async () => {
+    users = [john, { ...priya, roles: [{ role: 'DocumentProcessor', allSchemas: false, schemaIds: [] }] }];
+    renderPanel();
+    expect(within(await row('Priya')).getByText('Document Processor (No schemas)')).toBeInTheDocument();
+  });
+});
+
 describe('Admin > Users', () => {
   it('lists users with roles, status and only the allowed actions', async () => {
     renderPanel();
@@ -83,7 +91,7 @@ describe('Admin > Users', () => {
     expect(within(priyaRow).queryByRole('button', { name: 'Disable' })).toBeNull();
   });
 
-  it('invites a user with a schema-limited role', async () => {
+  it('invites a user with access to all current and future schemas', async () => {
     renderPanel();
     await screen.findByText('John');
     await userEvent.click(screen.getByRole('button', { name: 'Invite user' }));
@@ -91,12 +99,11 @@ describe('Admin > Users', () => {
     await userEvent.type(within(dialog).getByLabelText('Name'), 'Marco');
     await userEvent.type(within(dialog).getByLabelText('Email'), 'marco@corp.com');
     await userEvent.click(within(dialog).getByLabelText('Manual Review Operator'));
-    await userEvent.click(within(dialog).getByLabelText('Allow all current and future schemas for Manual Review Operator'));
-    await userEvent.click(await within(dialog).findByLabelText('Purchase Order'));
+    expect(within(dialog).queryByLabelText(/Allow all current and future schemas/)).toBeNull();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Invite' }));
 
     expect(await screen.findByText('The invitation email was sent to marco@corp.com.')).toBeInTheDocument();
-    expect(lastCreate).toEqual({ name: 'Marco', email: 'marco@corp.com', roles: [{ role: 'ManualReviewOperator', allSchemas: false, schemaIds: ['pkg_po'] }] });
+    expect(lastCreate).toEqual({ name: 'Marco', email: 'marco@corp.com', roles: [{ role: 'ManualReviewOperator', allSchemas: true, schemaIds: [] }] });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(await screen.findByText('Marco')).toBeInTheDocument();
   });

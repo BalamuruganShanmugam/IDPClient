@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { hasPermission } from '@/app/access/roleAccess';
 import { useAppSelector } from '@/store/hooks';
 import {
   createApiSource, deleteApiSource, disableApiSource, disableSigning, enableApiSource, enableSigning, fetchApiIntakeSettings, fetchApiSource,
@@ -52,8 +53,5 @@ export const useRevokePrevious = () =>
 /** SR-03: only users with Integrations.Manage may change sources. The server enforces this again. */
 export function useCanManageApiSources(): boolean {
   const user = useAppSelector((state) => state.auth.user);
-  if (!user) return true;
-  if (Array.isArray(user.permissions)) return user.permissions.includes('Integrations.Manage');
-  const roles = Array.isArray(user.roles) && user.roles.length > 0 ? user.roles : [user.role];
-  return roles.some((role) => role === 'TenantAdmin' || role === 'SchemaDesigner');
+  return !user || hasPermission(user, 'Integrations.Manage');
 }

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useHasPermission } from '@/app/access/SectionGuard';
 import { IntegrationsBreadcrumb } from '../IntegrationsBreadcrumb';
 import { IntegrationsTabs } from '../IntegrationsTabs';
 import { ErrorState, LoadingState } from '@/shared/components/StateViews';
@@ -7,6 +8,7 @@ import type { EnvironmentVariableDto } from './environmentVariablesApi';
 import { useDeleteEnvironmentVariable, useEnvironmentVariables } from './useEnvironmentVariables';
 
 export function EnvironmentVariablesPage() {
+  const canManage = useHasPermission('Integrations.Manage');
   const varsQuery = useEnvironmentVariables();
   const deleteMutation = useDeleteEnvironmentVariable();
 
@@ -45,7 +47,7 @@ export function EnvironmentVariablesPage() {
       </div>
       <IntegrationsTabs current="env" />
       <div className="bar">
-        <button type="button" className="btn pri" onClick={() => setDialog({ open: true, variable: null })}>Create variable</button>
+        {canManage ? <button type="button" className="btn pri" onClick={() => setDialog({ open: true, variable: null })}>Create variable</button> : null}
         <span className="note">Secrets are encrypted. Saved values cannot be read back.</span>
       </div>
 
@@ -94,7 +96,7 @@ export function EnvironmentVariablesPage() {
                   </td>
                   <td>{v.description || <span className="muted">—</span>}</td>
                   <td>
-                    <div>
+                    {canManage ? (<div>
                       <button
                         type="button"
                         className="btn sm"
@@ -111,7 +113,7 @@ export function EnvironmentVariablesPage() {
                       >
                         Delete
                       </button>
-                    </div>
+                    </div>) : null}
                   </td>
                 </tr>
               ))}

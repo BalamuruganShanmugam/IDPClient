@@ -14,7 +14,10 @@ export type AppSection =
   | 'admin'
   | 'adminUsers'
   | 'adminAudit'
-  | 'adminSchemas';
+  | 'adminSchemas'
+  | 'upload'
+  | 'classification'
+  | 'processing';
 
 export const ROLE_LABELS: Record<string, string> = {
   TenantAdmin: 'Tenant Administrator',
@@ -50,14 +53,11 @@ export function rolesOf(user: AccessUser | null | undefined): string[] {
   return user.role ? [user.role] : [];
 }
 
-function hasAnyRole(user: AccessUser, roles: string[]) {
-  return rolesOf(user).some((role) => roles.includes(role));
-}
-
-/** Permission check. Users from the server carry an explicit list; mock users fall back to their role. */
-function hasPermission(user: AccessUser, permission: string) {
-  if (Array.isArray(user.permissions)) return user.permissions.includes(permission);
-  if (permission.startsWith('Admin.')) return hasAnyRole(user, ['TenantAdmin']);
+/**
+ * Permission check. Server sessions always carry an explicit list and only that list counts. Offline mock users (no
+ * list) use the mock mapping of their role.
+ */
+export function hasPermission(user: AccessUser, permission: string) {
   return effectivePermissions(user).includes(permission);
 }
 
@@ -73,19 +73,23 @@ export function canAccess(user: AccessUser | null | undefined, section: AppSecti
     case 'review':
       return hasPermission(user, 'Review.Read');
     case 'integrations':
-      return hasAnyRole(user, ['TenantAdmin', 'SchemaDesigner']);
+      return hasPermission(user, 'Integrations.Read');
     case 'monitor':
-      return hasAnyRole(user, ['TenantAdmin', 'SchemaDesigner', 'DocumentProcessor', 'ProcessingSupervisor']);
     case 'analytics':
-      return hasAnyRole(user, ['TenantAdmin', 'SchemaDesigner', 'ProcessingSupervisor']);
+      return hasPermission(user, 'Analytics.Read');
     case 'adminUsers':
       return hasPermission(user, 'Admin.Users.Manage');
     case 'adminAudit':
       return hasPermission(user, 'Admin.Audit.Read');
     case 'adminSchemas':
-      return hasAnyRole(user, ['TenantAdmin', 'SchemaDesigner']);
+      return hasPermission(user, 'Schema.Read');
     case 'admin':
       return canAccess(user, 'adminUsers') || canAccess(user, 'adminAudit') || canAccess(user, 'adminSchemas');
+    case 'upload':
+    case 'processing':
+      return hasPermission(user, 'Documents.Upload');
+    case 'classification':
+      return hasPermission(user, 'Documents.Classify');
     default:
       return false;
   }

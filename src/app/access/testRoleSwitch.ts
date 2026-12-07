@@ -8,15 +8,16 @@ export type TestRole = (typeof ROLE_ORDER)[number];
 
 const SCHEMA = ['Schema.Read', 'Schema.Manage'];
 const INTEGRATIONS = ['Integrations.Read', 'Integrations.Manage'];
+const DOCUMENTS = ['Documents.Upload', 'Documents.Classify'];
 const REVIEW_ALL = ['Review.Read', 'Review.Work', 'Review.Assign', 'Review.Manage', 'Review.ForceUnlock', 'Review.Audit.Read'];
 
 /** Mirrors the server RolePermissionMap, so the client gates match a real session for that role. */
 export const TEST_ROLE_PERMISSIONS: Record<TestRole, readonly string[]> = {
-  TenantAdmin: [...REVIEW_ALL, ...SCHEMA, ...INTEGRATIONS, 'Admin.Users.Manage', 'Admin.Audit.Read'],
-  SchemaDesigner: [...SCHEMA, ...INTEGRATIONS],
-  DocumentProcessor: [],
+  TenantAdmin: [...REVIEW_ALL, ...SCHEMA, ...INTEGRATIONS, ...DOCUMENTS, 'Admin.Users.Manage', 'Admin.Audit.Read', 'Analytics.Read'],
+  SchemaDesigner: [...SCHEMA, ...INTEGRATIONS, 'Analytics.Read'],
+  DocumentProcessor: [...DOCUMENTS],
   ManualReviewOperator: ['Review.Read', 'Review.Work'],
-  ProcessingSupervisor: ['Review.Read', 'Review.Work', 'Review.Assign', 'Review.Audit.Read'],
+  ProcessingSupervisor: ['Review.Read', 'Review.Work', 'Review.Assign', 'Review.Audit.Read', 'Analytics.Read', 'Documents.Classify'],
 };
 
 export function isTestRole(value: string): value is TestRole {

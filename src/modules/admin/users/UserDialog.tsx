@@ -1,13 +1,11 @@
 import { useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { ModalShell } from '@/features/schema-management/catalog/components/ModalShell';
 import { ApiError } from '@/services/apiClient';
-import { ROLE_LABELS, ROLE_ORDER, SCHEMA_SCOPED_ROLES } from '@/app/access/roleAccess';
+import { ROLE_LABELS, ROLE_ORDER } from '@/app/access/roleAccess';
 import {
   createUser,
-  listSchemaOptions,
   updateUser,
-  userAdminKeys,
   type AdminUser,
   type RoleAssignmentDto,
   type UserInput,
@@ -20,7 +18,7 @@ type Props = {
   onSaved: (user: AdminUser, created: boolean) => void;
 };
 
-type RoleState = Record<string, { selected: boolean; allSchemas: boolean; schemaIds: string[] }>;
+type RoleState = Record<string, { selected: boolean }>;
 
 function initialRoles(user: AdminUser | null): RoleState {
   const state: RoleState = {};
@@ -28,8 +26,6 @@ function initialRoles(user: AdminUser | null): RoleState {
     const assignment = user?.roles.find((r) => r.role === role);
     state[role] = {
       selected: Boolean(assignment),
-      allSchemas: assignment ? assignment.allSchemas : true,
-      schemaIds: assignment ? [...assignment.schemaIds] : [],
     };
   }
   return state;
@@ -45,15 +41,13 @@ function errorsFrom(error: unknown): Record<string, string[]> {
   return byField;
 }
 
-/** Invite a user or edit one: name, email (editable until the invitation is accepted) and roles with schema scope. */
+/** Invite a user or edit one: name, email (editable until the invitation is accepted) and roles. */
 export function UserDialog({ user, onClose, onSaved }: Props) {
   const editing = user !== null;
   const emailLocked = editing && !['Invited', 'Expired'].includes(user.status);
   const [name, setName] = useState(user?.name ?? '');
   const [email, setEmail] = useState(user?.email ?? '');
   const [roles, setRoles] = useState<RoleState>(() => initialRoles(user));
-
-  const schemas = useQuery({ queryKey: userAdminKeys.schemaOptions, queryFn: listSchemaOptions, staleTime: 60_000 });
 
   const save = useMutation({
     mutationFn: (input: UserInput) => (editing ? updateUser(user.id, input) : createUser(input)),
@@ -64,21 +58,14 @@ export function UserDialog({ user, onClose, onSaved }: Props) {
   const setRole = (role: string, patch: Partial<RoleState[string]>) =>
     setRoles((current) => ({ ...current, [role]: { ...current[role], ...patch } }));
 
-  const toggleSchema = (role: string, schemaId: string) => {
-    const ids = roles[role].schemaIds;
-    setRole(role, { schemaIds: ids.includes(schemaId) ? ids.filter((id) => id !== schemaId) : [...ids, schemaId] });
-  };
-
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
-    const assignments: RoleAssignmentDto[] = ROLE_ORDER.filter((role) => roles[role].selected).map((role) => {
-      const scoped = SCHEMA_SCOPED_ROLES.has(role);
-      return {
-        role,
-        allSchemas: scoped ? roles[role].allSchemas : true,
-        schemaIds: scoped && !roles[role].allSchemas ? roles[role].schemaIds : [],
-      };
-    });
+    // Every role covers all current and future schemas, so a newly published schema is available without editing the user.
+    const assignments: RoleAssignmentDto[] = ROLE_ORDER.filter((role) => roles[role].selected).map((role) => ({
+      role,
+      allSchemas: true,
+      schemaIds: [],
+    }));
     save.mutate({ name: name.trim(), email: email.trim(), roles: assignments });
   };
 
@@ -111,39 +98,12 @@ export function UserDialog({ user, onClose, onSaved }: Props) {
           <legend style={{ fontWeight: 600, marginBottom: 8 }}>Roles</legend>
           {ROLE_ORDER.map((role) => {
             const state = roles[role];
-            const scoped = SCHEMA_SCOPED_ROLES.has(role);
             return (
               <div key={role} className="card" style={{ padding: 10, marginBottom: 8 }}>
                 <label className="tog">
                   <input type="checkbox" checked={state.selected} onChange={(e) => setRole(role, { selected: e.target.checked })} />
                   {' '}{ROLE_LABELS[role]}
                 </label>
-                {state.selected && scoped ? (
-                  <div style={{ marginTop: 8, paddingLeft: 22 }}>
-                    <label className="tog">
-                      <input
-                        type="checkbox"
-                        checked={state.allSchemas}
-                        onChange={(e) => setRole(role, { allSchemas: e.target.checked })}
-                        aria-label={`Allow all current and future schemas for ${ROLE_LABELS[role]}`}
-                      />
-                      {' '}Allow all current and future schemas
-                    </label>
-                    {!state.allSchemas ? (
-                      <div role="group" aria-label={`Schemas for ${ROLE_LABELS[role]}`} style={{ marginTop: 6, display: 'flex', flexWrap: 'wrap', gap: '4px 16px' }}>
-                        {schemas.isLoading ? <span className="note">Loading schemas...</span> : null}
-                        {schemas.isError ? <span className="error-text">Schemas could not be loaded.</span> : null}
-                        {(schemas.data ?? []).map((schema) => (
-                          <label key={schema.id} className="tog">
-                            <input type="checkbox" checked={state.schemaIds.includes(schema.id)} onChange={() => toggleSchema(role, schema.id)} />
-                            {' '}{schema.name}
-                          </label>
-                        ))}
-                        {schemas.data?.length === 0 ? <span className="note">No schemas yet.</span> : null}
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
               </div>
             );
           })}

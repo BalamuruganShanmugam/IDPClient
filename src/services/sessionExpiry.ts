@@ -3,9 +3,25 @@
 
 type Handler = () => void;
 let handler: Handler | null = null;
+let refreshHandler: Handler | null = null;
 
 export function setUnauthorizedHandler(next: Handler | null) {
   handler = next;
+}
+
+export function setSessionRefreshHandler(next: Handler | null) {
+  refreshHandler = next;
+}
+
+/** Ask the app to re-read the session (roles and permissions may have changed). */
+export function requestSessionRefresh() {
+  refreshHandler?.();
+}
+
+/** Called by the API clients on a 403: the permissions on screen may be stale. The session read itself is excluded. */
+export function notifyForbidden(path: string) {
+  if (path.includes('/auth/')) return;
+  refreshHandler?.();
 }
 
 /** Called by the API clients on a 401. The login request itself is excluded: a 401 there is "wrong credentials". */

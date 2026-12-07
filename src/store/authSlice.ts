@@ -7,6 +7,12 @@ export type RoleAssignment = {
   schemaIds: string[];
 };
 
+/** Schemas a permission covers (from the server). */
+export type PermissionScope = {
+  allSchemas: boolean;
+  schemaIds: string[];
+};
+
 export type MockUser = {
   userId: string;
   userName: string;
@@ -24,6 +30,8 @@ export type MockUser = {
   /** All roles of the user, from the server. Absent for mock/demo users (use `role`). */
   roles?: string[];
   roleAssignments?: RoleAssignment[];
+  /** Schema scope per permission name, from the server. Absent from older servers and mock users. */
+  permissionScopes?: Record<string, PermissionScope>;
   /** TEMPORARY (S-RBAC-DEMO): the signed-in roles, kept while the test role switch shows another role. */
   testRoleOriginal?: Pick<MockUser, 'role' | 'roles' | 'permissions' | 'roleAssignments'>;
 };

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { AppRoutes } from '@/app/routing/RouteConstants';
+import { useHasPermission } from '@/app/access/SectionGuard';
 import { AppPage } from '@/shared/components/Shell';
 import { ErrorState, LoadingState } from '@/shared/components/StateViews';
 import { Badge } from '@/shared/components/SyncfusionWrappers';
@@ -18,6 +19,7 @@ export function ClassificationViewerPage() {
   const classificationQuery = useDocumentClassificationQuery(documentId);
   const lifecycleQuery = useDocumentLifecycleQuery(documentId);
   const overrideMutation = useApplyClassificationOverrideMutation(documentId);
+  const canClassify = useHasPermission('Documents.Classify');
   const [selectedOverride, setSelectedOverride] = useState<string | undefined>();
 
   useEffect(() => {
@@ -59,7 +61,7 @@ export function ClassificationViewerPage() {
   const classification = classificationQuery.data;
   const lifecycle = lifecycleQuery.data;
   const confidenceTone = classification.confidence >= 95 ? 'success' : classification.confidence >= 80 ? 'brand' : 'warning';
-  const canOverride = classification.allowOverride && classification.candidateClasses.length > 0;
+  const canOverride = canClassify && classification.allowOverride && classification.candidateClasses.length > 0;
   const classificationTime = new Date(classification.classifiedAt).toLocaleString();
 
   return (

@@ -75,13 +75,17 @@ export function AppRoutesView() {
             <Route path={AppRoutes.processingStatus} element={<Navigate to={AppRoutes.reviewQueue} replace />} />
             <Route path={AppRoutes.ocrViewer} element={<Navigate to={AppRoutes.processingOcr} replace />} />
             <Route path={AppRoutes.extractionViewer} element={<Navigate to={AppRoutes.processingExtraction} replace />} />
-            <Route path={AppRoutes.documentsUpload} element={<UploadPage />} />
+            <Route element={<SectionGuard section="upload" />}>
+              <Route path={AppRoutes.documentsUpload} element={<UploadPage />} />
+            </Route>
             <Route path={AppRoutes.documentsRepository} element={<DocumentRepositoryPage />} />
             <Route path={AppRoutes.documentWorkspace} element={<DocumentWorkspacePage />} />
             <Route path={AppRoutes.documentViewer} element={<DocumentWorkspacePage />} />
             <Route path={AppRoutes.documentStatus} element={<DocumentStatusPage />} />
             <Route path={AppRoutes.documentExtraction} element={<ExtractionViewerPage />} />
-            <Route path={AppRoutes.documentReview} element={<ReviewWorkspacePage />} />
+            <Route element={<SectionGuard section="review" />}>
+              <Route path={AppRoutes.documentReview} element={<ReviewWorkspacePage />} />
+            </Route>
             <Route path={AppRoutes.documentAudit} element={<PlaceholderPage title="Audit" description="Audit is reserved for the next workflow work package." />} />
             <Route element={<SectionGuard section="integrations" />}>
               <Route path={AppRoutes.integrations} element={<IntegrationsPage />} />
@@ -113,13 +117,17 @@ export function AppRoutesView() {
           </Route>
 
           <Route element={<WorkbenchLayout />}>
-            <Route path={AppRoutes.processingOcr} element={<OcrViewerPage />} />
-            <Route path={AppRoutes.processingClassification} element={<Navigate to={AppRoutes.documentsRepository} replace />} />
-            <Route path={AppRoutes.processingClassificationDocument} element={<ClassificationViewerPage />} />
-            <Route path={AppRoutes.documentClassification} element={<ClassificationViewerPage />} />
-            <Route path={AppRoutes.processingValidation} element={<ValidationResultPage />} />
-            <Route path={AppRoutes.processingExtraction} element={<ExtractionViewerPage />} />
-            <Route path={AppRoutes.processingExtractionDocument} element={<ExtractionViewerPage />} />
+            <Route element={<SectionGuard section="processing" />}>
+              <Route path={AppRoutes.processingOcr} element={<OcrViewerPage />} />
+              <Route path={AppRoutes.processingClassification} element={<Navigate to={AppRoutes.documentsRepository} replace />} />
+              <Route path={AppRoutes.processingClassificationDocument} element={<ClassificationViewerPage />} />
+              <Route path={AppRoutes.processingValidation} element={<ValidationResultPage />} />
+              <Route path={AppRoutes.processingExtraction} element={<ExtractionViewerPage />} />
+              <Route path={AppRoutes.processingExtractionDocument} element={<ExtractionViewerPage />} />
+            </Route>
+            <Route element={<SectionGuard section="classification" />}>
+              <Route path={AppRoutes.documentClassification} element={<ClassificationViewerPage />} />
+            </Route>
             <Route element={<SectionGuard section="review" />}>
               <Route path={AppRoutes.reviewQueue} element={<ProcessingStatusPage />} />
               <Route path={AppRoutes.reviewsQueue} element={<ReviewQueuePage />} />

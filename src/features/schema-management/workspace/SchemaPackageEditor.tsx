@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { ButtonComponent, CheckBoxComponent } from '@syncfusion/ej2-react-buttons';
+import { useHasPermission } from '@/app/access/SectionGuard';
 import { DropDownListComponent } from '@syncfusion/ej2-react-dropdowns';
 import { TextBoxComponent } from '@syncfusion/ej2-react-inputs';
 import { getPackageDetails, previewSchemaChange, resetPackage, saveArtifact, type ArtifactKind, type SchemaArtifactContent, type SchemaChangeImpact, type SchemaFieldRecord } from '../api/schemaArtifactApi';
@@ -84,8 +85,8 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
   const [reprocessing, setReprocessing] = useState<{ schemaName: string; count: number } | null>(null);
 
   const policy = pkg ? getPackageGovernancePolicy(pkg.permissions) : null;
-  // Override policy to always allow editing for all schemas
-  const canSave = true; // Boolean(policy && (policy.isActionAllowed('edit') || policy.isActionAllowed('save')));
+  // Package policy stays overridden (all schemas editable); only the Schema.Manage permission limits editing.
+  const canSave = useHasPermission('Schema.Manage'); // Boolean(policy && (policy.isActionAllowed('edit') || policy.isActionAllowed('save')));
   const canReset = Boolean(policy?.isActionAllowed('reset' as never));
 
   const serialize = useCallback((value: unknown) => (typeof value === 'string' ? value : JSON.stringify(value, null, 2)), []);
@@ -572,7 +573,7 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
 
           {content === null && !banner && <p>Loading file…</p>}
           {content !== null && mode === 'json' && (
-            <textarea aria-label="JSON editor" className="mono schema-editor__json" spellCheck={false} readOnly={false} value={jsonText} onChange={(event) => setJsonText(event.target.value)} />
+            <textarea aria-label="JSON editor" className="mono schema-editor__json" spellCheck={false} readOnly={!canSave} value={jsonText} onChange={(event) => setJsonText(event.target.value)} />
           )}
           {content !== null && mode === 'visual' && kind === 'schema' && (
             fields.length === 0 ? (

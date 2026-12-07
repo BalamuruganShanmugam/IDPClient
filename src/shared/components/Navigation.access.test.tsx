@@ -57,28 +57,38 @@ describe('Navigation by role and sign-out', () => {
   });
 
   it('a Schema Designer can use integrations, monitor, analytics and administration', () => {
-    renderNav(['SchemaDesigner'], ['Schema.Read', 'Schema.Manage']);
+    renderNav(['SchemaDesigner'], ['Analytics.Read', 'Integrations.Manage', 'Integrations.Read', 'Schema.Manage', 'Schema.Read']);
     expect(enabled()).toEqual(['Home', 'Documents', 'Integrations', 'Monitor', 'Analytics', 'Administration']);
     expect(disabled()).toEqual([]);
   });
 
-  it('a Document Processor keeps Monitor and loads no review counts', () => {
+  it('a Document Processor has no Monitor and loads no review counts', () => {
     getReviewQueue.mockClear();
-    renderNav(['DocumentProcessor'], []);
-    expect(enabled()).toEqual(['Home', 'Documents', 'Monitor']);
+    renderNav(['DocumentProcessor'], ['Documents.Classify', 'Documents.Upload']);
+    expect(enabled()).toEqual(['Home', 'Documents']);
     expect(disabled()).toEqual([]);
     expect(getReviewQueue).not.toHaveBeenCalled();
   });
 
   it('a Tenant Administrator can use every section', () => {
-    renderNav(['TenantAdmin'], ['Admin.Users.Manage', 'Admin.Audit.Read', 'Review.Read', 'Schema.Read']);
+    renderNav(['TenantAdmin'], ['Admin.Users.Manage', 'Admin.Audit.Read', 'Analytics.Read', 'Integrations.Read', 'Review.Read', 'Schema.Read']);
     expect(enabled()).toEqual(['Home', 'Documents', 'Review', 'Integrations', 'Monitor', 'Analytics', 'Administration']);
     expect(disabled()).toEqual([]);
   });
 
   it('several roles add up: each section is enabled when any role allows it', () => {
-    renderNav(['DocumentProcessor', 'SchemaDesigner'], ['Schema.Read', 'Schema.Manage']);
+    renderNav(['DocumentProcessor', 'SchemaDesigner'], ['Analytics.Read', 'Documents.Classify', 'Documents.Upload', 'Integrations.Read', 'Schema.Read', 'Schema.Manage']);
     expect(enabled()).toEqual(['Home', 'Documents', 'Integrations', 'Monitor', 'Analytics', 'Administration']);
+  });
+
+  it('Manual Review Operator + Processing Supervisor: each menu entry once', () => {
+    renderNav(['ProcessingSupervisor', 'ManualReviewOperator'], ['Analytics.Read', 'Documents.Classify', 'Review.Assign', 'Review.Audit.Read', 'Review.Read', 'Review.Work']);
+    expect(enabled()).toEqual(['Home', 'Documents', 'Review', 'Monitor', 'Analytics']);
+  });
+
+  it('role names alone grant nothing', () => {
+    renderNav(['TenantAdmin'], []);
+    expect(enabled()).toEqual(['Home', 'Documents']);
   });
 
   it('the account menu holds the testing role switch and Sign out', async () => {
