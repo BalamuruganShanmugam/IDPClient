@@ -134,7 +134,7 @@ describe('DatabaseMapping child tables', () => {
     expect(within(lines).getByRole('alert')).toHaveTextContent('LineNo needs a value');
     expect(within(lines).getByRole('alert')).not.toHaveTextContent('Choose the key column');
     expect(screen.getByLabelText('Key Value (document field)')).toHaveValue('InvoiceNumber');
-    await userEvent.click(within(lines).getByRole('button', { name: 'Let Bold IDP manage this table' }));
+    await userEvent.click(within(lines).getByRole('switch', { name: /Let Bold IDP manage this table/ }));
     expect(pendingOf()).toEqual([{ kind: 'manage', table: 'Invoices_LineItems' }]);
   });
 

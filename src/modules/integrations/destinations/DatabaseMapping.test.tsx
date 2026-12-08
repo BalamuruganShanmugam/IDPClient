@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { DatabaseMapping } from './DatabaseMapping';
 import { defaultsFor, effectiveColumnNames, mappingView, readMappings, setMappingKey, uniqueColumnName, validate, validateColumnNames } from './destinationConfig';
 import {
-  addManage, addRenameColumn, addRenameTable, matchColumnsByName, normalizeDatabaseConfig, originalTableName, prepareDatabaseConfigForSave,
+  addManage, addRenameColumn, addRenameTable, changesToSave, matchColumnsByName, switchChange, normalizeDatabaseConfig, originalTableName, prepareDatabaseConfigForSave,
   resolveLegacyCreate, tableState, tableWarnings, withPending, writtenColumns,
   columnConflicts, columnKind, typeNote,
   type DatabaseColumnInfo, type DatabaseInspection, type DatabaseSchemaChange, type DatabaseTableInfo, type DatabaseTableSummary,
@@ -75,8 +75,16 @@ describe('DatabaseMapping: one section for every table', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Rename the column (recommended)' }));
     expect(pendingOf()).toEqual([{ kind: 'renameColumn', table: 'Invoices', from: 'vendorName', to: 'Supplier' }]);
     expect(screen.getByLabelText('Changes applied on save')).toHaveTextContent('Rename column vendorName to Supplier in Invoices');
-    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
-    expect(pendingOf()).toEqual([]);
+    // A switch, not Undo: switched off it stays listed (so it can be switched on again) and is not sent on save.
+    const sw = screen.getByRole('switch', { name: 'Rename column vendorName to Supplier in Invoices' });
+    expect(sw).toBeChecked();
+    await userEvent.click(sw);
+    expect(sw).not.toBeChecked();
+    expect(pendingOf()).toEqual([{ kind: 'renameColumn', table: 'Invoices', from: 'vendorName', to: 'Supplier', off: true }]);
+    expect(changesToSave(pendingOf())).toEqual([]);
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    await userEvent.click(sw);
+    expect(changesToSave(pendingOf())).toEqual([{ kind: 'renameColumn', table: 'Invoices', from: 'vendorName', to: 'Supplier' }]);
   });
 
   it('a managed table: the user may write to a new column instead, or cancel the change', async () => {
@@ -134,8 +142,24 @@ describe('DatabaseMapping: one section for every table', () => {
     render(<Harness inspection={info} />);
     await userEvent.click(screen.getByRole('button', { name: 'Match columns by name' }));
     expect(chosenOf()).toEqual({ invoiceNumber: 'InvoiceNumber', vendorName: 'vendor_name' });
-    await userEvent.click(screen.getByRole('button', { name: 'Let Bold IDP manage this table' }));
+    const sw = screen.getByRole('switch', { name: /Let Bold IDP manage this table/ });
+    expect(sw).not.toBeChecked();
+    await userEvent.click(sw);
+    expect(sw).toBeChecked();
     expect(pendingOf()).toEqual([{ kind: 'manage', table: 'Invoices' }]);
+    // Switched off again: the switch stays where it is, and nothing is sent on save.
+    await userEvent.click(screen.getByRole('switch', { name: /Let Bold IDP manage this table/ }));
+    expect(screen.getByRole('switch', { name: /Let Bold IDP manage this table/ })).not.toBeChecked();
+    expect(changesToSave(pendingOf())).toEqual([]);
+    expect(screen.queryByLabelText('Changes applied on save')).toBeNull();
+  });
+
+  it('shows no manage switch for a table Bold IDP already manages or will create', () => {
+    const { unmount } = render(<Harness inspection={MANAGED} />);
+    expect(screen.queryByRole('switch')).toBeNull();
+    unmount();
+    render(<Harness inspection={inspect(table('Invoices', false, [], false))} />);
+    expect(screen.queryByRole('switch')).toBeNull();
   });
 
   it('offers the tables of the database by name and never renames a table when the name changes', async () => {
@@ -251,6 +275,15 @@ describe('table state and pending changes', () => {
     expect(tableState(table('T', false, [], false))).toBe('new');
     expect(tableState(table('T', true, []))).toBe('managed');
     expect(tableState(table('T', false, []))).toBe('existing');
+  });
+
+  it('switching a change off keeps it listed but out of effect and out of the save', () => {
+    const p = addRenameColumn(addManage([], 'T'), 'T', 'a', 'b');
+    const off = switchChange(p, p[0], false);
+    expect(off[0]).toEqual({ kind: 'manage', table: 'T', off: true });
+    expect(withPending(table('T', false, [col('a')]), 'T', off).managed).toBe(false);
+    expect(changesToSave(off)).toEqual([{ kind: 'renameColumn', table: 'T', from: 'a', to: 'b' }]);
+    expect(addManage(off, 'T')[0]).toEqual({ kind: 'manage', table: 'T' });
   });
 
   it('merges chained renames and drops a rename back to the start', () => {

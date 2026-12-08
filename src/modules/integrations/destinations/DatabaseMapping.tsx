@@ -4,7 +4,7 @@ import {
   setChildTable, setExcluded, setJsonMapEntry, type ChildTableSetting,
 } from './destinationConfig';
 import {
-  addManage, addRenameColumn, columnConflicts, columnOf, describeChange, hasColumn, isReservedColumn, matchColumnsByName, tableState,
+  addManage, addRenameColumn, columnConflicts, columnOf, describeChange, hasColumn, isReservedColumn, manageChange, matchColumnsByName, switchChange, tableState,
   tableWarnings, typeNote, writtenColumns, type DatabaseInspection, type DatabaseSchemaChange, type DatabaseTableInfo,
   type DatabaseTableSummary, type TableState,
 } from './databaseTables';
@@ -51,6 +51,31 @@ function StateBadge({ info, error }: { info: DatabaseTableInfo | null | undefine
       <span className={`pill ${t.pill}`}>{t.label}</span>
       {state === 'unknown' ? ` ${error ?? 'Enter the connection on step 1 to check the table.'}` : null}
     </p>
+  );
+}
+
+/** An on/off switch. Changes made with it are applied when the destination is saved. */
+export function Switch({ label, checked, onChange, hint }: { label: string; checked: boolean; onChange: (on: boolean) => void; hint?: string }) {
+  return (
+    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+      <input type="checkbox" role="switch" aria-checked={checked} checked={checked} onChange={(e) => onChange(e.target.checked)}
+        style={{ position: 'absolute', opacity: 0, width: 1, height: 1 }} />
+      <span aria-hidden="true" style={{ position: 'relative', width: 32, height: 18, borderRadius: 9, flex: 'none', transition: 'background .15s',
+        background: checked ? 'var(--accent)' : 'var(--line, #d1d5db)' }}>
+        <span style={{ position: 'absolute', top: 2, left: checked ? 16 : 2, width: 14, height: 14, borderRadius: '50%', background: '#fff', transition: 'left .15s' }} />
+      </span>
+      <span className="note" style={{ margin: 0 }}>{label}{hint ? <span style={{ opacity: 0.75 }}> {hint}</span> : null}</span>
+    </label>
+  );
+}
+
+/** "Let Bold IDP manage this table", shown for someone else's table and kept while the user has it switched on. */
+function ManageSwitch({ table, shown, pending, onPending }: { table: string; shown: boolean; pending: DatabaseSchemaChange[]; onPending: (next: DatabaseSchemaChange[]) => void }) {
+  const change = manageChange(pending, table);
+  if (!shown && !change) return null;
+  return (
+    <Switch label="Let Bold IDP manage this table" hint="(applied on save)" checked={!!change && !change.off}
+      onChange={(on) => onPending(on ? addManage(pending, table) : change ? switchChange(pending, change, false) : pending)} />
   );
 }
 
@@ -203,12 +228,12 @@ export function DatabaseMapping({ fields: schemaFields, cfg, set, childSources =
         <div className="f" style={{ alignSelf: 'end' }}>
           <div className="bar">
             {onInspect && <button type="button" className="btn sm" disabled={inspecting || !isIdentifier(table)} onClick={onInspect}>{inspecting ? 'Checking…' : 'Check table'}</button>}
-            {state === 'existing' && <button type="button" className="btn sm" onClick={() => onPending(addManage(pending, table))}>Let Bold IDP manage this table</button>}
             {state === 'existing' && mainInfo && <button type="button" className="btn sm" onClick={() => set('columnMap', JSON.stringify(matchColumnsByName(fieldNames, mainInfo, chosen)))}>Match columns by name</button>}
           </div>
         </div>
       </div>
       <StateBadge info={mainInfo} error={inspectError} />
+      <div style={{ marginTop: 6 }}><ManageSwitch table={table} shown={state === 'existing'} pending={pending} onPending={onPending} /></div>
 
       <div className="bar" style={{ margin: '10px 0 6px' }}>
         <span className="sp1" />
@@ -290,11 +315,7 @@ export function DatabaseMapping({ fields: schemaFields, cfg, set, childSources =
                   </div>}
                 </div>
                 {!skipped && <StateBadge info={info} />}
-                {!skipped && childState === 'existing' && (
-                  <div className="bar" style={{ marginTop: 6 }}>
-                    <button type="button" className="btn sm" onClick={() => onPending(addManage(pending, childTable))}>Let Bold IDP manage this table</button>
-                  </div>
-                )}
+                {!skipped && <div style={{ marginTop: 6 }}><ManageSwitch table={childTable} shown={childState === 'existing'} pending={pending} onPending={onPending} /></div>}
                 {!skipped && (
                   <div className="tw" style={{ marginTop: 8 }}>
                     <table aria-label={`Columns of ${source.name}`}>
@@ -339,16 +360,14 @@ export function DatabaseMapping({ fields: schemaFields, cfg, set, childSources =
         </div>
       )}
 
-      {pending.length > 0 && (
+      {pending.some((c) => c.kind !== 'manage') && (
         <div className="card" style={{ marginTop: 12, background: 'var(--bg)' }} aria-label="Changes applied on save">
-          <h3 style={{ fontSize: 13, margin: '0 0 4px' }}>Changes applied when you save</h3>
-          <ul style={{ margin: 0, paddingLeft: 18 }}>
-            {pending.map((c) => (
-              <li key={describeChange(c)} className="note">{describeChange(c)}{' '}
-                <button type="button" className="btn sm" onClick={() => onPending(pending.filter((x) => x !== c))}>Undo</button>
-              </li>
+          <h3 style={{ fontSize: 13, margin: '0 0 6px' }}>Changes applied when you save</h3>
+          <div style={{ display: 'grid', gap: 6 }}>
+            {pending.filter((c) => c.kind !== 'manage').map((c) => (
+              <Switch key={describeChange(c)} label={describeChange(c)} checked={!c.off} onChange={(on) => onPending(switchChange(pending, c, on))} />
             ))}
-          </ul>
+          </div>
         </div>
       )}
 

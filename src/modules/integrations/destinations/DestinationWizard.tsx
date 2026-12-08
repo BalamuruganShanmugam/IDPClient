@@ -7,7 +7,7 @@ import { useEnvironmentVariables } from '../environment/useEnvironmentVariables'
 import { inspectTables, listTables, sendSampleToDestination, testUnsavedDestination } from './destinationsApi';
 import { KIND_TO_API, SAMPLE_FIELDS, defaultsFor, mappingView, readChildTables, readColumnMap, readExcluded, readMappings, setChildTable, setMappingKey, sampleFileName, validate, type DestinationKind } from './destinationConfig';
 import {
-  addManage, columnConflicts, normalizeDatabaseConfig, originalTableName, prepareDatabaseConfigForSave, resolveLegacyCreate, tableState, withPending,
+  addManage, changesToSave, columnConflicts, normalizeDatabaseConfig, originalTableName, prepareDatabaseConfigForSave, resolveLegacyCreate, tableState, withPending,
   type DatabaseInspection, type DatabaseSchemaChange, type DatabaseTableSummary,
 } from './databaseTables';
 import { applyFieldMapping, fieldRulesFor, renderPayload, samplePayloadFromTree, setFieldRule, validateFieldRules, type FieldRule, type JsonObject } from './payloadMapping';
@@ -181,7 +181,7 @@ export function DestinationWizard({ kind, initialName = '', initialConfig, onCan
     if (problem) { setError(problem); return; }
     setSaving(true);
     try {
-      if (kind === 'Database') await onSave(name.trim(), prepareDatabaseConfigForSave(cfg), pending);
+      if (kind === 'Database') await onSave(name.trim(), prepareDatabaseConfigForSave(cfg), changesToSave(pending));
       else await onSave(name.trim(), cfg);
     } catch (e) { setError(e instanceof Error ? e.message : 'Save failed.'); setSaving(false); }
   };

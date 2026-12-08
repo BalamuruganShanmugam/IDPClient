@@ -39,7 +39,7 @@ describe('database destination wizard', () => {
     const { inspect, onSave } = renderWizard(legacy, { main: { table: 'Invoices', exists: true, managed: false, columns: [col('INV_NO'), col('vendorName')] }, children: {} });
     await userEvent.click(screen.getByRole('tab', { name: '2. Field Mapping' }));
 
-    expect(await screen.findByText('Let Bold IDP manage table Invoices', {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(await screen.findByRole('switch', { name: /Let Bold IDP manage this table/ }, { timeout: 3000 })).toBeChecked();
     expect(inspect.mock.calls[0][1]).toBe('Invoice');
     expect(screen.getByText('Managed by Bold IDP')).toBeInTheDocument();
     expect((screen.getByLabelText('Column for invoiceNumber') as HTMLInputElement).value).toBe('INV_NO');

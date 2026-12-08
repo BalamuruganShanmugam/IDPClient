@@ -7,11 +7,32 @@ export interface DatabaseTableInfo { table: string; exists: boolean; managed: bo
 /** One schema's main table and child tables (keyed by schema path). */
 export interface DatabaseInspection { main: DatabaseTableInfo; children: Record<string, DatabaseTableInfo> }
 
-/** A structure change the user confirmed; the server applies it when the destination is saved. */
-export type DatabaseSchemaChange =
+/**
+ * A structure change the user confirmed; the server applies it when the destination is saved. `off` is a change the user switched
+ * off on the screen: it stays listed (so it can be switched on again) but has no effect and is not sent.
+ */
+export type DatabaseSchemaChange = (
   | { kind: 'manage'; table: string }
   | { kind: 'renameTable'; table: string; from: string; to: string }
-  | { kind: 'renameColumn'; table: string; from: string; to: string };
+  | { kind: 'renameColumn'; table: string; from: string; to: string }
+) & { off?: boolean };
+
+/** Switches a listed change on or off. */
+export function switchChange(pending: DatabaseSchemaChange[], change: DatabaseSchemaChange, on: boolean): DatabaseSchemaChange[] {
+  return pending.map((c) => {
+    if (c !== change) return c;
+    const { off: _off, ...rest } = c;
+    return on ? rest as DatabaseSchemaChange : { ...rest, off: true } as DatabaseSchemaChange;
+  });
+}
+
+/** The "manage" change of a table, whether on or off. */
+export const manageChange = (pending: DatabaseSchemaChange[], table: string) => pending.find((c) => c.kind === 'manage' && c.table.trim().toLowerCase() === table.trim().toLowerCase());
+
+/** The changes the server applies on save: those switched on, without the screen-only flag. */
+export function changesToSave(pending: DatabaseSchemaChange[]): DatabaseSchemaChange[] {
+  return pending.filter((c) => !c.off).map(({ off: _off, ...c }) => c as DatabaseSchemaChange);
+}
 
 /** Columns Bold IDP adds to the tables it manages: the document a row came from, and a child row's position. */
 export const RESERVED_COLUMNS = ['IdpDocumentId', 'IdpRowNumber'];
@@ -35,7 +56,7 @@ export const columnOf = (info: DatabaseTableInfo | null | undefined, name: strin
 
 /** The name a table had before the pending renames: what the database still calls it. */
 export function originalTableName(pending: DatabaseSchemaChange[], name: string): string {
-  const rename = pending.find((c) => c.kind === 'renameTable' && same(c.to, name));
+  const rename = pending.find((c) => !c.off && c.kind === 'renameTable' && same(c.to, name));
   return rename && rename.kind === 'renameTable' ? rename.from : name;
 }
 
@@ -44,7 +65,7 @@ export function withPending(info: DatabaseTableInfo, shownName: string, pending:
   let managed = info.managed;
   let columns = info.columns;
   for (const c of pending) {
-    if (!same(c.table, shownName)) continue;
+    if (c.off || !same(c.table, shownName)) continue;
     if (c.kind === 'manage' && info.exists) managed = true;
     if (c.kind === 'renameColumn') columns = columns.map((col) => (same(col.name, c.from) ? { ...col, name: c.to } : col));
   }
@@ -53,12 +74,13 @@ export function withPending(info: DatabaseTableInfo, shownName: string, pending:
 
 /** Adds "let Bold IDP manage this table" once. */
 export function addManage(pending: DatabaseSchemaChange[], table: string): DatabaseSchemaChange[] {
-  return pending.some((c) => c.kind === 'manage' && same(c.table, table)) ? pending : [...pending, { kind: 'manage', table }];
+  const existing = manageChange(pending, table);
+  return existing ? switchChange(pending, existing, true) : [...pending, { kind: 'manage', table }];
 }
 
 /** Adds a column rename. A rename of a column that is itself a pending rename is merged into it; renaming back removes it. */
 export function addRenameColumn(pending: DatabaseSchemaChange[], table: string, from: string, to: string): DatabaseSchemaChange[] {
-  const earlier = pending.find((c) => c.kind === 'renameColumn' && same(c.table, table) && same(c.to, from));
+  const earlier = pending.find((c) => !c.off && c.kind === 'renameColumn' && same(c.table, table) && same(c.to, from));
   if (earlier && earlier.kind === 'renameColumn') {
     const rest = pending.filter((c) => c !== earlier);
     return same(earlier.from, to) ? rest : [...rest, { ...earlier, to }];
