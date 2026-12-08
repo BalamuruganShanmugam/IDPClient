@@ -51,14 +51,18 @@ export function DestinationWizard({ kind, initialName = '', initialConfig, onCan
   const steps = STEPS[kind];
   const stepId = steps[step]?.id ?? 'connection';
   const schema = activeSchema || schemas.names[0] || '';
-  const preview = usePreviewDocument(schema);
+  const preview = usePreviewDocument(kind === 'Database' ? undefined : schema);
   const mcfg = kind === 'Database' && schema ? mappingView(cfg, schema) : cfg;
   const mset = (k: string, v: string) => { if (kind === 'Database' && schema) setCfg((c) => ({ ...c, schemaMappings: setMappingKey(c, schema, k, v) })); else set(k, v); };
   // Show-what-you-save: the first time a schema is opened, its default table settings are stored so delivery matches the screen.
   useEffect(() => {
     if (kind === 'Database' && schema && !readMappings(cfg)[schema]) setCfg((c) => ({ ...c, schemaMappings: setMappingKey(c, schema, 'table', mappingView(c, schema).table) }));
   }, [kind, schema, cfg]);
-  const set = (k: string, v: string) => setCfg((c) => ({ ...c, [k]: v }));
+  const set = (k: string, v: string) => {
+    setCfg((c) => ({ ...c, [k]: v }));
+    // A changed connection setting makes the last test result stale.
+    if (stepId === 'connection') setTestResult(null);
+  };
 
   // Database: the state of this schema's tables (exists, managed by Bold IDP, columns), read under the names the database still has.
   const connectionReady = kind === 'Database' && !!cfg.server?.trim() && !!cfg.database?.trim();
@@ -176,9 +180,25 @@ export function DestinationWizard({ kind, initialName = '', initialConfig, onCan
     if (r.result !== 'Success') throw new Error(r.message ?? 'The check failed.');
     return r.message ?? 'Done.';
   };
-  const testNow = () => run(async () => outcome(await testUnsavedDestination(apiType, cfg)));
-  // Database: a test write of the previewed document through this schema's mapping, rolled back by the server.
-  const sampleNow = () => run(async () => outcome(await sendSampleToDestination(apiType, cfg, { samplePayload: basePayload, schemaName: schema })));
+  // The connection test reports next to its button, where the user is looking.
+  const testNow = async () => {
+    const problem = validate(kind, name, cfg);
+    if (problem) { setTestResult({ ok: false, text: 'Not tested', detail: problem }); return; }
+    setTestResult(null); setBusy(true);
+    try {
+      const r = await testUnsavedDestination(apiType, cfg);
+      setTestResult(r.result === 'Success'
+        ? { ok: true, text: 'Connected', detail: r.message ?? 'Connected.' }
+        : { ok: false, text: 'Connection failed', detail: r.message ?? 'The check failed.' });
+    } catch (e) {
+      setTestResult({ ok: false, text: 'Connection failed', detail: e instanceof Error ? e.message : 'The request failed.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const sampleNow = () => run(async () => outcome(await (payloadKind
+    ? sendSampleToDestination(apiType, cfg, { samplePayload: basePayload, schemaName: schema })
+    : sendSampleToDestination(apiType, cfg))));
 
   const secretPicker = (id: string, label: string) => (
     <div className="f">
@@ -352,18 +372,12 @@ export function DestinationWizard({ kind, initialName = '', initialConfig, onCan
                 {schemas.names.map((n) => <option key={n} value={n}>{n}</option>)}
               </select>
               <span className="note">Each document schema has its own table. They all use this one connection.</span></div>
-            {previewPicker}
           </div>
           <DatabaseMapping key={schema} fields={schemas.fields} childSources={schemas.childSources} cfg={mcfg} set={mset}
             inspection={inspection} inspecting={inspecting} inspectError={connectionReady ? inspectError : null}
             onInspect={connectionReady ? () => { void inspectNow(); } : undefined}
             pending={pending} onPending={setPending}
             checkTable={connectionReady ? async (table) => (await inspectTables({ ...cfg, schemaMappings: JSON.stringify({ ...readMappings(cfg), [schema]: { ...readMappings(cfg)[schema], table, childTables: '{}' } }) }, schema)).main : undefined} />
-          <div className="bar" style={{ marginTop: 12 }}>
-            <span className="note">Test write: runs a real export of the document above and undoes it, so nothing is saved.{pending.length > 0 ? ' Save first to include the changes listed above.' : ''}</span>
-            <span className="sp1" />
-            <button type="button" className="btn sm" disabled={busy || !connectionReady} onClick={() => { void sampleNow(); }}>Test write</button>
-          </div>
         </div>
       </>
     );
@@ -420,11 +434,17 @@ export function DestinationWizard({ kind, initialName = '', initialConfig, onCan
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
           <h2 id="dw-title" style={{ margin: 0 }}>{initialName ? 'Edit' : 'Add'} {kind} destination</h2>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            {testResult ? <span className={`pill ${testResult.ok ? 'p-ok' : 'p-bad'}`} role="status" title={testResult.detail} style={{ maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{testResult.ok ? 'Connected' : `${testResult.text}: ${testResult.detail}`}</span> : null}
-            <button type="button" className="btn sm" disabled={busy} onClick={() => { void testNow(); }}>Test Connection</button>
+            <button type="button" className="btn sm" disabled={busy} onClick={() => { void testNow(); }}>{busy && !testResult ? 'Testing…' : 'Test Connection'}</button>
             <button type="button" className="ibtn" aria-label="Close" onClick={onCancel} style={{ width: 30, height: 30 }}>✕</button>
           </div>
         </div>
+        {testResult ? (
+          <div role="status" aria-label="Connection test result" style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
+            <span className="note" style={{ maxWidth: 520, textAlign: 'right' }}>
+              <span className={`pill ${testResult.ok ? 'p-ok' : 'p-bad'}`}>{testResult.text}</span> {testResult.detail}
+            </span>
+          </div>
+        ) : null}
         <div className="dest-tabs" role="tablist" aria-label="Destination steps">
           {steps.map((item, i) => <button key={item.id} type="button" role="tab" aria-selected={i === step} onClick={() => goTo(i)}>{item.label}</button>)}
         </div>

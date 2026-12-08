@@ -112,7 +112,7 @@ describe('DatabaseMapping: one section for every table', () => {
     expect(screen.getByText('Existing table')).toBeInTheDocument();
     const select = screen.getByLabelText('Column for invoiceNumber');
     expect(within(select).getByRole('option', { name: /id \(nvarchar, PK, filled by the database\)/ })).toBeDisabled();
-    expect(screen.getAllByText('Not written.')).toHaveLength(7);
+    expect(screen.getAllByText('Not written. Choose a column to write it.')).toHaveLength(7);
     const alerts = () => screen.getAllByRole('alert').map((a) => a.textContent).join(' ');
     expect(alerts()).toContain('Map at least one field to a column.');
     expect(alerts()).toContain('inv_no, company_code need a value');
@@ -124,7 +124,7 @@ describe('DatabaseMapping: one section for every table', () => {
 
     // Turning off a field written to a required column fails every export.
     await userEvent.click(screen.getByLabelText('Include vendorName'));
-    expect(screen.getByText('company_code must have a value: exports fail while this field is off.')).toBeInTheDocument();
+    expect(screen.getByText('company_code must have a value: exports fail while this is off.')).toBeInTheDocument();
     expect(alerts()).toContain('company_code needs a value');
   });
 
@@ -158,6 +158,27 @@ describe('DatabaseMapping: one section for every table', () => {
     await vi.waitFor(() => expect(checkTable).toHaveBeenCalled());
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(cfgOf().table).toBe('Archive');
+  });
+});
+
+describe('the Note column', () => {
+  const notes = () => screen.getAllByRole('row').slice(1).map((r) => r.lastElementChild?.textContent ?? '');
+
+  it('says what happens to every field, whatever the table', async () => {
+    const { unmount } = render(<Harness inspection={inspect(table('Invoices', false, [], false))} />);
+    expect(notes().every((n) => n === 'New column, created on the first export.')).toBe(true);
+    unmount();
+    render(<Harness inspection={MANAGED} />);
+    expect(screen.getByLabelText('Column for vendorName').closest('tr')).toHaveTextContent('Written to this column.');
+    expect(screen.getByLabelText('Column for currency').closest('tr')).toHaveTextContent('New column, added on the next export.');
+    await userEvent.click(screen.getByLabelText('Include currency'));
+    expect(screen.getByLabelText('Column for currency').closest('tr')).toHaveTextContent('Not written.');
+    expect(notes().every((n) => n.length > 0)).toBe(true);
+  });
+
+  it('has no hint about blank columns above the fields', () => {
+    render(<Harness />);
+    expect(screen.queryByText(/Leave a column blank/)).toBeNull();
   });
 });
 

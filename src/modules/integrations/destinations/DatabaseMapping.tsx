@@ -85,11 +85,33 @@ function ColumnInput({ label, state, info, value, placeholder, disabled, onChang
   );
 }
 
-function Warnings({ table, info, written }: { table: string; info: DatabaseTableInfo | null | undefined; written: string[] }) {
+/**
+ * What happens to one field's value, so the Note column is never blank: where it goes, or why it goes nowhere.
+ * `earlier` is the column the field wrote to before it was turned off.
+ */
+export function rowNote(state: TableState, info: DatabaseTableInfo | null | undefined, off: boolean, target: string | undefined, earlier: string | undefined, unit: 'documents' | 'rows'): string {
+  if (off) {
+    const kept = earlier ? columnOf(info, earlier) : undefined;
+    if (!kept) return 'Not written.';
+    return kept.required && state === 'existing'
+      ? `${kept.name} must have a value: exports fail while this is off.`
+      : `${kept.name} keeps its earlier values; new ${unit} leave it empty.`;
+  }
+  if (!target) return 'Not written. Choose a column to write it.';
+  switch (state) {
+    case 'new': return 'New column, created on the first export.';
+    case 'managed': return hasColumn(info, target) ? 'Written to this column.' : 'New column, added on the next export.';
+    case 'existing': return hasColumn(info, target) ? 'Written to this column.' : 'Not in the table.';
+    default: return 'Written to this column.';
+  }
+}
+
+function Warnings({ table, info, written, needsKey = false }: { table: string; info: DatabaseTableInfo | null | undefined; written: string[]; needsKey?: boolean }) {
   const w = tableWarnings(info, written);
-  if (w.required.length + w.missing.length + w.generated.length === 0) return null;
+  if (w.required.length + w.missing.length + w.generated.length === 0 && !needsKey) return null;
   return (
     <div className="card" role="alert" style={{ background: 'var(--warn-soft)', padding: 10, marginTop: 8 }}>
+      {needsKey && <p className="note" style={{ margin: 0 }}>Choose the key column of {table}: it links each row to its document.</p>}
       {w.required.length > 0 && <p className="note" style={{ margin: 0 }}>Exports to {table} will fail: {list(w.required)} {verb(w.required, 'needs', 'need')} a value. Map a field to {verb(w.required, 'it', 'each')}.</p>}
       {w.missing.length > 0 && <p className="note" style={{ margin: 0 }}>{list(w.missing)} {verb(w.missing, 'is', 'are')} not in {table}. Choose another column, or let Bold IDP manage the table so it adds {verb(w.missing, 'it', 'them')}.</p>}
       {w.generated.length > 0 && <p className="note" style={{ margin: 0 }}>{list(w.generated)} {verb(w.generated, 'is', 'are')} filled by the database; choose another column.</p>}
@@ -114,12 +136,24 @@ export function DatabaseMapping({ fields: schemaFields, cfg, set, childSources =
   const noneWritten = docFields.length > 0 && Object.keys(written).length === 0;
   const childTables = readChildTables(cfg);
   const missingChild = childSources.some((source) => !childTables[source.name]);
-  const linkMissing = childSources.length > 0 && !fieldNames.some((f) => same(f, cfg.linkField || ''));
+  // A key is needed only for someone else's child table (or one that already has a key column); Bold IDP's own tables link by IdpDocumentId.
+  const keyShown = (source: string) => {
+    const setting = childTables[source];
+    if (!setting || !(setting.table ?? '').trim()) return false;
+    return tableState(inspection?.children[source]) === 'existing' || (setting.keyColumn ?? '').trim() !== '';
+  };
+  const anyKey = childSources.some((source) => keyShown(source.name));
+  const linkValid = fieldNames.some((f) => same(f, cfg.linkField || ''));
+  const suggestedLink = fieldNames.find((f) => /(number|no|id|key)$/i.test(f)) ?? fieldNames[0];
 
   // Show-what-you-save: every source of the schema gets stored settings, so delivery writes what the screen shows.
   useEffect(() => {
     if (childSources.length > 0 && missingChild) set('childTables', JSON.stringify(initialChildTables(cfg, childSources)));
   }, [childSources, missingChild, cfg, set]);
+  // A key value from another schema (invoiceNumber on a bank statement) becomes a field of this schema.
+  useEffect(() => {
+    if (anyKey && !linkValid && suggestedLink) set('linkField', suggestedLink);
+  }, [anyKey, linkValid, suggestedLink, set]);
 
   /** Leaving a column of a managed table: a new name for a column that holds data asks whether to rename it in the table. */
   const columnCommit = (key: string, tableName: string, info: DatabaseTableInfo | null | undefined, next: string | undefined, revert: (raw: string) => void, stillUsed: (column: string) => boolean) => {
@@ -165,9 +199,6 @@ export function DatabaseMapping({ fields: schemaFields, cfg, set, childSources =
       {state === 'existing' && <p className="note" style={{ margin: '4px 0 0' }}>Letting Bold IDP manage the table allows it to add columns for new fields and rename columns you rename here. Its existing columns and rows are kept.</p>}
 
       <div className="bar" style={{ margin: '10px 0 6px' }}>
-        <span className="note">{state === 'existing'
-          ? 'Choose the column each field is written to. Untick a field to leave it out.'
-          : 'Leave a column blank to use the name shown, or type your own. Untick a field to leave it out. Numbers, dates and yes/no fields get typed columns.'}</span>
         <span className="sp1" />
         <button type="button" className="btn sm" onClick={() => set('excludedFields', '[]')}>Include all</button>
         <button type="button" className="btn sm" onClick={() => set('excludedFields', JSON.stringify(fieldNames))}>Exclude all</button>
@@ -179,16 +210,7 @@ export function DatabaseMapping({ fields: schemaFields, cfg, set, childSources =
           <tbody>{docFields.map((f) => {
             const off = excluded.includes(f.name);
             const key = `main:${f.name}`;
-            const earlier = writtenIfIncluded[f.name];
-            const earlierColumn = off && earlier ? columnOf(mainInfo, earlier) : undefined;
-            const target = written[f.name];
-            let note: string | null = null;
-            if (earlierColumn) note = earlierColumn.required && state === 'existing'
-              ? `${earlierColumn.name} must have a value: exports fail while this field is off.`
-              : `${earlierColumn.name} keeps its earlier values; new documents leave it empty.`;
-            else if (!off && target && state === 'existing' && !hasColumn(mainInfo, target)) note = 'Not in the table.';
-            else if (!off && target && state === 'managed' && !hasColumn(mainInfo, target)) note = 'New column, added on the next export.';
-            else if (!off && !target && state === 'existing') note = 'Not written.';
+            const note = rowNote(state, mainInfo, off, written[f.name], writtenIfIncluded[f.name], 'documents');
             return (
               <tr key={f.name} style={off ? { opacity: 0.6 } : undefined}>
                 <td style={{ textAlign: 'center' }}><input type="checkbox" aria-label={`Include ${f.name}`} checked={!off} onChange={(e) => set('excludedFields', setExcluded(cfg, f.name, !e.target.checked))} /></td>
@@ -212,15 +234,16 @@ export function DatabaseMapping({ fields: schemaFields, cfg, set, childSources =
       {childSources.length > 0 && (
         <div className="card" style={{ marginTop: 12, background: 'var(--bg)' }}>
           <h3 style={{ fontSize: 13, margin: '0 0 4px' }}>Tables and Groups</h3>
-          <p className="note" style={{ margin: 0 }}>Each one is saved to its own table, one row per table row, linked to the document by a key column. Clear a table name to skip it.</p>
-          <div className="grid c2" style={{ marginTop: 10 }}>
-            <div className="f"><label htmlFor="dw-child-link">Key Value (document field)</label>
-              <select id="dw-child-link" value={cfg.linkField || 'invoiceNumber'} onChange={(e) => set('linkField', e.target.value)}>
-                {linkMissing && <option value={cfg.linkField || 'invoiceNumber'}>{cfg.linkField || 'invoiceNumber'} (not in this schema)</option>}
-                {docFields.map((f) => <option key={f.name} value={f.name}>{f.label}</option>)}
-              </select>
-              {linkMissing ? <span className="note" role="alert">Choose a field of this schema; otherwise the key column of the child rows stays empty.</span> : null}</div>
-          </div>
+          <p className="note" style={{ margin: 0 }}>Each one is saved to its own table, one row per table row. Tables Bold IDP manages link each row to its document by IdpDocumentId. Clear a table name to skip it.</p>
+          {anyKey && (
+            <div className="grid c2" style={{ marginTop: 10 }}>
+              <div className="f"><label htmlFor="dw-child-link">Key Value (document field)</label>
+                <select id="dw-child-link" value={linkValid ? cfg.linkField : suggestedLink ?? ''} onChange={(e) => set('linkField', e.target.value)}>
+                  {docFields.map((f) => <option key={f.name} value={f.name}>{f.label}</option>)}
+                </select>
+                <span className="note">Written to the key column of each row, so the rows of someone else&apos;s table can be joined to their document.</span></div>
+            </div>
+          )}
           {childSources.map((source) => {
             const setting = childTables[source.name];
             if (!setting) return null;
@@ -243,7 +266,7 @@ export function DatabaseMapping({ fields: schemaFields, cfg, set, childSources =
                       onFocus={() => { entered.current[tableKey] = { column: childTable, raw: setting.table ?? '', info }; }}
                       onBlur={(e) => { void tableCommit(tableKey, e.target.value.trim(), (raw) => update({ table: raw })); }}
                       onChange={(e) => update({ table: e.target.value })} /></div>
-                  <div className="f"><label htmlFor={`dw-ck-${source.name}`}>Key Column</label>
+                  {keyShown(source.name) && <div className="f"><label htmlFor={`dw-ck-${source.name}`}>{childState === 'existing' ? 'Key Column *' : 'Key Column (optional)'}</label>
                     {childState === 'existing' && info
                       ? (
                         <select id={`dw-ck-${source.name}`} value={setting.keyColumn} onChange={(e) => update({ keyColumn: e.target.value })}>
@@ -252,8 +275,9 @@ export function DatabaseMapping({ fields: schemaFields, cfg, set, childSources =
                           {info.columns.filter((c) => !c.generated).map((c) => <option key={c.name} value={c.name}>{c.name} ({c.type})</option>)}
                         </select>
                       )
-                      : <input id={`dw-ck-${source.name}`} type="text" className="mono" disabled={skipped} value={setting.keyColumn} onChange={(e) => update({ keyColumn: e.target.value })} />}
-                  </div>
+                      : <input id={`dw-ck-${source.name}`} type="text" className="mono" disabled={skipped} value={setting.keyColumn} placeholder="Not needed" onChange={(e) => update({ keyColumn: e.target.value })} />}
+                    {childState !== 'existing' && <span className="note">Not needed: rows are linked by IdpDocumentId. Clear it to stop writing this column.</span>}
+                  </div>}
                 </div>
                 {!skipped && <StateBadge info={info} />}
                 {!skipped && childState === 'existing' && (
@@ -272,14 +296,7 @@ export function DatabaseMapping({ fields: schemaFields, cfg, set, childSources =
                         const target = childWritten[column.name];
                         const key = `${source.name}:${column.name}`;
                         const earlier = off ? childColumnNames({ ...listed, excluded: [] }, childState === 'existing')[column.name] : undefined;
-                        const earlierColumn = earlier ? columnOf(info, earlier) : undefined;
-                        let note: string | null = null;
-                        if (earlierColumn) note = earlierColumn.required && childState === 'existing'
-                          ? `${earlierColumn.name} must have a value: exports fail while this column is off.`
-                          : `${earlierColumn.name} keeps its earlier values; new rows leave it empty.`;
-                        else if (!off && target && childState === 'existing' && !hasColumn(info, target)) note = 'Not in the table.';
-                        else if (!off && target && childState === 'managed' && !hasColumn(info, target)) note = 'New column, added on the next export.';
-                        else if (!off && !target && childState === 'existing') note = 'Not written.';
+                        const note = rowNote(childState, info, off, target, earlier, 'rows');
                         return (
                           <tr key={column.name} style={off ? { opacity: 0.6 } : undefined}>
                             <td style={{ textAlign: 'center' }}><input type="checkbox" aria-label={`Include ${source.name}.${column.name}`} checked={!off}
@@ -304,7 +321,7 @@ export function DatabaseMapping({ fields: schemaFields, cfg, set, childSources =
                     </table>
                   </div>
                 )}
-                {!skipped && childState === 'existing' && <Warnings table={childTable} info={info} written={[...Object.values(childWritten), ...(keyColumn ? [keyColumn] : [])]} />}
+                {!skipped && childState === 'existing' && <Warnings table={childTable} info={info} written={[...Object.values(childWritten), ...(keyColumn ? [keyColumn] : [])]} needsKey={!keyColumn} />}
               </fieldset>
             );
           })}

@@ -52,8 +52,7 @@ describe('database destination wizard', () => {
     expect([entry.mode, entry.columnNames]).toEqual([undefined, undefined]);
   });
 
-  it("remembers someone else's table so a missing table is never created, and test-writes the previewed document", async () => {
-    const send = vi.spyOn(api, 'sendSampleToDestination').mockResolvedValue({ result: 'Success', message: 'Check passed: would write 1 row(s) into dbo.Erp. Nothing was saved.' });
+  it("remembers someone else's table so a missing table is never created, with no preview or test write on the mapping step", async () => {
     const { onSave } = renderWizard(
       { schemaMappings: JSON.stringify({ Invoice: { table: 'Erp', columnMap: '{"invoiceNumber":"inv_no"}' } }) },
       { main: { table: 'Erp', exists: true, managed: false, columns: [col('inv_no')] }, children: {} },
@@ -61,13 +60,30 @@ describe('database destination wizard', () => {
     await userEvent.click(screen.getByRole('tab', { name: '2. Field Mapping' }));
     expect(await screen.findByText('Existing table', {}, { timeout: 3000 })).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Test write' }));
-    expect(await screen.findByText(/Nothing was saved/)).toBeInTheDocument();
-    expect(send.mock.calls[0][2]).toMatchObject({ schemaName: 'Invoice' });
+    expect(screen.queryByRole('button', { name: 'Test write' })).toBeNull();
+    expect(screen.queryByLabelText('Preview with')).toBeNull();
+    expect(screen.queryByText(/sample data/i)).toBeNull();
 
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     const [, cfg, changes] = onSave.mock.calls[0];
     expect(readMappings(cfg).Invoice.expectExisting).toBe('true');
     expect(changes).toEqual([]);
+  });
+
+  it('shows the connection test result next to the Test Connection button', async () => {
+    vi.spyOn(api, 'testUnsavedDestination').mockResolvedValueOnce({ result: 'Failed', message: 'Login failed for user sa.' })
+      .mockResolvedValueOnce({ result: 'Success', message: 'Connected to d.' });
+    renderWizard({}, { main: { table: 'Invoice', exists: false, managed: false, columns: [] }, children: {} });
+    const button = screen.getByRole('button', { name: 'Test Connection' });
+    await userEvent.click(button);
+    const result = await screen.findByRole('status', { name: 'Connection test result' });
+    expect(result).toHaveTextContent('Connection failed Login failed for user sa.');
+    // Right under the button: the result comes before the steps in the dialog.
+    expect(result.compareDocumentPosition(screen.getByRole('tablist')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await userEvent.click(button);
+    expect(await screen.findByText('Connected to d.')).toBeInTheDocument();
+    // Changing the connection makes the result stale.
+    await userEvent.type(screen.getByLabelText(/Server/), 'x');
+    expect(screen.queryByRole('status', { name: 'Connection test result' })).toBeNull();
   });
 });

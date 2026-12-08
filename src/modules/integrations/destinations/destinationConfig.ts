@@ -189,7 +189,8 @@ export function setMappingKey(cfg: Record<string, string>, schema: string, key: 
 
 /**
  * Child tables, following ABBYY FlexiCapture database export: every schema table is exported to
- * its own table, one row per table row, linked to the main row by the document key (linkField) written to `keyColumn`.
+ * its own table, one row per table row. A table Bold IDP creates or manages links its rows to the document by IdpDocumentId, so it
+ * needs no key; someone else's table is linked by the document key (linkField) written to `keyColumn`.
  * Stored in "childTables" keyed by the schema path of the source. An empty `table` skips that source.
  */
 export type ChildTableSetting = {
@@ -217,7 +218,7 @@ const normalizeName = (v: string) => v.replace(/[^A-Za-z0-9]/g, '').toLowerCase(
 export function defaultChildTable(cfg: Record<string, string>, source: ChildSourceRef): ChildTableSetting {
   return {
     table: `${cfg.table?.trim() || 'Documents'}_${safeTableName(source.name)}`.slice(0, 64),
-    keyColumn: suggestColumn(cfg.linkField || 'invoiceNumber'),
+    keyColumn: '',
     columnMap: Object.fromEntries(source.columns.map((c) => [c.name, ''])),
   };
 }
@@ -257,7 +258,8 @@ export function validateChildTables(cfg: Record<string, string>): string | null 
     if (!isIdentifier(table)) return `${source}: table name can use letters, numbers and underscores only.`;
     if (table.toLowerCase() === (cfg.table ?? '').trim().toLowerCase() || tables.has(table.toLowerCase())) return `${source}: use a table name of its own.`;
     tables.add(table.toLowerCase());
-    if (!isIdentifier((setting.keyColumn ?? '').trim())) return `${source}: enter a valid key column.`;
+    const key = (setting.keyColumn ?? '').trim();
+    if (key && !isIdentifier(key)) return `${source}: the key column can use letters, numbers and underscores only.`;
     const skip = new Set((setting.excluded ?? []).map((e) => e.toLowerCase()));
     const typed = Object.entries(setting.columnMap ?? {}).filter(([k]) => !skip.has(k.toLowerCase())).map(([, c]) => (c ?? '').trim()).filter(Boolean);
     if (typed.some((c) => !isIdentifier(c))) return `${source}: column names can use letters, numbers and underscores only.`;
@@ -269,7 +271,7 @@ export function validateChildTables(cfg: Record<string, string>): string | null 
     if (columns.some((c) => !isIdentifier(c))) return `${source}: column names can use letters, numbers and underscores only.`;
     const item = (setting.itemColumn ?? '').trim();
     if (item && !isIdentifier(item)) return `${source}: the item number column can use letters, numbers and underscores only.`;
-    const all = [...columns, setting.keyColumn.trim(), ...(item ? [item] : [])].map((c) => c.toLowerCase());
+    const all = [...columns, ...(key ? [key] : []), ...(item ? [item] : [])].map((c) => c.toLowerCase());
     if (new Set(all).size !== all.length) return `${source}: each column name, including the key and item number columns, must be different.`;
   }
   return null;
