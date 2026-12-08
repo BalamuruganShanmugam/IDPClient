@@ -209,7 +209,7 @@ describe('ExtractionReviewPanel review pane', () => {
 
   it('lists rule errors and moves to the next error, focusing it', () => {
     render(<Harness />);
-    fireEvent.click(within(screen.getByRole('region', { name: 'Rule errors' })).getByRole('button', { name: 'Invoice Number: Invoice number must start with INV-2.' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Rule Errors' })).getByRole('button', { name: 'Invoice number must start with INV-2. - go to Invoice Number' }));
     expect(screen.getByLabelText('Invoice Number value')).toHaveFocus();
     fireEvent.click(screen.getByRole('button', { name: 'Next error' }));
     fireEvent.click(screen.getByRole('button', { name: 'Next error' }));

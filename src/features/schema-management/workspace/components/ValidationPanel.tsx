@@ -100,7 +100,7 @@ export const DATE_RULES = [['AnyDate', 'Any Date'], ['PastDate', 'Past Date'], [
 export const DEFAULT_CONFIDENCE = 85;
 
 /** `fieldName` is a schema path such as `LineItems.Amount` (FR-7D.6); `totalField` makes a table column total up to that field (ABBYY). */
-export interface ValidationRule { fieldName: string; required: boolean; validationType: ValidationType; rule?: string; minimumConfidence?: number; totalField?: string }
+export interface ValidationRule { fieldName: string; required: boolean; validationType: ValidationType; rule?: string; minimumConfidence?: number; severity?: 'error' | 'warning'; totalField?: string }
 export interface ValidationReviewSettings { requireManualReview: boolean; highlightFailedFields: boolean; blockExportOnValidationFailure: boolean }
 export interface ValidationRuleSchemaField { name: string; displayName?: string; type?: string; required?: boolean; tableColumn?: boolean }
 export type ValidationContent = Record<string, unknown>;
@@ -137,6 +137,7 @@ export function resolveValidationRules(content: unknown, schemaFields: Validatio
       validationType: isType(entry.validationType) ? entry.validationType : 'None',
       minimumConfidence: typeof entry.minimumConfidence === 'number' ? entry.minimumConfidence : DEFAULT_CONFIDENCE,
     };
+    if (entry.severity === 'warning') rule.severity = 'warning';
     if (rule.validationType !== 'None' && typeof entry.rule === 'string') rule.rule = entry.rule;
     if (field.tableColumn && typeof entry.totalField === 'string' && entry.totalField.trim()) rule.totalField = entry.totalField.trim();
     return rule;
@@ -277,7 +278,7 @@ export function ValidationRulesPanel({ content, schemaFields, editable, onChange
           <div style={{ overflowX: 'auto' }}>
             <table aria-label="Field validation rules" className="schema-editor__grid e-grid" style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
-                <tr>{['Schema Field', 'Required', 'Validation Type', 'Rule', 'Column Total', 'Confidence Threshold'].map((h) => <th key={h} scope="col" style={{ ...cell, textAlign: 'left', borderBottom: '1px solid #e5e7eb' }}>{h}</th>)}</tr>
+                <tr>{['Schema Field', 'Required', 'Validation Type', 'Rule', 'Column Total', 'Severity'].map((h) => <th key={h} scope="col" style={{ ...cell, textAlign: 'left', borderBottom: '1px solid #e5e7eb' }}>{h}</th>)}</tr>
               </thead>
               <tbody>
                 {rules.map((r) => {
@@ -303,8 +304,11 @@ export function ValidationRulesPanel({ content, schemaFields, editable, onChange
                         {columnTotalEditor(r, label)}
                       </td>
                       <td className="e-rowcell" style={{ ...cell, width: 120 }}>
-                        <input className="e-input" type="number" min={0} max={100} aria-label={`Confidence threshold for ${label}`} disabled={!editable}
-                          value={r.minimumConfidence ?? ''} onChange={(e) => patch(r.fieldName, { minimumConfidence: e.target.value === '' ? undefined : Number(e.target.value) })} />
+                        <select className="e-input" aria-label={`Severity for ${label}`} value={r.severity ?? 'error'} disabled={!editable}
+                          onChange={(e) => patch(r.fieldName, { severity: e.target.value === 'warning' ? 'warning' : 'error' })}>
+                          <option value="error">Error (blocks approval)</option>
+                          <option value="warning">Warning</option>
+                        </select>
                       </td>
                     </tr>
                   );
@@ -344,7 +348,6 @@ export function ValidationRulesPanel({ content, schemaFields, editable, onChange
           <dt>Date Rules</dt><dd>{typeCount('Date')}</dd>
           <dt>Length Rules</dt><dd>{typeCount('Length')}</dd>
           <dt>List Rules</dt><dd>{typeCount('List')}</dd>
-          <dt>Confidence Rules</dt><dd>{rules.filter((r) => r.minimumConfidence !== undefined).length}</dd>
           <dt>Manual Review Enabled</dt><dd>{review.requireManualReview ? 'Yes' : 'No'}</dd>
           <dt>Export Blocking Enabled</dt><dd>{review.blockExportOnValidationFailure ? 'Yes' : 'No'}</dd>
         </dl>

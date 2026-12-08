@@ -83,6 +83,10 @@ export interface ReviewValidationIssue {
   /** The failing field's schema path and 1-based row (FR-7D.6), so a column error marks exactly its cell. */
   schemaPath?: string | null;
   rowIndex?: number | null;
+  /** Other fields the rule reads (e.g. Subtotal and Tax for Total = Subtotal + Tax); the message shows on all of them. */
+  relatedFields?: string[] | null;
+  /** 'notEvaluated': an input was missing, so the rule did not run. It never blocks approval. Absent means the rule ran and failed. */
+  evaluation?: 'failed' | 'notEvaluated' | null;
 }
 
 export interface ReviewSummary {
@@ -173,12 +177,19 @@ export interface ReviewViewer {
   coordinateUnit: 'points' | 'normalized';
 }
 
+/** Rules re-evaluated on the current values (workspace load and POST /reviews/{id}/validate). */
+export interface ReviewWorkspaceValidation {
+  highlightFailedFields?: boolean;
+  exportBlocked?: boolean;
+  issues?: ReviewValidationIssue[];
+}
+
 export interface ReviewWorkspaceResponse {
   review: ReviewDetail;
   summary: ReviewSummary;
   viewer: ReviewViewer;
   fields: ExtractionField[];
-  validation?: { issues?: ReviewValidationIssue[] } | null;
+  validation?: ReviewWorkspaceValidation | null;
   structure?: ReviewSchemaNode[] | null;
   /** REQ-2: the package version this review is pinned to. */
   packageVersion?: string | null;
@@ -234,6 +245,8 @@ export interface ApproveReviewRequest {
   notes?: string;
   rowVersion: string;
   correlationId: string;
+  /** Why error-severity rules are overridden; needs Review.Override. */
+  overrideReason?: string;
 }
 
 export interface ApproveReviewResponse {

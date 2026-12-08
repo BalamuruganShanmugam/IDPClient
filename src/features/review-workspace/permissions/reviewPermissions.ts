@@ -11,6 +11,7 @@ export const REVIEW_PERMISSIONS = [
   'Review.Manage',
   'Review.Audit.Read',
   'Review.ForceUnlock',
+  'Review.Override',
 ] as const;
 
 export type ReviewPermission = (typeof REVIEW_PERMISSIONS)[number];

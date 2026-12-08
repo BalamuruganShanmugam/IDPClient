@@ -184,6 +184,19 @@ All decisions D01–D12 plus the component decisions are LOCKED in `S-004R-Clien
 
 Every requirement, constraint and decision above is cited from an approved source; nothing is added, removed or altered.
 
+# Rule-based review (FR-7D.7)
+
+- The review panel lists failing Error rules under "Rule Errors" and Warning rules under "Rule Warnings". Only errors mark a field and count towards "fields to fix". When the schema turns off "Highlight failed fields", errors are listed but no field is marked.
+- Layout (interim, until the product-wide design): "Rule Errors" and "Rule Warnings" are separate cards with a coloured edge, an icon and a count. Each item shows the reviewer message, with the field name below it as a link to the field. The Approve dialog follows the admin Invite user dialog: title, note, document card, two-column summary, the same Rule Errors and Rule Warnings cards, labelled text areas and Cancel and Approve at the bottom right.
+- Edits are re-checked on the server (`POST /reviews/{id}/validate`) 400 ms after the reviewer stops typing, so fixing a value clears its issue before saving. Nothing is saved.
+- The Approve dialog lists failing Error rules. Without `Review.Override` the reviewer cannot approve until the values are fixed. With it, an Override Reason is required and is sent as `overrideReason`. The server records it in the audit trail. Warnings are listed and never block.
+- When the server refuses an approval (422 `ValidationRulesFailed`), its `ruleIssues` are shown in the dialog.
+- Rules are re-checked when the reviewer finishes a value (focus leaves the field, or Enter), not on every keystroke. A rule that now passes disappears.
+- Not evaluated: when a rule's field was not extracted (issue `evaluation: 'notEvaluated'`), the rule is not shown to the reviewer at all: no message, no card, no count, no block. This follows ABBYY: a rule cannot run without its field, and a field appears only if it is in the schema.
+- Multi-field rules: an issue may carry `relatedFields`. Its message shows on every involved field, and the list links to each.
+- A rule issue that names no field on the form and none in the schema is a schema design problem and is not shown to reviewers (the schema designer is warned when the schema is saved: server side). 
+- Server contract (additive, optional): `evaluation` and `relatedFields` on each validation issue.
+
 # Implementation Log
 
 | Task | Date | Change | Gates |
@@ -191,3 +204,6 @@ Every requirement, constraint and decision above is cited from an approved sourc
 | IDP-1003 | 2026-12-01 | R-ABBYY structured data form: tables, groups, multiple-items fields, column hiding and menu, required markers, rule-error list, Next error, arrow-key grid navigation | See PR |
 | IDP-1004 | 2026-12-01 | Review pane: schema fields only, unextracted optional fields hidden, table cells as flat cards with table and row, no grid or column menu, viewer highlights only shown fields | See PR |
 | IDP-1008 | 2026-12-02 | Pinned package version in the review header; document label on matched fields | See PR |
+| IDP-RULES | 2026-12-03 | FR-7D.7: errors and warnings listed apart; highlightFailedFields honoured; live re-validation through POST /validate; approve gate with override reason and `Review.Override` permission; 422 ruleIssues shown. New `ruleBasedReview.test.tsx` 5/5; permission test updated to seven permissions; tsc clean; full vitest 1226/1227 (the one failure, `inputResizeGuard.test.tsx`, also fails on the base commit); `npm run build` PASS; lint NOT RUN (no ESLint config) |
+| IDP-RULES | 2026-12-03 | Rule Errors / Rule Warnings cards in the review panel; Approve dialog restyled like the Invite user dialog | review-workspace tests 438/438 PASS |
+| IDP-RULEVAL | 2026-12-04 | Rule validation behaviour: commit-time re-check, Not Evaluated card, multi-field messages, hidden unknown-field issues, empty card for not-extracted schema field named by a rule. ruleBasedReview.test.tsx extended; tsc clean; review-workspace vitest 444/444 | See PR |

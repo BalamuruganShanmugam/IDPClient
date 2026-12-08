@@ -13,7 +13,7 @@ import type { ApproveReviewRequest, RejectReviewRequest } from '../types/review'
 export type OutcomeAction =
   | { kind: 'approved' }
   | { kind: 'rejected'; requiresReExtraction: boolean }
-  | { kind: 'validation'; fieldErrors: Array<{ field: string; message: string; code: string }>; unmatched: Array<{ field: string; message: string; code: string }>; detail?: string } // §14.4 422
+  | { kind: 'validation'; fieldErrors: Array<{ field: string; message: string; code: string }>; unmatched: Array<{ field: string; message: string; code: string }>; detail?: string; ruleIssues?: Array<{ fieldName: string; ruleId: string; code: string; severity: string; message: string }> } // §14.4 422
   | { kind: 'conflict'; currentStatus?: string } // §14.4 409
   | { kind: 'lock-lost' } // §14.4 423
   | { kind: 'forbidden' } // §14.4 403
@@ -48,6 +48,7 @@ export function useReviewOutcome(reviewId: string | undefined) {
             fieldErrors: errs.filter((e) => /^fields\[.+\]$/.test(e.field)),
             unmatched: errs.filter((e) => !/^fields\[.+\]$/.test(e.field)),
             detail: error.problem?.detail,
+            ruleIssues: error.problem?.ruleIssues,
           };
         }
         case 409:

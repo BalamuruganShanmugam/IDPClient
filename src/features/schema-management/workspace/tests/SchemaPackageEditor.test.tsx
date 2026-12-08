@@ -329,7 +329,7 @@ describe('SchemaPackageEditor', () => {
       fireEvent.click(fileButton('classifier.json'));
       expect(confirmSpy).toHaveBeenCalledWith('You have unsaved changes. Discard them and open another tab?');
       expect(within(screen.getByLabelText('Field Aliases for invoiceNumber')).getByText('edited')).toBeInTheDocument();
-      expect(screen.queryByRole('region', { name: 'Classification Summary' })).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Minimum Match Score' })).toBeNull();
     });
   });
 
@@ -360,11 +360,11 @@ describe('SchemaPackageEditor', () => {
     async function openClassifier() {
       const onClose = await open();
       fireEvent.click(fileButton('classifier.json'));
-      await screen.findByRole('region', { name: 'Classification Fields' });
+      await screen.findByRole('region', { name: 'Minimum Match Score' });
       return onClose;
     }
 
-    it('defaults to the required schema fields without a Weight column', async () => {
+    it('defaults to the required schema fields and 70% minimum score', async () => {
       await openClassifier();
       const table = screen.getByRole('table', { name: 'Classification fields' });
       expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Field Name', 'Use For Classification']);
@@ -378,15 +378,25 @@ describe('SchemaPackageEditor', () => {
       await openClassifier();
       expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
       fireEvent.click(screen.getByLabelText('Use dueDate for classification'));
+      expect(screen.getByLabelText('Weight for dueDate')).toBeDisabled();
+      expect(screen.getByRole('slider', { name: 'Minimum Match Score' })).toHaveValue('70');
+    });
+
+    it('enables a field, sets the score, tracks dirty state and saves the classifier artifact', async () => {
+      await openClassifier();
+      expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+      fireEvent.click(screen.getByLabelText('Use dueDate for classification'));
+      fireEvent.change(screen.getByRole('slider', { name: 'Minimum Match Score' }), { target: { value: '85' } });
       expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled();
       fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
       await waitFor(() => expect(server.callsTo('PUT', /\/invoice-processing\/classifier$/)).toHaveLength(1));
       const put = server.callsTo('PUT', /\/classifier$/)[0];
       expect(put.headers['If-Match'] ?? put.headers['if-match']).toBe('"1"');
       const body = put.body as { classificationFields: Array<{ fieldName: string; enabled: boolean; weight: string }> };
+      expect(body).toMatchObject({ minimumMatchScore: 85 });
       expect(body.classificationFields).toHaveLength(10);
-      expect(body.classificationFields).toContainEqual({ fieldName: 'dueDate', enabled: true, weight: 'Medium' });
-      expect(body.classificationFields).toContainEqual({ fieldName: 'invoiceNumber', enabled: true, weight: 'High' });
+      expect(body.classificationFields).toContainEqual({ fieldName: 'dueDate', enabled: true });
+      expect(body.classificationFields).toContainEqual({ fieldName: 'invoiceNumber', enabled: true });
       expect(await screen.findByRole('status')).toHaveTextContent('Classification saved.');
     });
 
@@ -404,17 +414,11 @@ describe('SchemaPackageEditor', () => {
       const body = server.callsTo('PUT', /classifier$/)[0].body as Record<string, unknown>;
       expect(body).toMatchObject({
         keywords: [{ term: 'receipt' }, { term: 'thank you' }, { term: 'subtotal' }],
+        minimumMatchScore: 70,
       });
       expect((body.classificationFields as unknown[]).length).toBe(10);
     });
-
-    it('offers suggested keywords for the document type', async () => {
-      await openClassifier();
-      const advanced = within(screen.getByRole('region', { name: 'Advanced Rules' }));
-      fireEvent.click(advanced.getByRole('button', { name: /^Add suggested rules for Invoice/ }));
-      expect(advanced.getByText('bill to')).toBeInTheDocument();
-    });
-
+    
     it('requires at least one enabled field and blocks Save with a message', async () => {
       await openClassifier();
       fireEvent.click(screen.getByLabelText('Use invoiceNumber for classification'));

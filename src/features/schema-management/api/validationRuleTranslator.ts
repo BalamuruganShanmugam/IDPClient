@@ -3,7 +3,7 @@
 // ValidationRuleDefinition ({ ruleType, parameters, ... }). The original row is carried in `parameters.client`
 // so a save/load round trip is lossless.
 // `fieldName` is a schema path (FR-7D.6), such as `LineItems.Amount`; `totalField` on a table column adds an ABBYY column total.
-type Row = { fieldName: string; required?: boolean; validationType?: string; rule?: string; minimumConfidence?: number; totalField?: string };
+type Row = { fieldName: string; required?: boolean; validationType?: string; rule?: string; minimumConfidence?: number; severity?: 'error' | 'warning'; totalField?: string };
 export type ServerRule = {
   id: string; name: string; fieldName: string; ruleType: string; parameters: Record<string, unknown>;
   errorMessage?: string; enabled: boolean; severity: 'error' | 'warning' | 'info'; minimumConfidence?: number;
@@ -20,9 +20,9 @@ function make(row: Row, ruleType: string, parameters: Record<string, unknown>, s
     name: `${row.fieldName} ${suffix}`,
     fieldName: row.fieldName,
     ruleType,
-    parameters: { ...parameters, client: { validationType: row.validationType, rule: row.rule, minimumConfidence: row.minimumConfidence, required: row.required, totalField: row.totalField } },
+    parameters: { ...parameters, client: { validationType: row.validationType, rule: row.rule, severity: row.severity, required: row.required, totalField: row.totalField } },
     enabled: true,
-    severity: 'error',
+    severity: row.severity ?? 'error',
   };
 }
 
@@ -40,7 +40,7 @@ export function toServerRules(content: unknown): ServerRule[] {
     switch (row.validationType) {
       case 'Regex': own.push(make(row, 'pattern', { pattern: rule }, 'pattern')); break;
       case 'List': own.push(make(row, 'list', { values: rule.split(',').map((v) => v.trim()).filter(Boolean) }, 'list')); break;
-      case 'Date': own.push(make(row, 'date', {}, 'date')); break;
+      case 'Date': own.push(make(row, 'date', rule === 'PastDate' ? { mode: 'past' } : rule === 'FutureDate' ? { mode: 'future' } : {}, 'date')); break;
       case 'Length': {
         const [a, b] = rule.split('-');
         if (num(a) !== undefined) own.push(make(row, 'minLength', { value: num(a) }, 'minLength'));
@@ -59,9 +59,8 @@ export function toServerRules(content: unknown): ServerRule[] {
       default: break;
     }
     if (row.totalField?.trim()) own.push(make(row, 'columnSum', { totalField: row.totalField.trim(), tolerance: 0.01 }, 'columnSum'));
-    // A field with only a confidence threshold still needs a rule to carry it.
+    // A field with no rule still needs one to carry its settings across a save and load.
     if (own.length === 0) own.push(make(row, 'custom', { kind: 'confidence' }, 'config'));
-    if (row.minimumConfidence !== undefined) own[0].minimumConfidence = row.minimumConfidence;
     out.push(...own);
   });
   return out;

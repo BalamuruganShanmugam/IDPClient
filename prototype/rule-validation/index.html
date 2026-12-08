@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>INV-2024-0042.pdf - Review - Bold IDP (rule validation prototype)</title>
+  <!-- Copies of src/styles/global.css (Syncfusion PDF viewer import removed) and src/styles/reference.css. -->
+  <link rel="stylesheet" href="styles/global.css">
+  <link rel="stylesheet" href="styles/reference.css">
+  <link rel="stylesheet" href="styles/prototype.css">
+</head>
+<body>
+  <div class="proto-banner" role="note">
+    Prototype: rule validation in the Review panel. Based on branch <code>bc/4f03af1b-chat-planning</code>. Sample data, no server.
+    <label><input type="checkbox" id="canOverride" checked> Reviewer has <code>Review.Override</code></label>
+    <button type="button" class="secondary-button" id="resetDemo">Reset sample</button>
+  </div>
+
+  <div class="review-workspace review-workspace--review-mode review-station-layout">
+    <header class="review-station-layout__header">
+      <div class="review-station-layout__title">
+        <button type="button" class="review-station-layout__back" id="backBtn">← Back to Review Queue</button>
+        <h1 class="review-station-layout__name" title="INV-2024-0042.pdf">INV-2024-0042.pdf</h1>
+        <p class="review-workspace__meta">
+          <span>Status: <span id="statusText">In Review</span></span>
+          <span>Assignee: Siva Selvan</span>
+          <span>Locked By: Siva Selvan</span>
+          <span>Last Updated: <span id="updatedAt"></span></span>
+        </p>
+        <p class="review-workspace__meta" role="group" aria-label="Document metadata">
+          <span>Type: Invoice</span>
+          <span>Schema: Invoice</span>
+          <span>Version: v3</span>
+          <span>Classification confidence: 96%</span>
+          <span>Document status: Review Required</span>
+        </p>
+      </div>
+      <div class="review-station-layout__actions" role="toolbar" aria-label="Review actions">
+        <span role="status" class="muted" id="pendingText"></span>
+        <button type="button" class="secondary-button" id="saveDraft" disabled>Save Draft</button>
+        <button type="button" class="primary-button" id="approveBtn">Approve</button>
+        <button type="button" class="secondary-button" id="rejectBtn">Reject</button>
+        <button type="button" class="secondary-button" id="assignBtn">Assign</button>
+      </div>
+    </header>
+    <p id="saveNotice" class="review-save-notice" hidden></p>
+
+    <div class="review-station-layout__tabs" role="tablist" aria-label="Review workspace sections">
+      <button type="button" role="tab" data-tab="viewer" class="review-station-layout__tab" aria-selected="false">Viewer</button>
+      <button type="button" role="tab" data-tab="extraction" class="review-station-layout__tab review-station-layout__tab--active" aria-selected="true">Extraction</button>
+      <button type="button" role="tab" data-tab="history" class="review-station-layout__tab" aria-selected="false">History</button>
+    </div>
+
+    <div class="review-station-layout__split review-station-layout__split--extraction" id="split">
+      <section class="review-station-layout__viewer" aria-label="Document viewer">
+        <div class="proto-viewer" id="viewer"></div>
+      </section>
+      <aside class="review-station-layout__extraction" aria-label="Extraction review">
+        <section class="review-progress" aria-label="Review progress" id="progress"></section>
+        <section class="extraction-panel" aria-label="Extraction fields">
+          <div class="extraction-panel__tools">
+            <h2 class="extraction-panel__title">Extraction Fields</h2>
+            <input type="search" class="extraction-panel__search" id="search" placeholder="Search extracted fields..." aria-label="Search extracted fields">
+            <div class="extraction-panel__errors-bar">
+              <span class="muted" aria-live="polite" id="fixCount"></span>
+              <button type="button" class="secondary-button" id="nextError">Next error</button>
+            </div>
+            <div class="extraction-panel__filters" role="group" aria-label="Field filters" id="filters"></div>
+          </div>
+          <p class="proto-checking muted" id="checking" role="status" aria-live="polite"></p>
+          <div class="extraction-panel__list" id="list"></div>
+          <div id="issues"></div>
+        </section>
+      </aside>
+    </div>
+
+    <div class="review-station-layout__history review-station-layout__history--extraction" id="history">
+      <section class="card proto-log" aria-label="Server calls">
+        <h3>Server calls (simulated)</h3>
+        <ol id="log"></ol>
+      </section>
+    </div>
+  </div>
+
+  <div id="dialogRoot"></div>
+  <script src="app.js"></script>
+</body>
+</html>

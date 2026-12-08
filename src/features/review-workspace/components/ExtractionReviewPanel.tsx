@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FIELD_REVIEW_PRESENTATION, toFieldReviewStatus, type FieldReviewStatus } from '../fieldReview/fieldReview';
 import type { ReviewSchemaNode, ReviewValidationIssue } from '../types/review';
-import { buildFormModel, errorSequence, formOrder, hasFormatError, issuesFor, nextError, reviewableFields } from '../services/reviewFormModel';
+import { buildFormModel, errorSequence, formOrder, hasFormatError, isNotEvaluated, issueFieldNames, issueIsReviewable, issuesFor, nextError, reviewableFields, schemaFieldKeys } from '../services/reviewFormModel';
 import { StructuredReviewForm } from './StructuredReviewForm';
 
 export type ReviewFieldCard = {
@@ -77,17 +77,21 @@ export function ExtractionReviewPanel({
   onSelect,
   onChange,
   onValidate,
+  onCommit,
   onReopen,
   onAddRow,
   onDeleteRow,
   structure = [],
   issues = [],
+  highlightFailedFields = true,
 }: {
   fields: ReviewFieldCard[];
   /** Schema structure (ABBYY-style data form). Empty: the flat card list. */
   structure?: ReviewSchemaNode[];
   /** Rule errors from the server, listed under the data form. */
   issues?: ReviewValidationIssue[];
+  /** Schema setting: mark the fields that fail a rule. Off: issues are listed only. */
+  highlightFailedFields?: boolean;
   loading?: boolean;
   selectedFieldId?: string | null;
   editable: boolean;
@@ -96,6 +100,8 @@ export function ExtractionReviewPanel({
   onSelect: (field: ReviewFieldCard) => void;
   onChange: (field: ReviewFieldCard, value: string) => void;
   /** V1 Validate action: the reviewer confirms the extracted value is correct. */
+  /** The reviewer finished editing a value (focus left it, or Enter): the moment rules are re-checked, not on every keystroke. */
+  onCommit?: () => void;
   onValidate?: (field: ReviewFieldCard) => void;
   /** Called when the reviewer chooses Edit on a validated field, so an unsaved validation can be withdrawn. */
   onReopen?: (field: ReviewFieldCard) => void;
@@ -115,9 +121,18 @@ export function ExtractionReviewPanel({
   const shown = useMemo(() => reviewableFields(fields, structure), [fields, structure]);
   const model = useMemo(() => buildFormModel(structure, shown), [structure, shown]);
   const ordered = useMemo(() => (structure.length > 0 ? formOrder(model) : shown), [structure.length, model, shown]);
-  const sequence = useMemo(() => errorSequence(ordered, issues, (f) =>
-    Boolean(fieldErrors[f.fieldId] ?? fieldErrors[f.fieldName]) || (Boolean(f.required) && !(f.fieldValue ?? '').trim())), [ordered, issues, fieldErrors]);
-  const ruleMessages = (field: ReviewFieldCard) => issuesFor(field, issues).map((i) => i.message);
+  // A rule about a field nobody can see or fill is a schema design problem; reviewers are not shown it.
+  const schemaKeys = useMemo(() => schemaFieldKeys(structure), [structure]);
+  // A rule that could not run because a field it reads was not extracted is not shown at all (it is not a failure and never blocks).
+  const evaluated = useMemo(() => issues.filter((i) => !isNotEvaluated(i) && issueIsReviewable(i, ordered, schemaKeys)), [issues, ordered, schemaKeys]);
+  const reviewable = evaluated;
+  // Only error-severity rules mark a field and count as something to fix; warnings are listed apart and never block.
+  const ruleErrors = useMemo(() => evaluated.filter((i) => String(i.severity).toLowerCase() === 'error'), [evaluated]);
+  const ruleWarnings = useMemo(() => evaluated.filter((i) => String(i.severity).toLowerCase() !== 'error'), [evaluated]);
+  const marked = highlightFailedFields ? ruleErrors : [];
+  const sequence = useMemo(() => errorSequence(ordered, marked, (f) =>
+    Boolean(fieldErrors[f.fieldId] ?? fieldErrors[f.fieldName]) || (Boolean(f.required) && !(f.fieldValue ?? '').trim())), [ordered, marked, fieldErrors]);
+  const ruleMessages = (field: ReviewFieldCard) => issuesFor(field, marked).map((i) => i.message);
   const hasError = (field: ReviewFieldCard) => hasFormatError(field) || ruleMessages(field).length > 0 || Boolean(fieldErrors[field.fieldId] ?? fieldErrors[field.fieldName]);
   const structured = structure.length > 0 && (filter === 'all' || filter === 'needsReview') && !search.trim();
   // "Needs Review": status, rule or save error, or an empty required value.
@@ -133,7 +148,31 @@ export function ExtractionReviewPanel({
     const input = listRef.current.querySelector<HTMLInputElement>(`[data-field-input="${focusRequest.id}"]`);
     input?.focus();
   }, [focusRequest]);
-  const issueTarget = (issue: ReviewValidationIssue) => ordered.find((f) => issuesFor(f, [issue]).length > 0) ?? null;
+  // Every field the rule reads that is on the form, so the reviewer can jump to any of them (Subtotal, Tax and Total).
+  const issueTargets = (issue: ReviewValidationIssue) => ordered.filter((f) => issuesFor(f, [issue]).length > 0);
+  // One card per severity: the reviewer message leads, the field it concerns follows and links to it.
+  const renderIssues = (title: string, tone: 'error' | 'warning' | 'neutral', list: ReviewValidationIssue[]) => (
+    <section className={`rule-issues rule-issues--${tone}`} aria-label={title}>
+      <h3 className="rule-issues__title">
+        <span className="rule-issues__icon" aria-hidden="true">{tone === 'error' ? '!' : tone === 'warning' ? 'i' : '?'}</span>
+        {title}
+        <span className="rule-issues__count">{list.length}</span>
+      </h3>
+      <ul className="rule-issues__list">
+        {list.map((issue, i) => {
+          const targets = issueTargets(issue);
+          return (
+            <li key={`${issue.ruleId}-${issue.fieldName}-${i}`} className="rule-issues__item">
+              <span className="rule-issues__message">{issue.message}</span>
+              {targets.length > 0
+                ? targets.map((target) => <button key={target.fieldId} type="button" className="rule-issues__field" onClick={() => goTo(target)} aria-label={`${issue.message} - go to ${target.fieldName}`}>{target.fieldName}</button>)
+                : <span className="rule-issues__field rule-issues__field--static">{issueFieldNames(issue)[0]}</span>}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
   // In the flat list (search or filter), a table cell says which table and row it belongs to.
   const pathLabel = (field: ReviewFieldCard) => (field.schemaPath && field.rowIndex ? `${field.schemaPath.split('.').slice(0, -1).join('.') || field.schemaPath} · Row ${field.rowIndex}` : null);
 
@@ -192,6 +231,8 @@ export function ExtractionReviewPanel({
             onFocus={() => onSelect(field)}
             onClick={(e) => e.stopPropagation()}
             onChange={(e) => onChange(field, e.target.value)}
+            onBlur={() => onCommit?.()}
+            onKeyDown={(e) => { if (e.key === 'Enter') onCommit?.(); }}
           />
           {error ? <span className="review-workspace__field-error" role="alert">{error}</span> : null}
           {rules.map((message) => <span key={message} className="review-workspace__field-error extraction-card__rule-message">{message}</span>)}
@@ -330,7 +371,7 @@ export function ExtractionReviewPanel({
       <div className="extraction-panel__list" ref={listRef}>
         {loading ? (
           Array.from({ length: 4 }).map((_, i) => <div key={i} className="extraction-card extraction-card--skeleton" aria-hidden="true" />)
-        ) : visible.length === 0 ? (
+        ) : visible.length === 0 && !structured ? (
           <p className="muted extraction-panel__empty">No fields match the current search or filter.</p>
         ) : structured ? (
           <StructuredReviewForm
@@ -339,6 +380,12 @@ export function ExtractionReviewPanel({
             hasError={hasError}
             onlyNeedsReview={filter === 'needsReview' ? needsReview : undefined}
             renderCard={(field, label, required) => renderCard(field, label, required)}
+            messagesForNode={(node) => {
+              const keys = schemaFieldKeys([{ ...node, children: [] }]);
+              return reviewable
+                .filter((i) => issueFieldNames(i).some((n) => keys.has(n.replace(/[^A-Za-z0-9]/g, '').toLowerCase())))
+                .map((i) => ({ text: i.message, failed: highlightFailedFields && String(i.severity).toLowerCase() === 'error' }));
+            }}
             table={{
               editable,
               saving,
@@ -352,22 +399,10 @@ export function ExtractionReviewPanel({
           />
         ) : visible.map((field) => renderCard(field, field.fieldName, Boolean(field.required)))}
       </div>
-      {issues.length > 0 && (
-        <section className="extraction-panel__rule-errors" aria-label="Rule errors">
-          <h3>Rule errors ({issues.length})</h3>
-          <ul>
-            {issues.map((issue, i) => {
-              const target = issueTarget(issue);
-              const text = `${issue.fieldName}: ${issue.message}`;
-              return (
-                <li key={`${issue.ruleId}-${issue.fieldName}-${i}`} className={`extraction-panel__rule-error extraction-panel__rule-error--${issue.severity}`}>
-                  {target ? <button type="button" className="link-button" onClick={() => goTo(target)}>{text}</button> : <span>{text}</span>}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
+      {/* === Phase 2 - Rules Feature (Reserved for future release) === */}
+      {/* {ruleErrors.length > 0 && renderIssues('Rule Errors', 'error', ruleErrors)} */}
+      {/* {ruleWarnings.length > 0 && renderIssues('Rule Warnings', 'warning', ruleWarnings)} */}
+      {/* === End Phase 2 - Rules Feature === */}
     </section>
   );
 }

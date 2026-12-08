@@ -34,5 +34,7 @@ export function usePermissions() {
     canAudit: can('Review.Audit.Read'),
     canForceUnlock: can('Review.ForceUnlock'),
     canRead: can('Review.Read'),
+    /** Approve although error-severity rules fail (reason required, audited). */
+    canOverride: can('Review.Override'),
   };
 }

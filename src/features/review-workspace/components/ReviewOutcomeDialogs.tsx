@@ -1,6 +1,7 @@
 // S-004R action dialogs: Approve / Reject / Assign, built on Syncfusion DialogComponent.
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { ModalShell } from '@/features/schema-management/catalog/components/ModalShell';
 
 const MAX_COMMENTS = 1000;
 /** Spec 15.1: reason 1-100 characters, notes 1-2000 characters. */
@@ -84,14 +85,20 @@ export function ApproveReviewDialog({
   summary,
   blockingErrors = [],
   error,
+  ruleIssues = [],
+  canOverride = false,
 }: {
   open: boolean;
   onClose: () => void;
-  onSubmit: (comments: string) => void;
+  onSubmit: (comments: string, overrideReason?: string) => void;
   submitting: boolean;
   dirtyCount: number;
   documentName: string;
   reviewStatus?: string;
+  /** Rules the document fails; errors block approval, warnings are shown only. */
+  ruleIssues?: Array<{ fieldName: string; ruleId: string; severity: string; message: string; evaluation?: string | null }>;
+  /** Holds Review.Override: may approve despite error-severity rules, with a reason. */
+  canOverride?: boolean;
   summary?: {
     totalFields: number; validatedFields: number; modifiedFields: number; lowConfidenceFields: number; validationIssues: number;
     /** Live review progress (same source as the progress bar); optional so older callers keep working. */
@@ -103,39 +110,68 @@ export function ApproveReviewDialog({
   error?: string | null;
 }) {
   const [comments, setComments] = useState('');
-  useEffect(() => { if (open) setComments(''); }, [open]);
+  const [overrideReason, setOverrideReason] = useState('');
+  useEffect(() => { if (open) { setComments(''); setOverrideReason(''); } }, [open]);
+  // === Phase 2 - Rules Approval Validation (Reserved for future release) ===
+  // A rule that could not run (an input is missing) is neither a failure nor a warning, and never blocks approval.
+  // const ranIssues = ruleIssues.filter((i) => i.evaluation !== 'notEvaluated');
+  // const ruleErrors = ranIssues.filter((i) => i.severity.toLowerCase() === 'error');
+  // const ruleWarnings = ranIssues.filter((i) => i.severity.toLowerCase() !== 'error');
+  // const needsOverride = ruleErrors.length > 0;
+  // const overrideMissing = needsOverride && (!canOverride || overrideReason.trim() === '');
+  // === End Phase 2 - Rules Approval Validation ===
+  const needsOverride = false;
+  const overrideMissing = false;
   const hasIssues = Boolean(summary && summary.validationIssues > 0);
-  const blocked = blockingErrors.length > 0 || hasIssues;
+  const blocked = blockingErrors.length > 0 || hasIssues || overrideMissing;
   const tooLong = comments.length > MAX_COMMENTS;
+  if (!open) return null;
+  // === Phase 2 - Rules Approval Validation (Reserved for future release) ===
+  // Same layout as the admin Invite user dialog: title, short note, labelled fields, grouped content, actions bottom right.
+  // const issueCard = (title: string, tone: 'error' | 'warning', list: typeof ruleIssues, note: string) => (
+  //   <section className={`rule-issues rule-issues--${tone}`} aria-label={title}>
+  //     <h3 className="rule-issues__title">
+  //       <span className="rule-issues__icon" aria-hidden="true">{tone === 'error' ? '!' : 'i'}</span>
+  //       {title}
+  //       <span className="rule-issues__count">{list.length}</span>
+  //     </h3>
+  //     <p className="note approve-dialog__card-note">{note}</p>
+  //     <ul className="rule-issues__list">
+  //       {list.map((i) => (
+  //         <li key={`${i.ruleId}-${i.fieldName}`} className="rule-issues__item">
+  //           <span className="rule-issues__message">{i.message}</span>
+  //           <span className="rule-issues__field rule-issues__field--static">{i.fieldName}</span>
+  //         </li>
+  //       ))}
+  //     </ul>
+  //   </section>
+  // );
+  // === End Phase 2 - Rules Approval Validation ===
   return (
-    <DialogShell
-      open={open}
-      header="Approve Document"
-      label="Approve review"
-      onClose={onClose}
-      footer={(
-        <>
-          <button type="button" className="secondary-button" onClick={onClose} disabled={submitting}>Cancel</button>
-          <button type="button" className="primary-button review-dialog__primary" onClick={() => onSubmit(comments.trim())} disabled={submitting || blocked || tooLong}>
-            {submitting ? 'Completing Review...' : 'Approve'}
-          </button>
-        </>
-      )}
-    >
-      <p>Are you sure you want to approve this document?</p>
-      <p>This action will complete the review process.</p>
-      <p className="review-dialog__label">Document</p>
-      <p><strong>{documentName}</strong></p>
-      {reviewStatus && (
-        <>
-          <p className="review-dialog__label">Review Status</p>
-          <p><strong>{reviewStatus}</strong></p>
-        </>
-      )}
+    <ModalShell label="Approve review" width="560px" onClose={submitting ? undefined : onClose}>
+      <h2 style={{ marginTop: 0 }}>Approve Document</h2>
+      <p className="note">
+        <span>Are you sure you want to approve this document?</span>{' '}
+        <span>This action will complete the review process.</span>
+      </p>
+
+      <div className="card approve-dialog__document">
+        <div>
+          <span className="approve-dialog__caption">Document</span>
+          <strong className="approve-dialog__document-name">{documentName}</strong>
+        </div>
+        {reviewStatus && (
+          <div>
+            <span className="approve-dialog__caption">Review Status</span>
+            <strong>{reviewStatus}</strong>
+          </div>
+        )}
+      </div>
+
       {summary && (
-        <>
-          <p className="review-dialog__label">Validation Summary</p>
-          <ul className="review-dialog__summary">
+        <section aria-label="Validation Summary" className="approve-dialog__section">
+          <h3 className="approve-dialog__heading">Validation Summary</h3>
+          <ul className="approve-dialog__summary">
             <li>Total Fields: {summary.totalFields}</li>
             {summary.completePct !== undefined && <li>Review Complete: {summary.completePct}%</li>}
             {summary.autoAcceptedFields !== undefined && <li>Auto Accepted Fields: {summary.autoAcceptedFields}</li>}
@@ -146,28 +182,59 @@ export function ApproveReviewDialog({
             <li>Low Confidence Fields: {summary.lowConfidenceFields}</li>
             <li>Validation Issues: {summary.validationIssues}</li>
           </ul>
-        </>
+        </section>
       )}
+
       {hasIssues && (
-        <div role="alert" className="review-dialog__error">
-          <p>
-            {summary && summary.validationIssues === 1
-              ? '1 field still requires review and the document cannot be approved yet.'
-              : `${summary?.validationIssues ?? 0} fields still require review and the document cannot be approved yet.`}
-          </p>
+        <div role="alert" className="error-text approve-dialog__alert">
+          {summary && summary.validationIssues === 1
+            ? '1 field still requires review and the document cannot be approved yet.'
+            : `${summary?.validationIssues ?? 0} fields still require review and the document cannot be approved yet.`}
         </div>
       )}
-      <label htmlFor="review-approve-comments">Approval Comments (Optional)</label>
-      <textarea id="review-approve-comments" className="e-input" rows={3} maxLength={MAX_COMMENTS} value={comments} onChange={(e) => setComments(e.target.value)} aria-label="Approval comments" />
-      {dirtyCount > 0 && <p role="status">{dirtyCount} unsaved field change(s) will be sent with the approval.</p>}
+
+      {/* === Phase 2 - Rules Approval Validation (Reserved for future release) === */}
+      {/* {needsOverride && (
+        <div role="alert" className="approve-dialog__section">
+          {issueCard('Rule Errors', 'error', ruleErrors, canOverride
+            ? `${ruleErrors.length} validation rule${ruleErrors.length === 1 ? '' : 's'} failed. Give a reason to approve anyway; it is recorded in the audit trail.`
+            : `${ruleErrors.length} validation rule${ruleErrors.length === 1 ? '' : 's'} failed. You need the Review.Override permission to approve anyway, or correct the values.`)}
+        </div>
+      )}
+      {needsOverride && canOverride && (
+        <label className="field approve-dialog__section">
+          <span>Override reason</span>
+          <textarea rows={2} maxLength={MAX_COMMENTS} value={overrideReason} onChange={(e) => setOverrideReason(e.target.value)} aria-label="Override reason" aria-required="true" />
+          <span className="note">Required. Explain why the document is correct despite the failed rules.</span>
+        </label>
+      )}
+      {ruleWarnings.length > 0 && (
+        <div role="status" className="approve-dialog__section">
+          {issueCard('Rule Warnings', 'warning', ruleWarnings, 'Warnings do not block approval.')}
+        </div>
+      )} */}
+      {/* === End Phase 2 - Rules Approval Validation === */}
+
+      <label className="field approve-dialog__section">
+        <span>Approval comments (optional)</span>
+        <textarea rows={3} maxLength={MAX_COMMENTS} value={comments} onChange={(e) => setComments(e.target.value)} aria-label="Approval comments" />
+      </label>
+      {dirtyCount > 0 && <p role="status" className="note">{dirtyCount} unsaved field change(s) will be sent with the approval.</p>}
       {blockingErrors.length > 0 && (
-        <div role="alert" className="review-dialog__error">
+        <div role="alert" className="error-text approve-dialog__alert">
           <p>Resolve the following before approving:</p>
           <ul>{blockingErrors.map((e) => <li key={e}>{e}</li>)}</ul>
         </div>
       )}
-      {error && <p role="alert" className="review-dialog__error">{error}</p>}
-    </DialogShell>
+      {error && <p role="alert" className="error-text approve-dialog__alert">{error}</p>}
+
+      <div className="bar" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
+        <button type="button" className="btn" onClick={onClose} disabled={submitting}>Cancel</button>
+        <button type="button" className="btn pri" onClick={() => onSubmit(comments.trim(), needsOverride ? overrideReason.trim() : undefined)} disabled={submitting || blocked || tooLong}>
+          {submitting ? 'Completing Review...' : 'Approve'}
+        </button>
+      </div>
+    </ModalShell>
   );
 }
 

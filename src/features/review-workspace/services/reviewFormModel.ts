@@ -120,7 +120,33 @@ export function issuesFor(field: ReviewFieldCard, issues: ReviewValidationIssue[
   return issues.filter((issue) => (issue.schemaPath && field.schemaPath
     // A rule error placed on the schema names its exact field and row (FR-7D.6).
     ? compact(issue.schemaPath) === compact(field.schemaPath) && (issue.rowIndex ?? null) === (field.rowIndex ?? null)
-    : keys.has(compact(issue.fieldName))));
+    : issueFieldNames(issue).some((name) => keys.has(compact(name)))
+  ) || (Boolean(issue.relatedFields?.length) && issue.relatedFields!.some((name) => keys.has(compact(name)))));
+}
+
+/** The fields a rule concerns: the one it names and every other field it reads. */
+export const issueFieldNames = (issue: ReviewValidationIssue): string[] => [issue.fieldName, ...(issue.relatedFields ?? [])];
+
+/** True for a rule that did not run because an input was missing; it is neither an error nor a warning. */
+export const isNotEvaluated = (issue: ReviewValidationIssue): boolean => issue.evaluation === 'notEvaluated';
+
+/** Names (extracted name, schema path, leaf name) of every schema field, compacted for matching. */
+export function schemaFieldKeys(structure: ReviewSchemaNode[]): Set<string> {
+  const keys = new Set<string>();
+  const visit = (nodes: ReviewSchemaNode[]) => nodes.forEach((n) => {
+    if (n.kind === 'field') [n.name, n.displayName, n.path, n.path.split('.').pop() ?? ''].forEach((k) => keys.add(compact(k)));
+    visit(n.children);
+  });
+  visit(structure);
+  return keys;
+}
+
+/**
+ * Whether a reviewer can see (or fill) any field the rule concerns. A rule about a field that is neither on the form nor in the
+ * schema is a schema design problem: reviewers cannot fix it, so it is not shown to them.
+ */
+export function issueIsReviewable(issue: ReviewValidationIssue, ordered: ReviewFieldCard[], schemaKeys: Set<string>): boolean {
+  return ordered.some((f) => issuesFor(f, [issue]).length > 0) || issueFieldNames(issue).some((n) => schemaKeys.has(compact(n)));
 }
 
 /** ABBYY "format error": a value the operator still has to check (low confidence, missing or not yet reviewed). */

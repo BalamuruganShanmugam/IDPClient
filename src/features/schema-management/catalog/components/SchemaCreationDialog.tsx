@@ -10,7 +10,6 @@ import { getSchemaDisplayName } from '../schemaDisplay';
 
 type CreateSchemaRequest = {
   name: string;
-  description: string;
   category: string;
   businessArea: string;
 };
@@ -18,8 +17,8 @@ type CreateSchemaRequest = {
 const CATEGORY_OPTIONS = ['Invoice', 'Purchase Order', 'Receipt', 'Identity Document', 'Contract', 'Bank Statement', 'Shipping Document', 'Tax Document', 'Other'];
 const BUSINESS_AREA_OPTIONS = ['Finance', 'Procurement', 'Operations', 'Compliance', 'Human Resources', 'Legal', 'Sales', 'Customer Service', 'Other'];
 
-const EMPTY_REQUEST: CreateSchemaRequest = { name: '', description: '', category: '', businessArea: '' };
-const INACTIVE_MESSAGE = 'A new schema will be created with Inactive status. After creation, you can configure fields, classification rules, validation rules, workflows, testing, and publishing settings. Set the schema to Active when it is ready for use.';
+const EMPTY_REQUEST: CreateSchemaRequest = { name: '', category: '', businessArea: '' };
+const INACTIVE_MESSAGE = 'A new schema will be created with Inactive status. After creation, you can configure fields, classification rules. Set the schema to Active when it is ready for use.';
 
 const labelStyle = { display: 'block', marginBottom: 6, fontWeight: 500 } as const;
 const helpStyle = { margin: '4px 0 0', fontSize: 12, color: '#6b7280' } as const;
@@ -93,7 +92,7 @@ export function SchemaCreationDialog({ onLaunch, onCreated, open: controlledOpen
         documentType: name,
         documentTypeDescription: [request.category, request.businessArea].map((value) => value.trim()).filter(Boolean).join(' / '),
         packageDisplayName: name,
-        description: request.description.trim(),
+        description: '',
         systemType: '',
         template: '',
         source: 'Tenant Defined',
@@ -129,11 +128,6 @@ export function SchemaCreationDialog({ onLaunch, onCreated, open: controlledOpen
               <TextBoxComponent id="schema-name" name="name" value={request.name} placeholder="Invoice Processing" htmlAttributes={{ 'aria-label': 'Schema Name', maxLength: '100', 'aria-invalid': fieldErrors.name ? 'true' : 'false', 'aria-describedby': 'schema-name-help' }} input={(args: { value?: string }) => updateRequestField('name', args.value ?? '')} change={(args: { value?: string }) => updateRequestField('name', args.value ?? '')} />
               <p id="schema-name-help" style={helpStyle}>A unique name that identifies this schema (maximum 100 characters).</p>
               {fieldErrors.name && <p role="alert" style={fieldErrorStyle}>{fieldErrors.name}</p>}
-            </div>
-            <div>
-              <label htmlFor="schema-description" style={labelStyle}>Description</label>
-              <TextBoxComponent id="schema-description" name="description" value={request.description} multiline placeholder="Extract vendor invoice information for AP processing." htmlAttributes={{ 'aria-label': 'Description', 'aria-describedby': 'schema-description-help' }} input={(args: { value?: string }) => updateRequestField('description', args.value ?? '')} change={(args: { value?: string }) => updateRequestField('description', args.value ?? '')} />
-              <p id="schema-description-help" style={helpStyle}>Briefly describe the schema purpose and the document type it supports.</p>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
               <div>

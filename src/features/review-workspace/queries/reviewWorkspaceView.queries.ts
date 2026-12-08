@@ -23,6 +23,8 @@ export type ReviewWorkspaceViewData = {
   structure: ReviewSchemaNode[];
   /** Rule errors to list under the data form. */
   issues: ReviewValidationIssue[];
+  /** Schema setting: mark the fields that fail a rule. */
+  highlightFailedFields: boolean;
   /** REQ-2: the pinned package version, when the server sends it. */
   packageVersion: string | null;
 };
@@ -41,6 +43,7 @@ export function useReviewWorkspaceViewQuery(reviewId?: string) {
         rowVersion: res.etag ?? res.data.review.rowVersion,
         structure: res.data.structure ?? [],
         issues: res.data.validation?.issues ?? [],
+        highlightFailedFields: res.data.validation?.highlightFailedFields ?? true,
         packageVersion: res.data.packageVersion ?? null,
       };
     },

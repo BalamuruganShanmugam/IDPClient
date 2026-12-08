@@ -9,7 +9,7 @@ import type { MockUser } from '@/store/authSlice';
 const REVIEWER = ['Review.Read', 'Review.Work'];
 
 /** Manager: reviewer + assignment + manager override + force unlock + audit. */
-const MANAGER = [...REVIEWER, 'Review.Assign', 'Review.Manage', 'Review.ForceUnlock', 'Review.Audit.Read'];
+const MANAGER = [...REVIEWER, 'Review.Assign', 'Review.Manage', 'Review.ForceUnlock', 'Review.Audit.Read', 'Review.Override'];
 
 const SCHEMA = ['Schema.Read', 'Schema.Manage'];
 const INTEGRATIONS = ['Integrations.Read', 'Integrations.Manage'];

@@ -3,6 +3,7 @@
 // this is a NEW page composing the protected child components additively.
 // Viewer: DocumentViewerPanel (A1 documentUrl exception). Fields: ExtractionFieldsGrid (read-only).
 
+import type { ReviewValidationIssue } from '../types/review';
 import { useUnsavedChangesWarning } from '../hooks/useUnsavedChangesWarning';
 import { approveAfterSave } from '../hooks/approveAfterSave';
 import { ConfidenceText, MetadataText, formatDocumentType, resolveDocumentConfidence, formatLifecycleStatus, formatSchemaName } from '@/shared/metadata';
@@ -13,6 +14,7 @@ import { AppPage } from '@/shared/components/Shell';
 import { useReviewWorkspaceViewQuery } from '../queries/reviewWorkspaceView.queries';
 import { useReviewLock } from '../hooks/useReviewLock';
 import { useReviewDraftEditor } from '../hooks/useReviewDraftEditor';
+import { useLiveRuleIssues } from '../hooks/useLiveRuleIssues';
 import { useReviewOutcome } from '../hooks/useReviewOutcome';
 import { useReviewAssignment } from '../hooks/useReviewAssignment';
 import { newCorrelationId } from '../api/reviewHttpClient';
@@ -73,10 +75,16 @@ export function EnterpriseReviewWorkspacePage() {
   const selectedField = useAppSelector((state) => state.reviewWorkspaceSelection?.selectedField ?? null);
   const query = useReviewWorkspaceViewQuery(reviewId);
   const data = query.data;
-  const { canWork } = usePermissions();
+  const { canWork, canOverride } = usePermissions();
   // §12.1: acquisition on open for canWork + non-terminal review; §12.5/12.6 handled inside.
   const draft = useReviewDraftEditor(reviewId);
   useUnsavedChangesWarning(draft.dirtyFieldIds.length > 0);
+  // Rules re-run when the reviewer finishes a value (blur or Enter), not on every keystroke.
+  const [committedValues, setCommittedValues] = useState<Record<string, string | null>>({});
+  const latestValues = useRef(draft.draftValues);
+  latestValues.current = draft.draftValues;
+  useEffect(() => { if (Object.keys(draft.draftValues).length === 0) setCommittedValues((c) => (Object.keys(c).length ? {} : c)); }, [draft.draftValues]);
+  const liveIssues = useLiveRuleIssues(reviewId, committedValues, draft.canEdit);
   const outcome = useReviewOutcome(reviewId);
   const assignment = useReviewAssignment(reviewId);
   const [mobileTab, setMobileTab] = useState<'viewer' | 'extraction' | 'history'>('viewer');
@@ -88,6 +96,8 @@ export function EnterpriseReviewWorkspacePage() {
   const [savedRowVersion, setSavedRowVersion] = useState<string | null>(null);
   const [savingFromReject, setSavingFromReject] = useState(false);
   const [approveError, setApproveError] = useState<string | null>(null);
+  // Rule failures the server found at approval (it re-checks every rule on the values being approved).
+  const [serverRuleIssues, setServerRuleIssues] = useState<ReviewValidationIssue[]>([]);
   const [saveNotice, setSaveNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
 
   // Approve / Reject finished: tell the reviewer and return to the Review Queue so they can take the next item.
@@ -155,6 +165,8 @@ export function EnterpriseReviewWorkspacePage() {
       ? { ...field, fieldValue: draft.draftValues[field.fieldId], isDirty: true }
       : { ...field, reviewStatus: resolveWithAction(resolveFieldStatus(field), draft.resolvedActions[field.fieldId]) }
   ));
+  // Unsaved edits are re-checked on the server; otherwise the workspace's own result applies.
+  const ruleIssues = liveIssues ?? data.issues;
   const coordinateUnit = data.viewer.coordinateUnit;
   // Progress follows what the reviewer sees: unsaved Edit / Validate actions count as resolved.
   const { progress, gate, unresolvedLowConfidence } = liveReviewState(
@@ -226,9 +238,26 @@ export function EnterpriseReviewWorkspacePage() {
                 className="primary-button"
                 disabled={!gate.canApprove || outcome.submitting}
                 title={gate.canApprove ? undefined : gate.message}
-                onClick={() => { setApproveError(null); setOutcomeDialog('approve'); }}
+                onClick={async () => {
+                  setApproveError(null);
+                  const result = await approveAfterSave({
+                    dirtyCount: draft.dirtyFieldIds.length,
+                    rowVersion: data.rowVersion,
+                    save: draft.save,
+                    approve: (rowVersion) => outcome.submitApprove({
+                      rowVersion,
+                      modifiedFields: [],
+                      correlationId: newCorrelationId(),
+                    }),
+                  });
+                  if (result.kind === 'save-failed') return;
+                  if (result.outcome?.kind === 'approved') { finishOutcome('approved'); return; }
+                  const msg = outcomeErrorMessage(result.outcome, 'approved')
+                    ?? (result.outcome === null ? 'You need to hold the review lock to approve it.' : null);
+                  if (msg) setSaveNotice({ tone: 'error', text: msg });
+                }}
               >
-                Approve
+                {outcome.submitting ? 'Approving…' : 'Approve'}
               </button>
             )}
             {outcome.canAct && <button type="button" className="secondary-button" disabled={outcome.submitting} onClick={() => { setRejectError(null); setSavedRowVersion(null); setOutcomeDialog('reject'); }}>Reject</button>}
@@ -274,6 +303,7 @@ export function EnterpriseReviewWorkspacePage() {
               fieldErrors={draft.fieldErrors}
               onSelect={onFieldSelected}
               onChange={(field, value) => draft.setFieldValue(field.fieldId, field.fieldName, value)}
+              onCommit={() => setCommittedValues({ ...latestValues.current })}
               onValidate={(field) => draft.validateField(field.fieldId, field.fieldValue)}
               onReopen={(field) => { if (draft.pendingActions[field.fieldId] === 'Validate') draft.clearDirty(field.fieldId); }}
               onAddRow={(tablePath) => { setSaveNotice(null); void draft.save([{ operation: 'Add', tablePath }]).then((result) => setSaveNotice(saveDraftNotice(result))); }}
@@ -283,7 +313,8 @@ export function EnterpriseReviewWorkspacePage() {
                 void draft.save([{ operation: 'Delete', tablePath, rowIndex }]).then((result) => setSaveNotice(saveDraftNotice(result)));
               }}
               structure={data.structure}
-              issues={data.issues}
+              issues={ruleIssues}
+              highlightFailedFields={data.highlightFailedFields}
             />
           </aside>
         </div>
@@ -294,7 +325,8 @@ export function EnterpriseReviewWorkspacePage() {
         <ReviewActivityTimeline documentId={data.review.documentId} lifecycleStage={statusText} />
         </div>
 
-        <ApproveReviewDialog
+        {/* === Phase 2 - Rules Approval Validation (Reserved for future release) === */}
+        {/* <ApproveReviewDialog
           open={outcomeDialog === 'approve'}
           onClose={() => setOutcomeDialog(null)}
           submitting={outcome.submitting}
@@ -317,7 +349,9 @@ export function EnterpriseReviewWorkspacePage() {
           }}
           blockingErrors={Object.entries(draft.fieldErrors).map(([id, msg]) => `${data.fields.find((f) => f.fieldId === id)?.fieldName ?? id}: ${msg}`)}
           error={approveError}
-          onSubmit={async (comments) => {
+          ruleIssues={[...ruleIssues, ...serverRuleIssues.filter((s) => !ruleIssues.some((i) => i.ruleId === s.ruleId && i.fieldName === s.fieldName))]}
+          canOverride={canOverride}
+          onSubmit={async (comments, overrideReason) => {
             setApproveError(null);
             const result = await approveAfterSave({
               dirtyCount: draft.dirtyFieldIds.length,
@@ -327,6 +361,7 @@ export function EnterpriseReviewWorkspacePage() {
                 rowVersion,
                 modifiedFields: [],
                 notes: comments || undefined,
+                overrideReason,
                 correlationId: newCorrelationId(),
               }),
             });
@@ -337,11 +372,13 @@ export function EnterpriseReviewWorkspacePage() {
             if (result.outcome?.kind === 'approved') { finishOutcome('approved'); return; }
             // The server's own message (e.g. unresolved review fields) stays in the dialog; 422 field errors also close it
             // so the rows show their markers.
+            if (result.outcome?.kind === 'validation' && result.outcome.ruleIssues?.length) setServerRuleIssues(result.outcome.ruleIssues as ReviewValidationIssue[]);
             if (result.outcome?.kind === 'validation' && result.outcome.fieldErrors.length > 0) setOutcomeDialog(null);
             setApproveError(outcomeErrorMessage(result.outcome, 'approved')
               ?? (result.outcome === null ? 'You need to hold the review lock to approve it.' : null));
           }}
-        />
+        /> */}
+        {/* === End Phase 2 - Rules Approval Validation === */}
         <AssignReviewDialog
           open={outcomeDialog === 'assign'}
           onClose={() => setOutcomeDialog(null)}

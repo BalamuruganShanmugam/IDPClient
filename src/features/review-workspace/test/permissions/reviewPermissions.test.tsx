@@ -34,8 +34,9 @@ function render(s: Store) {
 }
 
 describe('reviewPermissions (WP-CS004R-04)', () => {
-  it('defines exactly the six server permissions', () => {
-    expect(REVIEW_PERMISSIONS).toHaveLength(6);
+  it('defines exactly the seven server permissions', () => {
+    expect(REVIEW_PERMISSIONS).toHaveLength(7);
+    expect(REVIEW_PERMISSIONS).toContain('Review.Override');
     expect(REVIEW_PERMISSIONS).toContain('Review.ForceUnlock');
   });
 

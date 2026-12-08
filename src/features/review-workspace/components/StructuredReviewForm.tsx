@@ -16,6 +16,8 @@ type Props = {
   /** "Needs Review" filter: keeps the form's structure but shows only fields and table rows that need review. */
   onlyNeedsReview?: (card: ReviewFieldCard) => boolean;
   renderCard: (card: ReviewFieldCard, label: string, required: boolean) => ReactNode;
+  /** Rule messages that concern a schema field with no extracted value, so the reviewer sees why it is flagged. */
+  messagesForNode?: (node: ReviewSchemaNode) => Array<{ text: string; failed: boolean }>;
   /** Table review: the grid in place of one card per cell. */
   table: {
     editable: boolean;
@@ -31,7 +33,7 @@ type Props = {
 
 const Required = ({ on }: { on: boolean }) => (on ? <span className="review-form__required" aria-label="required"> *</span> : null);
 
-export function StructuredReviewForm({ model, selectedFieldId, hasError, onlyNeedsReview, renderCard, table }: Props) {
+export function StructuredReviewForm({ model, selectedFieldId, hasError, onlyNeedsReview, renderCard, table, messagesForNode = () => [] }: Props) {
   // Open/closed choices the operator made; groups start open. A section holding the selected field is always open.
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const forcedOpen = new Set(selectedFieldId ? containersOf(model, selectedFieldId) : []);
@@ -64,10 +66,14 @@ export function StructuredReviewForm({ model, selectedFieldId, hasError, onlyNee
     const label = prefix ? `${prefix} · ${title}` : title;
     if (node.kind === 'field') {
       if (node.field) return <div key={node.node.path}>{renderCard(node.field, label, node.node.required)}</div>;
+      const notes = messagesForNode(node.node);
+      const required = node.node.required;
       return (
-        <article key={node.node.path} className="extraction-card extraction-card--missing extraction-card--rule-error" aria-label={`${label} not extracted`}>
-          <header className="extraction-card__head"><span className="extraction-card__status">{label}<Required on /></span></header>
-          <p className="muted">Not extracted. This field is required.</p>
+        <article key={node.node.path} className={`extraction-card extraction-card--missing${required || notes.some((n) => n.failed) ? ' extraction-card--rule-error' : ''}`} aria-label={`${label} not extracted`}>
+          <header className="extraction-card__head"><span className="extraction-card__status">{label}<Required on={required} /></span></header>
+          <input className="extraction-card__input" aria-label={`${label} value`} value="" readOnly />
+          <p className="muted">Not extracted.{required ? ' This field is required.' : ''}</p>
+          {notes.map((n) => <span key={n.text} className={n.failed ? 'review-workspace__field-error extraction-card__rule-message' : 'muted extraction-card__rule-message extraction-card__rule-message--not-evaluated'}>{n.failed ? n.text : `Not evaluated: ${n.text}`}</span>)}
         </article>
       );
     }

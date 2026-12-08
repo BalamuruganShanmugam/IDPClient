@@ -165,6 +165,13 @@ None yet.
 | R3 | 2, 19 |
 | R4, Dependencies | 1.5, 23 |
 
+# Rule severity (FR-7D.7)
+
+- Every field validation rule and every schema expression rule has a Severity: Error (default; blocks approval in review unless overridden) or Warning (shown in review, never blocks). It is saved as `severity` on the rule.
+- The Validation tab no longer has a per-rule Confidence Threshold column. The field's own confidence threshold on the Schema tab is the only confidence setting. An older package keeps its stored rule value, which the server ignores.
+- A Date rule's Past Date or Future Date choice is sent to the server as `mode: past` or `mode: future`.
+- An expression rule is saved as `{ id, type, severity: 'Error' | 'Warning', expression, message }`. Older rules saved with `reviewerMessage` are converted when the schema is saved. Saving is blocked, with a clear reason, when a rule ID does not start with a letter or uses anything other than letters, numbers, `-` and `_`, or when the reviewer message is empty. The ID hint shows under the field while typing.
+
 # Implementation Log
 
 | Task | Date | Change |
@@ -178,3 +185,5 @@ None yet.
 | IDP-1007 | 2026-12-01 | R7: nested validation rows and mapping fields by path, Column Total rule, translator fixed to the engine's rule shapes (list, date, length, number, confidence, column total), review issues matched by path and row |
 | T-keywords | 2026-12-02 | Description replaced by Keywords: a list per field/column (chips, input and Add button; Enter also adds; blanks and repeats ignored). Saved as one server hint per keyword; an old single hint such as "Qty, Quantity" is read as two keywords. Server mapping uses the keywords unchanged. tsc clean, 195 schema-management tests pass. |
 | T-breaking | 2026-12-02 | Saving the schema with a removed, renamed or retyped field now shows a confirmation list (server 409 BreakingChange); "Save anyway" resends with X-Confirm-Breaking-Changes. New database destinations default to creating missing columns. tsc clean, editor and destination tests pass. |
+| IDP-RULES | 2026-12-03 | FR-7D.7: severity selector on field rules and expression rules; rule-level confidence column removed (field threshold only); date Past/Future sent to the server. tsc clean; translator tests updated and a severity test added; full vitest 1226/1227 (the one failure, `inputResizeGuard.test.tsx`, also fails on the base commit); `npm run build` PASS; lint NOT RUN (no ESLint config in the repo for ESLint 10) |
+| IDP-RULES | 2026-12-03 | Fix: new rules failed to save (422 "message is required", "Rule id is invalid") because the editor wrote `reviewerMessage` and lowercase severity, and did not check the ID format. Rules are now saved in the server shape, older rules are converted, and ID and message are checked before saving | Editor tests updated, 2 added (invalid ID and missing message blocked; old rule converted) |

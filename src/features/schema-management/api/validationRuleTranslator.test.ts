@@ -3,10 +3,10 @@ import { fromServerRules, toServerRules } from './validationRuleTranslator';
 
 describe('validationRuleTranslator', () => {
   const rows = [
-    { fieldName: 'a', required: true, validationType: 'Regex', rule: '^x$', minimumConfidence: 85 },
-    { fieldName: 'b', required: false, validationType: 'Number', rule: '1:9', minimumConfidence: 85 },
-    { fieldName: 'c', required: false, validationType: 'Length', rule: '2-5', minimumConfidence: 85 },
-    { fieldName: 'd', required: false, validationType: 'None', minimumConfidence: 85 },
+    { fieldName: 'a', required: true, validationType: 'Regex', rule: '^x$' },
+    { fieldName: 'b', required: false, validationType: 'Number', rule: '1:9' },
+    { fieldName: 'c', required: false, validationType: 'Length', rule: '2-5' },
+    { fieldName: 'd', required: false, validationType: 'None' },
   ];
   it('emits server ruleType/parameters', () => {
     const out = toServerRules({ rules: rows });
@@ -14,10 +14,21 @@ describe('validationRuleTranslator', () => {
     // The engine reads "value" for length bounds and a "confidence" marker for a field with only a threshold.
     expect(out.filter((r) => r.ruleType === 'minLength')[0].parameters).toMatchObject({ value: 2 });
     expect(out[5].parameters).toMatchObject({ kind: 'confidence' });
-    expect(out.filter((r) => r.minimumConfidence === 85).map((r) => r.fieldName)).toEqual(['a', 'b', 'c', 'd']);
+    // The per-field confidence threshold lives on the schema field; rules no longer carry their own.
+    expect(out.every((r) => r.minimumConfidence === undefined)).toBe(true);
     expect(out.every((r) => /^[A-Za-z][A-Za-z0-9_-]*$/.test(r.id))).toBe(true);
     expect(out[1].parameters).toMatchObject({ pattern: '^x$' });
     expect(out.every((r) => !('validationType' in r))).toBe(true);
+  });
+  it('carries severity and date mode to the server', () => {
+    const out = toServerRules({ rules: [
+      { fieldName: 'A', validationType: 'Regex', rule: '^x$', severity: 'warning' },
+      { fieldName: 'D', validationType: 'Date', rule: 'PastDate' },
+    ] });
+    expect(out[0].severity).toBe('warning');
+    expect(out[1].severity).toBe('error');
+    expect(out[1].parameters).toMatchObject({ mode: 'past' });
+    expect((fromServerRules(out) as { rules: Array<{ severity?: string }> }).rules[0].severity).toBe('warning');
   });
   it('round-trips rows', () => {
     expect((fromServerRules(toServerRules({ rules: rows })) as { rules: unknown[] }).rules).toMatchObject(rows);

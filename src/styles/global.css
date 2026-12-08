@@ -3676,11 +3676,43 @@ textarea {
 .extraction-card__rule-message { display: block; }
 .extraction-card__context { display: block; font-size: 12px; }
 .extraction-panel__errors-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.extraction-panel__rule-errors { border-top: 1px solid var(--border); padding: 8px 0 0; }
-.extraction-panel__rule-errors h3 { margin: 0 0 6px; font-size: 13px; color: var(--danger, #c62828); }
-.extraction-panel__rule-errors ul { margin: 0; padding-left: 18px; }
-.extraction-panel__rule-error .link-button { border: 0; background: none; padding: 0; color: inherit; text-align: left; text-decoration: underline; cursor: pointer; font: inherit; }
+/* Rule Errors / Rule Warnings under the review form (FR-7D.7). Interim design until the product-wide UI refresh. */
+.rule-issues { margin-top: 12px; border: 1px solid var(--border); border-left-width: 4px; border-radius: 8px; background: #fff; }
+.rule-issues--error { border-left-color: var(--danger, #b91c1c); }
+.rule-issues--warning { border-left-color: var(--warning, #b45309); }
+.rule-issues__title { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 12px; font-size: 13px; font-weight: 600; border-bottom: 1px solid var(--border); }
+.rule-issues--error .rule-issues__title { color: var(--danger, #b91c1c); background: #fef2f2; border-top-right-radius: 7px; }
+.rule-issues--warning .rule-issues__title { color: var(--warning, #b45309); background: #fffbeb; border-top-right-radius: 7px; }
+.rule-issues__icon { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; color: #fff; font-size: 11px; font-weight: 700; }
+.rule-issues--error .rule-issues__icon { background: var(--danger, #b91c1c); }
+.rule-issues--warning .rule-issues__icon { background: var(--warning, #b45309); }
+.rule-issues--neutral { border-left-color: #64748b; }
+.rule-issues--neutral .rule-issues__title { color: #475569; background: #f1f5f9; border-top-right-radius: 7px; }
+.rule-issues--neutral .rule-issues__icon { background: #64748b; }
+.extraction-card__rule-message--not-evaluated { font-size: 12px; }
+.rule-issues__count { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 10px; font-size: 12px; line-height: 18px; text-align: center; background: #fff; border: 1px solid currentColor; }
+.rule-issues__list { margin: 0; padding: 0; list-style: none; }
+.rule-issues__item { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; }
+.rule-issues__item + .rule-issues__item { border-top: 1px solid var(--border); }
+.rule-issues__message { font-size: 13px; color: var(--text, #0f172a); }
+.rule-issues__field { align-self: flex-start; padding: 0; border: 0; background: none; font: inherit; font-size: 12px; color: var(--brand, #2563eb); text-decoration: underline; cursor: pointer; }
+.rule-issues__field:focus-visible { outline: 2px solid var(--brand, #2563eb); outline-offset: 2px; }
+.rule-issues__field--static { color: var(--text-muted, #64748b); text-decoration: none; cursor: default; }
 
+/* Approve dialog (FR-7D.7), laid out like the admin Invite user dialog. */
+.approve-dialog__document { display: flex; gap: 24px; padding: 12px; margin-top: 12px; }
+.approve-dialog__document > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.approve-dialog__document-name { overflow-wrap: anywhere; }
+.approve-dialog__caption { font-size: 12px; color: var(--text-muted, #64748b); }
+.approve-dialog__section { display: block; margin-top: 16px; }
+label.approve-dialog__section { display: grid; gap: 6px; }
+.approve-dialog__section textarea { display: block; width: 100%; box-sizing: border-box; resize: vertical; font: inherit; }
+.approve-dialog__heading { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+.approve-dialog__summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.approve-dialog__card-note { margin: 0; padding: 8px 12px 0; font-size: 12px; }
+.approve-dialog__alert { display: block; margin-top: 12px; }
+.approve-dialog__alert ul { margin: 4px 0 0; padding-left: 18px; }
+.approve-dialog__section .rule-issues { margin-top: 0; }
 /* ---- Table review in the Extraction pane: scrolls sideways inside its own box, never widens the pane ---- */
 .review-table { display: grid; gap: 6px; min-width: 0; }
 .review-table__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: .78rem; }

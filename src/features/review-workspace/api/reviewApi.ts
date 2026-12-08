@@ -16,6 +16,8 @@ import type {
   ReviewQueueResponse,
   ReviewStatsResponse,
   ReviewWorkspaceResponse,
+  ReviewWorkspaceValidation,
+  FieldChange,
   SaveReviewDraftRequest,
   SaveReviewDraftResponse,
 } from '../types/review';
@@ -70,6 +72,15 @@ export async function saveReviewDraft(reviewId: string, request: SaveReviewDraft
   return reviewRequest<SaveReviewDraftResponse>(`/reviews/${reviewId}/draft`, {
     method: 'POST',
     body: { ...request },
+  });
+}
+
+/** Runs the schema's rules on the draft plus these unsaved changes. Saves nothing. */
+export async function validateReview(reviewId: string, modifiedFields: FieldChange[], signal?: AbortSignal) {
+  return reviewRequest<ReviewWorkspaceValidation | null>(`/reviews/${reviewId}/validate`, {
+    method: 'POST',
+    body: { modifiedFields },
+    signal,
   });
 }
 

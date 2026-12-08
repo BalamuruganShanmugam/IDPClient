@@ -12,7 +12,9 @@ import type { SchemaPackageDto } from '../catalog/models';
 import { getSchemaDisplayName, getSourceLabel } from '../catalog/schemaDisplay';
 import { ClassifierEditorPanel, validateClassifier, withClassifierDefaults, type ClassifierContent, type ClassifierSchemaField } from './components/ClassifierEditorPanel';
 import { generateDisplayName } from './fieldDefaults';
-import { SchemaRulesSection, validateSchemaRules } from './components/SchemaRulesSection';
+// === Phase 2 - Rules Feature (Reserved for future release) ===
+// import { SchemaRulesSection, validateSchemaRules } from './components/SchemaRulesSection';
+// === End Phase 2 - Rules Feature ===
 import { ClassifierAdvancedRules, validateAdvancedRules } from './components/ClassifierAdvancedRules';
 import { KeywordsInput } from './components/KeywordsInput';
 import { AddFieldDialog } from './components/AddFieldDialog';
@@ -316,12 +318,15 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
       const schemaFields = ((payload as SchemaArtifactContent).fields ?? []);
       const problems = validateSchemaFields(schemaFields);
       if (problems.length > 0) { setBanner({ tone: 'error', text: problems.join(' ') }); return; }
-      const ruleProblems = validateSchemaRules(payload);
-      if (ruleProblems.length > 0) { setBanner({ tone: 'error', text: `Fix the rules before saving. ${ruleProblems.join(' ')}` }); return; }
+      // === Phase 2 - Rules Feature (Reserved for future release) ===
+      // const ruleProblems = validateSchemaRules(payload);
+      // if (ruleProblems.length > 0) { setBanner({ tone: 'error', text: `Fix the rules before saving. ${ruleProblems.join(' ')}` }); return; }
+      // payload = { ...withServerRules(payload as SchemaArtifactContent), fields: withDisplayOrder(schemaFields.map((field) => normalizeField(field))) };
+      // === End Phase 2 - Rules Feature ===
       payload = { ...(payload as SchemaArtifactContent), fields: withDisplayOrder(schemaFields.map((field) => normalizeField(field))) };
     }
     if (kind === 'classifier') {
-      const summary = [...validateClassifier(payload, classifierSchemaFields).summary, ...validateAdvancedRules(payload)];
+      const summary = [...validateClassifier(payload, classifierSchemaFields).summary];
       if (summary.length > 0) { setBanner({ tone: 'error', text: `Fix the classifier settings before saving. ${summary.join(' ')}` }); return; }
       payload = withClassifierDefaults(payload, classifierSchemaFields);
     }
@@ -601,7 +606,9 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
               </>
             )
           )}
-          {content !== null && mode === 'visual' && kind === 'schema' && <SchemaRulesSection content={content} onChange={(next) => setContent(next as SchemaArtifactContent)} />}
+          {/* === Phase 2 - Rules Feature (Reserved for future release) === */}
+          {/* {content !== null && mode === 'visual' && kind === 'schema' && <SchemaRulesSection content={content} onChange={(next) => setContent(next as SchemaArtifactContent)} />} */}
+          {/* === End Phase 2 - Rules Feature === */}
           {content !== null && mode === 'visual' && kind === 'classifier' && (
             <>
               <ClassifierEditorPanel content={content as ClassifierContent} schemaFields={classifierSchemaFields} editable={canSave} onChange={(next) => setContent(next)} />
