@@ -4,13 +4,14 @@ import {
   setChildTable, setExcluded, setJsonMapEntry, type ChildTableSetting,
 } from './destinationConfig';
 import {
-  addManage, addRenameColumn, addRenameTable, columnOf, describeChange, hasColumn, isReservedColumn, matchColumnsByName, tableState,
-  tableWarnings, writtenColumns, type DatabaseInspection, type DatabaseSchemaChange, type DatabaseTableInfo, type TableState,
+  addManage, addRenameColumn, columnConflicts, columnOf, describeChange, hasColumn, isReservedColumn, matchColumnsByName, tableState,
+  tableWarnings, typeNote, writtenColumns, type DatabaseInspection, type DatabaseSchemaChange, type DatabaseTableInfo,
+  type DatabaseTableSummary, type TableState,
 } from './databaseTables';
 import type { ChildSource } from '../hooks/useSchemaOptions';
 
 type Props = {
-  fields: { name: string; label: string }[];
+  fields: { name: string; label: string; type?: string }[];
   /** This schema's mapping laid over the connection settings. */
   cfg: Record<string, string>;
   set: (key: string, value: string) => void;
@@ -24,32 +25,46 @@ type Props = {
   /** Structure changes confirmed here and applied when the destination is saved. */
   pending: DatabaseSchemaChange[];
   onPending: (next: DatabaseSchemaChange[]) => void;
-  /** Reads a table as the database has it now: is a newly typed table name free? */
-  checkTable?: (table: string) => Promise<DatabaseTableInfo>;
+  /** The tables of the connection's database schema, offered in the table-name dropdowns. */
+  tables?: DatabaseTableSummary[];
 };
 
-type Prompt =
-  | { kind: 'column'; table: string; from: string; to: string; revert: () => void }
-  | { kind: 'table'; from: string; to: string; revert: () => void };
+/** Renaming a column that holds data: rename it in the table, or write to a new column. */
+type Prompt = { table: string; from: string; to: string; revert: () => void };
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const list = (names: string[]) => names.join(', ');
 const verb = (names: string[], one: string, many: string) => (names.length === 1 ? one : many);
 
-const STATE_TEXT: Record<TableState, { pill: string; label: string; text: string }> = {
-  new: { pill: 'p-acc', label: 'New table', text: 'Created on the first export. Bold IDP manages it: columns for new fields are added for you, and exporting a document again replaces its earlier rows.' },
-  managed: { pill: 'p-ok', label: 'Managed by Bold IDP', text: 'Bold IDP created this table or was allowed to manage it. Columns for new fields are added for you, renaming a column here renames it in the table, and exporting a document again replaces its earlier rows.' },
-  existing: { pill: 'p-warn', label: 'Existing table', text: 'This table was not created by Bold IDP. Fields are written only to the columns you choose, and its columns are never added, renamed or removed. Exporting a document again adds new rows.' },
-  unknown: { pill: 'p-n', label: 'Not checked', text: 'Enter the connection on step 1, then check the table to see whether it exists and what columns it has.' },
+const STATE_LABEL: Record<TableState, { pill: string; label: string }> = {
+  new: { pill: 'p-acc', label: 'New table' },
+  managed: { pill: 'p-ok', label: 'Managed by Bold IDP' },
+  existing: { pill: 'p-warn', label: 'Existing table' },
+  unknown: { pill: 'p-n', label: 'Not checked' },
 };
 
 function StateBadge({ info, error }: { info: DatabaseTableInfo | null | undefined; error?: string | null }) {
   const state = tableState(info);
-  const t = STATE_TEXT[state];
+  const t = STATE_LABEL[state];
   return (
     <p className="note" role="status" style={{ margin: '6px 0 0' }}>
-      <span className={`pill ${t.pill}`}>{t.label}</span> {error && state === 'unknown' ? error : t.text}
+      <span className={`pill ${t.pill}`}>{t.label}</span>
+      {state === 'unknown' ? ` ${error ?? 'Enter the connection on step 1 to check the table.'}` : null}
     </p>
+  );
+}
+
+/** A table name: type a new one, or pick a table of the database (Bold IDP's own are marked). */
+function TableInput({ id, value, tables, disabled, onChange }: { id: string; value: string; tables: DatabaseTableSummary[]; disabled?: boolean; onChange: (v: string) => void }) {
+  return (
+    <>
+      <input id={id} type="text" className="mono" list={tables.length > 0 ? `${id}-tables` : undefined} placeholder="Not saved" disabled={disabled} value={value} onChange={(e) => onChange(e.target.value)} />
+      {tables.length > 0 ? (
+        <datalist id={`${id}-tables`}>
+          {tables.map((t) => <option key={t.name} value={t.name} label={t.managed ? `${t.name} (managed by Bold IDP)` : t.name} />)}
+        </datalist>
+      ) : null}
+    </>
   );
 }
 
@@ -57,8 +72,10 @@ function StateBadge({ info, error }: { info: DatabaseTableInfo | null | undefine
  * The column of one field: a free name (with the table's columns suggested) for a table Bold IDP creates or manages, or a choice of
  * the table's own columns for someone else's table. `onCommit` runs when the user leaves the field, with the value it had on entry.
  */
-function ColumnInput({ label, state, info, value, placeholder, disabled, onChange, onEnter, onCommit }: {
+function ColumnInput({ label, state, info, value, placeholder, disabled, suggestions = [], onChange, onEnter, onCommit }: {
   label: string; state: TableState; info: DatabaseTableInfo | null | undefined; value: string; placeholder: string; disabled?: boolean;
+  /** Columns of the table no other field writes (a Bold IDP table): the only sensible picks besides a new name. */
+  suggestions?: string[];
   onChange: (v: string) => void; onEnter?: () => void; onCommit?: () => void;
 }) {
   const listId = `cols-${label.replace(/[^A-Za-z0-9]/g, '-')}`;
@@ -78,9 +95,9 @@ function ColumnInput({ label, state, info, value, placeholder, disabled, onChang
   }
   return (
     <>
-      <input type="text" className="mono" aria-label={label} list={info?.exists ? listId : undefined} placeholder={placeholder} disabled={disabled} value={value}
+      <input type="text" className="mono" aria-label={label} list={suggestions.length > 0 ? listId : undefined} placeholder={placeholder} disabled={disabled} value={value}
         onFocus={onEnter} onBlur={onCommit} onChange={(e) => onChange(e.target.value.trim())} />
-      {info?.exists ? <datalist id={listId}>{info.columns.map((c) => <option key={c.name} value={c.name} />)}</datalist> : null}
+      {suggestions.length > 0 ? <datalist id={listId}>{suggestions.map((c) => <option key={c} value={c} />)}</datalist> : null}
     </>
   );
 }
@@ -89,7 +106,13 @@ function ColumnInput({ label, state, info, value, placeholder, disabled, onChang
  * What happens to one field's value, so the Note column is never blank: where it goes, or why it goes nowhere.
  * `earlier` is the column the field wrote to before it was turned off.
  */
-export function rowNote(state: TableState, info: DatabaseTableInfo | null | undefined, off: boolean, target: string | undefined, earlier: string | undefined, unit: 'documents' | 'rows'): string {
+export function rowNote(state: TableState, info: DatabaseTableInfo | null | undefined, off: boolean, target: string | undefined, earlier: string | undefined, unit: 'documents' | 'rows',
+  extra: { conflict?: string; fieldType?: string } = {}): string {
+  if (!off && extra.conflict) return extra.conflict;
+  if (!off && target && hasColumn(info, target)) {
+    const types = typeNote(extra.fieldType, columnOf(info, target));
+    if (types) return types;
+  }
   if (off) {
     const kept = earlier ? columnOf(info, earlier) : undefined;
     if (!kept) return 'Not written.';
@@ -119,11 +142,11 @@ function Warnings({ table, info, written, needsKey = false }: { table: string; i
   );
 }
 
-export function DatabaseMapping({ fields: schemaFields, cfg, set, childSources = [], inspection, inspecting = false, inspectError = null, onInspect, pending, onPending, checkTable }: Props) {
+export function DatabaseMapping({ fields: schemaFields, cfg, set, childSources = [], inspection, inspecting = false, inspectError = null, onInspect, pending, onPending, tables = [] }: Props) {
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   const entered = useRef<Record<string, { column: string; raw: string; info: DatabaseTableInfo | null | undefined }>>({});
 
-  const docFields = schemaFields.length > 0 ? schemaFields : DOCUMENT_FIELDS.map((f) => ({ name: f, label: f }));
+  const docFields: { name: string; label: string; type?: string }[] = schemaFields.length > 0 ? schemaFields : DOCUMENT_FIELDS.map((f) => ({ name: f, label: f }));
   const fieldNames = docFields.map((f) => f.name);
   const table = (cfg.table ?? '').trim();
   const mainInfo = inspection?.main;
@@ -134,6 +157,10 @@ export function DatabaseMapping({ fields: schemaFields, cfg, set, childSources =
   // The column each field had before it was turned off, to say what happens to that column's data.
   const writtenIfIncluded = writtenColumns(fieldNames, chosen, [], state);
   const noneWritten = docFields.length > 0 && Object.keys(written).length === 0;
+  const conflicts = columnConflicts(fieldNames, chosen, excluded, state);
+  // In a Bold IDP table each field owns its column: only columns no other field writes are offered.
+  const freeColumns = (info: DatabaseTableInfo | null | undefined, used: string[]) =>
+    (info?.columns ?? []).map((c) => c.name).filter((c) => !isReservedColumn(c) && !used.some((u) => same(u, c)));
   const childTables = readChildTables(cfg);
   const missingChild = childSources.some((source) => !childTables[source.name]);
   // A key is needed only for someone else's child table (or one that already has a key column); Bold IDP's own tables link by IdpDocumentId.
@@ -162,18 +189,7 @@ export function DatabaseMapping({ fields: schemaFields, cfg, set, childSources =
     if (!start || tableState(info) !== 'managed' || !next) return;
     const from = start.column;
     if (!from || same(from, next) || !hasColumn(info, from) || hasColumn(info, next) || !isIdentifier(next) || isReservedColumn(next) || stillUsed(from)) return;
-    setPrompt({ kind: 'column', table: tableName, from, to: next, revert: () => revert(start.raw) });
-  };
-
-  /** Leaving a table name: a new name for a managed table asks whether to rename the table (keeping its rows) or start a new one. */
-  const tableCommit = async (key: string, next: string, revert: (raw: string) => void) => {
-    const start = entered.current[key];
-    delete entered.current[key];
-    if (!start || !checkTable || tableState(start.info) !== 'managed' || !start.column || same(start.column, next) || !isIdentifier(next)) return;
-    let target: DatabaseTableInfo;
-    try { target = await checkTable(next); } catch { return; }
-    if (target.exists) return;
-    setPrompt({ kind: 'table', from: start.column, to: next, revert: () => revert(start.raw) });
+    setPrompt({ table: tableName, from, to: next, revert: () => revert(start.raw) });
   };
 
   const setChosen = (field: string, column: string) => set('columnMap', setJsonMapEntry(cfg, 'columnMap', field, column));
@@ -182,11 +198,8 @@ export function DatabaseMapping({ fields: schemaFields, cfg, set, childSources =
     <>
       <div className="grid c2">
         <div className="f"><label htmlFor="dw-table">Table Name *</label>
-          <input id="dw-table" type="text" className="mono" value={cfg.table ?? ''}
-            onFocus={() => { entered.current.table = { column: table, raw: cfg.table ?? '', info: mainInfo }; }}
-            onBlur={(e) => { void tableCommit('table', e.target.value.trim(), (raw) => set('table', raw)); }}
-            onChange={(e) => set('table', e.target.value)} />
-          <span className="note">Type the name of an existing table, or a new name to have the table created.</span></div>
+          <TableInput id="dw-table" value={cfg.table ?? ''} tables={tables} onChange={(v) => set('table', v)} />
+          <span className="note">Pick a table of the database, or type a new name to have it created. Changing the name never renames a table: the old one stays as it is.</span></div>
         <div className="f" style={{ alignSelf: 'end' }}>
           <div className="bar">
             {onInspect && <button type="button" className="btn sm" disabled={inspecting || !isIdentifier(table)} onClick={onInspect}>{inspecting ? 'Checking…' : 'Check table'}</button>}
@@ -196,7 +209,6 @@ export function DatabaseMapping({ fields: schemaFields, cfg, set, childSources =
         </div>
       </div>
       <StateBadge info={mainInfo} error={inspectError} />
-      {state === 'existing' && <p className="note" style={{ margin: '4px 0 0' }}>Letting Bold IDP manage the table allows it to add columns for new fields and rename columns you rename here. Its existing columns and rows are kept.</p>}
 
       <div className="bar" style={{ margin: '10px 0 6px' }}>
         <span className="sp1" />
@@ -210,20 +222,21 @@ export function DatabaseMapping({ fields: schemaFields, cfg, set, childSources =
           <tbody>{docFields.map((f) => {
             const off = excluded.includes(f.name);
             const key = `main:${f.name}`;
-            const note = rowNote(state, mainInfo, off, written[f.name], writtenIfIncluded[f.name], 'documents');
+            const note = rowNote(state, mainInfo, off, written[f.name], writtenIfIncluded[f.name], 'documents', { conflict: conflicts[f.name], fieldType: f.type });
+            const othersUse = Object.entries(written).filter(([other]) => other !== f.name).map(([, c]) => c);
             return (
               <tr key={f.name} style={off ? { opacity: 0.6 } : undefined}>
                 <td style={{ textAlign: 'center' }}><input type="checkbox" aria-label={`Include ${f.name}`} checked={!off} onChange={(e) => set('excludedFields', setExcluded(cfg, f.name, !e.target.checked))} /></td>
                 <td>{f.label}</td>
                 <td>
-                  <ColumnInput label={`Column for ${f.name}`} state={state} info={mainInfo} value={chosen[f.name] ?? ''} disabled={off}
+                  <ColumnInput label={`Column for ${f.name}`} state={state} info={mainInfo} value={chosen[f.name] ?? ''} disabled={off} suggestions={freeColumns(mainInfo, othersUse)}
                     placeholder={off ? 'Not written' : state === 'existing' ? 'Not mapped' : writtenColumns(fieldNames, chosen, excluded, state)[f.name] ?? f.name}
                     onChange={(v) => setChosen(f.name, v)}
                     onEnter={() => { entered.current[key] = { column: written[f.name] ?? '', raw: chosen[f.name] ?? '', info: mainInfo }; }}
                     onCommit={() => columnCommit(key, table, mainInfo, written[f.name], (raw) => setChosen(f.name, raw),
                       (column) => Object.entries(written).some(([other, c]) => other !== f.name && same(c, column)))} />
                 </td>
-                <td className="note">{note}</td>
+                <td className="note" role={conflicts[f.name] && !off ? 'alert' : undefined}>{note}</td>
               </tr>
             );
           })}</tbody>
@@ -256,16 +269,13 @@ export function DatabaseMapping({ fields: schemaFields, cfg, set, childSources =
             const listed: ChildTableSetting = { ...setting, columnMap: Object.fromEntries(source.columns.map((c) => [c.name, setting.columnMap?.[c.name] ?? ''])) };
             const childWritten = childColumnNames(listed, childState === 'existing');
             const keyColumn = (setting.keyColumn ?? '').trim();
-            const tableKey = `table:${source.name}`;
+            const childConflicts = columnConflicts(source.columns.map((c) => c.name), listed.columnMap, setting.excluded ?? [], childState, keyColumn ? [keyColumn] : []);
             return (
               <fieldset key={source.name} aria-label={`Child table for ${source.name}`} style={{ marginTop: 12, border: '1px solid var(--line, #e5e7eb)', borderRadius: 6, padding: 10 }}>
                 <legend className="mono" style={{ fontSize: 12 }}>{source.name} <span className="note">(table)</span></legend>
                 <div className="grid c2">
                   <div className="f"><label htmlFor={`dw-ct-${source.name}`}>Table</label>
-                    <input id={`dw-ct-${source.name}`} type="text" className="mono" placeholder="Not saved" value={setting.table}
-                      onFocus={() => { entered.current[tableKey] = { column: childTable, raw: setting.table ?? '', info }; }}
-                      onBlur={(e) => { void tableCommit(tableKey, e.target.value.trim(), (raw) => update({ table: raw })); }}
-                      onChange={(e) => update({ table: e.target.value })} /></div>
+                    <TableInput id={`dw-ct-${source.name}`} value={setting.table} tables={tables} onChange={(v) => update({ table: v })} /></div>
                   {keyShown(source.name) && <div className="f"><label htmlFor={`dw-ck-${source.name}`}>{childState === 'existing' ? 'Key Column *' : 'Key Column (optional)'}</label>
                     {childState === 'existing' && info
                       ? (
@@ -296,7 +306,8 @@ export function DatabaseMapping({ fields: schemaFields, cfg, set, childSources =
                         const target = childWritten[column.name];
                         const key = `${source.name}:${column.name}`;
                         const earlier = off ? childColumnNames({ ...listed, excluded: [] }, childState === 'existing')[column.name] : undefined;
-                        const note = rowNote(childState, info, off, target, earlier, 'rows');
+                        const note = rowNote(childState, info, off, target, earlier, 'rows', { conflict: childConflicts[column.name], fieldType: column.type });
+                        const othersUse = [...Object.entries(childWritten).filter(([other]) => other !== column.name).map(([, c]) => c), ...(keyColumn ? [keyColumn] : [])];
                         return (
                           <tr key={column.name} style={off ? { opacity: 0.6 } : undefined}>
                             <td style={{ textAlign: 'center' }}><input type="checkbox" aria-label={`Include ${source.name}.${column.name}`} checked={!off}
@@ -306,7 +317,7 @@ export function DatabaseMapping({ fields: schemaFields, cfg, set, childSources =
                               })} /></td>
                             <td>{column.label}</td>
                             <td>
-                              <ColumnInput label={`Column for ${source.name}.${column.name}`} state={childState} info={info} value={value} disabled={off}
+                              <ColumnInput label={`Column for ${source.name}.${column.name}`} state={childState} info={info} value={value} disabled={off} suggestions={freeColumns(info, othersUse)}
                                 placeholder={off ? 'Not written' : childState === 'existing' ? 'Not mapped' : target ?? column.name}
                                 onChange={setTarget}
                                 onEnter={() => { entered.current[key] = { column: target ?? '', raw: value, info }; }}
@@ -314,7 +325,7 @@ export function DatabaseMapping({ fields: schemaFields, cfg, set, childSources =
                                   (raw) => setTarget(raw),
                                   (col) => same(keyColumn, col) || Object.entries(childWritten).some(([other, c]) => other !== column.name && same(c, col)))} />
                             </td>
-                            <td className="note">{note}</td>
+                            <td className="note" role={childConflicts[column.name] && !off ? 'alert' : undefined}>{note}</td>
                           </tr>
                         );
                       })}</tbody>
@@ -343,20 +354,13 @@ export function DatabaseMapping({ fields: schemaFields, cfg, set, childSources =
 
       {prompt && (
         <div className="card" role="alertdialog" aria-modal="false" aria-labelledby="dw-rename-title" style={{ marginTop: 12, borderColor: 'var(--accent)' }}>
-          <h3 id="dw-rename-title" style={{ fontSize: 13, margin: '0 0 6px' }}>
-            {prompt.kind === 'column' ? `Column ${prompt.from} already holds data` : `Table ${prompt.from} already holds data`}
-          </h3>
+          <h3 id="dw-rename-title" style={{ fontSize: 13, margin: '0 0 6px' }}>Column {prompt.from} already holds data</h3>
           <p className="note" style={{ margin: '0 0 8px' }}>
-            {prompt.kind === 'column'
-              ? `Rename ${prompt.from} to ${prompt.to} in ${prompt.table} so earlier and new documents stay in one column, or write new documents to a new column ${prompt.to} and leave ${prompt.from} with the earlier values.`
-              : `Rename ${prompt.from} to ${prompt.to} so its rows stay together, or create a new table ${prompt.to} and leave ${prompt.from} as it is.`}
+            Rename {prompt.from} to {prompt.to} in {prompt.table} so earlier and new documents stay in one column, or write new documents to a new column {prompt.to} and leave {prompt.from} with the earlier values.
           </p>
           <div className="bar">
-            <button type="button" className="btn pri sm" onClick={() => {
-              onPending(prompt.kind === 'column' ? addRenameColumn(pending, prompt.table, prompt.from, prompt.to) : addRenameTable(pending, prompt.from, prompt.to));
-              setPrompt(null);
-            }}>{prompt.kind === 'column' ? 'Rename the column (recommended)' : 'Rename the table (recommended)'}</button>
-            <button type="button" className="btn sm" onClick={() => setPrompt(null)}>{prompt.kind === 'column' ? 'Use a new column' : 'Create a new table'}</button>
+            <button type="button" className="btn pri sm" onClick={() => { onPending(addRenameColumn(pending, prompt.table, prompt.from, prompt.to)); setPrompt(null); }}>Rename the column (recommended)</button>
+            <button type="button" className="btn sm" onClick={() => setPrompt(null)}>Use a new column</button>
             <button type="button" className="btn sm" onClick={() => { prompt.revert(); setPrompt(null); }}>Cancel</button>
           </div>
         </div>

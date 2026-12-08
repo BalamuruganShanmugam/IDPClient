@@ -4,11 +4,11 @@ import { FieldMapping } from './FieldMapping';
 import { usePreviewDocument } from './usePreviewDocument';
 import { useSchemaOptions } from '../hooks/useSchemaOptions';
 import { useEnvironmentVariables } from '../environment/useEnvironmentVariables';
-import { inspectTables, sendSampleToDestination, testUnsavedDestination } from './destinationsApi';
-import { KIND_TO_API, SAMPLE_FIELDS, defaultsFor, mappingView, readChildTables, readMappings, setChildTable, setMappingKey, sampleFileName, validate, type DestinationKind } from './destinationConfig';
+import { inspectTables, listTables, sendSampleToDestination, testUnsavedDestination } from './destinationsApi';
+import { KIND_TO_API, SAMPLE_FIELDS, defaultsFor, mappingView, readChildTables, readColumnMap, readExcluded, readMappings, setChildTable, setMappingKey, sampleFileName, validate, type DestinationKind } from './destinationConfig';
 import {
-  addManage, normalizeDatabaseConfig, originalTableName, prepareDatabaseConfigForSave, resolveLegacyCreate, tableState, withPending,
-  type DatabaseInspection, type DatabaseSchemaChange,
+  addManage, columnConflicts, normalizeDatabaseConfig, originalTableName, prepareDatabaseConfigForSave, resolveLegacyCreate, tableState, withPending,
+  type DatabaseInspection, type DatabaseSchemaChange, type DatabaseTableSummary,
 } from './databaseTables';
 import { applyFieldMapping, fieldRulesFor, renderPayload, samplePayloadFromTree, setFieldRule, validateFieldRules, type FieldRule, type JsonObject } from './payloadMapping';
 
@@ -45,6 +45,7 @@ export function DestinationWizard({ kind, initialName = '', initialConfig, onCan
   const [rawInspection, setRawInspection] = useState<{ schema: string; data: DatabaseInspection } | null>(null);
   const [inspecting, setInspecting] = useState(false);
   const [inspectError, setInspectError] = useState<string | null>(null);
+  const [dbTables, setDbTables] = useState<DatabaseTableSummary[]>([]);
   const vars = useEnvironmentVariables().data ?? [];
   const [activeSchema, setActiveSchema] = useState('');
   const schemas = useSchemaOptions(activeSchema);
@@ -85,6 +86,15 @@ export function DestinationWizard({ kind, initialName = '', initialConfig, onCan
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connectionReady, schema, cfg.server, cfg.database, cfg.schema, cfg.dbType, cfg.user, cfg.secret, cfg.authMode, cfg.trustServerCertificate, mcfg.table, childNames, pending]);
+  // The tables of the database schema, for the table-name dropdowns: read when the mapping step opens.
+  const loadTables = useCallback(async () => {
+    if (!connectionReady) return;
+    try { setDbTables(await listTables(cfg)); } catch { setDbTables([]); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connectionReady, cfg.server, cfg.database, cfg.schema, cfg.dbType, cfg.user, cfg.secret, cfg.authMode, cfg.trustServerCertificate]);
+  useEffect(() => {
+    if (stepId === 'dbMapping') void loadTables();
+  }, [stepId, loadTables]);
   useEffect(() => {
     if (stepId !== 'dbMapping' || !connectionReady || !(mcfg.table ?? '').trim()) return undefined;
     const timer = window.setTimeout(() => { void inspectNow(); }, 600);
@@ -142,7 +152,14 @@ export function DestinationWizard({ kind, initialName = '', initialConfig, onCan
   const basePayload: JsonObject = preview.payload
     ?? (schemas.tree.length > 0 ? samplePayloadFromTree(schemas.tree, preview.isSample ? SAMPLE_FIELDS : preview.fields) : { ...preview.fields });
   const previewText = renderPayload(cfg.format, applyFieldMapping(basePayload, rules), sampleFileName(cfg.namingPattern || '{docType}_{id}_{date:yyyyMMdd_HHmmss}.{ext}', 'Excel', preview.fields));
-  const mappingProblem = payloadKind && schema ? validateFieldRules(schema, schemas.tree, rules, cfg.format) : null;
+  // Database: two fields may not share one column (it would make the server name one of them "_2").
+  const dbConflict = (() => {
+    if (kind !== 'Database' || !schema) return null;
+    const conflicts = columnConflicts(schemas.fields.map((f) => f.name), readColumnMap(mcfg), readExcluded(mcfg), tableState(inspection?.main));
+    const first = Object.entries(conflicts)[0];
+    return first ? `${schema}, ${first[0]}: ${first[1]}` : null;
+  })();
+  const mappingProblem = (payloadKind && schema ? validateFieldRules(schema, schemas.tree, rules, cfg.format) : null) ?? dbConflict;
 
   const previewPicker = (
     <div className="f" style={{ maxWidth: 360, marginBottom: 8 }}>
@@ -375,9 +392,8 @@ export function DestinationWizard({ kind, initialName = '', initialConfig, onCan
           </div>
           <DatabaseMapping key={schema} fields={schemas.fields} childSources={schemas.childSources} cfg={mcfg} set={mset}
             inspection={inspection} inspecting={inspecting} inspectError={connectionReady ? inspectError : null}
-            onInspect={connectionReady ? () => { void inspectNow(); } : undefined}
-            pending={pending} onPending={setPending}
-            checkTable={connectionReady ? async (table) => (await inspectTables({ ...cfg, schemaMappings: JSON.stringify({ ...readMappings(cfg), [schema]: { ...readMappings(cfg)[schema], table, childTables: '{}' } }) }, schema)).main : undefined} />
+            onInspect={connectionReady ? () => { void inspectNow(); void loadTables(); } : undefined}
+            pending={pending} onPending={setPending} tables={dbTables} />
         </div>
       </>
     );

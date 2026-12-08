@@ -151,7 +151,9 @@ export function writtenColumns(fields: string[], chosen: Record<string, string>,
   const norm = (v: string) => v.replace(/[^A-Za-z0-9]/g, '').toLowerCase();
   const skip = new Set(excluded.map(norm));
   const byField = new Map(Object.entries(chosen).filter(([, v]) => v?.trim()).map(([k, v]) => [norm(k), v.trim()]));
-  const used = new Set([...byField.values()].map((v) => v.toLowerCase()));
+  // Fields without a chosen column are told apart from each other only: a chosen column that clashes with one is a conflict the user
+  // must resolve (see columnConflicts), not a reason to rename the other field's column.
+  const used = new Set<string>();
   const result: Record<string, string> = {};
   for (const f of fields) {
     if (skip.has(norm(f))) continue;
@@ -194,4 +196,79 @@ export function matchColumnsByName(fields: string[], info: DatabaseTableInfo, ch
     if (column) { next[f] = column.name; taken.add(column.name.toLowerCase()); }
   }
   return next;
+}
+
+/** A table of the connection's database schema (server: DatabaseTableSummary). */
+export interface DatabaseTableSummary { name: string; managed: boolean }
+
+type ValueKind = 'text' | 'number' | 'integer' | 'date' | 'boolean';
+
+/** The conversion a database column needs, by its type (same rule as the server's KindOf). */
+export function columnKind(dbType: string): ValueKind | null {
+  const t = dbType.trim().toLowerCase();
+  if (['bit', 'boolean', 'bool'].includes(t)) return 'boolean';
+  if (['int', 'integer', 'bigint', 'smallint', 'tinyint', 'int2', 'int4', 'int8'].includes(t)) return 'integer';
+  if (/^(numeric|decimal|float)/.test(t) || ['money', 'smallmoney', 'real', 'double precision'].includes(t)) return 'number';
+  if (t === 'date' || t === 'smalldatetime' || /^(datetime|timestamp)/.test(t)) return 'date';
+  if (/char|text/.test(t)) return 'text';
+  return null;
+}
+
+/** A schema field type as the kind of value it holds. */
+export function fieldKind(type: string | undefined): ValueKind {
+  switch ((type ?? '').toLowerCase()) {
+    case 'number': case 'decimal': case 'currency': return 'number';
+    case 'integer': return 'integer';
+    case 'date': return 'date';
+    case 'boolean': return 'boolean';
+    default: return 'text';
+  }
+}
+
+/**
+ * What happens when a field's values meet a column of another type. Values are converted for the column: a value that cannot be
+ * read for it is left empty and listed in the export result, instead of failing the export.
+ */
+export function typeNote(fieldType: string | undefined, column: DatabaseColumnInfo | undefined): string | null {
+  if (!column) return null;
+  const to = columnKind(column.type);
+  const from = fieldKind(fieldType);
+  if (!to || to === 'text' || to === from) return null;
+  if (to === 'number' && from === 'integer') return null;
+  if (to === 'integer' && from === 'number') return `${column.type} column: decimals are rounded to whole numbers.`;
+  const what = { number: 'numbers', integer: 'whole numbers', date: 'dates', boolean: 'yes/no values' }[to];
+  return `${column.type} column: values that are not ${what} are left empty and listed in the export result.`;
+}
+
+/**
+ * Fields that would share one column: two chosen the same, or one chosen the column another field writes under its own name (in a
+ * table Bold IDP creates or manages). Saving is blocked until each field has a column of its own, so no column is renamed "_2" behind
+ * the user's back. `taken` holds other columns of the table already in use (a child table's key column).
+ */
+export function columnConflicts(fields: string[], chosen: Record<string, string>, excluded: string[], state: TableState, taken: string[] = []): Record<string, string> {
+  const norm = (v: string) => v.replace(/[^A-Za-z0-9]/g, '').toLowerCase();
+  const skip = new Set(excluded.map(norm));
+  const byField = new Map(Object.entries(chosen).filter(([, v]) => v?.trim()).map(([k, v]) => [norm(k), v.trim()]));
+  const owners = new Map<string, string[]>();
+  for (const t of taken.filter(Boolean)) owners.set(t.toLowerCase(), ['the key column']);
+  const defaults = new Set<string>();
+  for (const f of fields) {
+    if (skip.has(norm(f))) continue;
+    const pick = byField.get(norm(f));
+    // A field without a chosen column writes to its own name; two such fields with one name are told apart by the server (_2).
+    const column = pick ?? (state === 'existing' ? undefined : uniqueColumnName(f, defaults));
+    if (!column) continue;
+    const key = column.toLowerCase();
+    owners.set(key, [...(owners.get(key) ?? []), f]);
+  }
+  const problems: Record<string, string> = {};
+  for (const [, names] of owners) {
+    if (names.length < 2) continue;
+    for (const f of names) {
+      if (f === 'the key column' || !byField.has(norm(f))) continue;
+      const others = names.filter((n) => n !== f);
+      problems[f] = `${byField.get(norm(f))} is already the column of ${others.join(', ')}. Choose another column.`;
+    }
+  }
+  return problems;
 }

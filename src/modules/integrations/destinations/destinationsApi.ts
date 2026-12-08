@@ -42,3 +42,10 @@ export const inspectTables = (cfg: Record<string, string>, schemaName: string) =
     method: 'POST',
     body: JSON.stringify({ destinationType: 'SqlDatabase', configurationJson: JSON.stringify(cfg), schemaName }),
   }).then((r) => unwrap<import('./databaseTables').DatabaseInspection>(r));
+
+/** The tables of the connection's database schema, for the table-name dropdown. */
+export const listTables = (cfg: Record<string, string>) =>
+  requestJson<unknown>(`${BASE}/database/tables`, {
+    method: 'POST',
+    body: JSON.stringify({ destinationType: 'SqlDatabase', configurationJson: JSON.stringify(cfg) }),
+  }).then((r) => unwrap<import('./databaseTables').DatabaseTableSummary[]>(r));

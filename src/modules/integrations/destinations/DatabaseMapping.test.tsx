@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { DatabaseMapping } from './DatabaseMapping';
 import { defaultsFor, effectiveColumnNames, mappingView, readMappings, setMappingKey, uniqueColumnName, validate, validateColumnNames } from './destinationConfig';
 import {
   addManage, addRenameColumn, addRenameTable, matchColumnsByName, normalizeDatabaseConfig, originalTableName, prepareDatabaseConfigForSave,
   resolveLegacyCreate, tableState, tableWarnings, withPending, writtenColumns,
-  type DatabaseColumnInfo, type DatabaseInspection, type DatabaseSchemaChange, type DatabaseTableInfo,
+  columnConflicts, columnKind, typeNote,
+  type DatabaseColumnInfo, type DatabaseInspection, type DatabaseSchemaChange, type DatabaseTableInfo, type DatabaseTableSummary,
 } from './databaseTables';
 
 const col = (name: string, extra: Partial<DatabaseColumnInfo> = {}): DatabaseColumnInfo =>
@@ -15,12 +16,12 @@ const col = (name: string, extra: Partial<DatabaseColumnInfo> = {}): DatabaseCol
 const table = (name: string, managed: boolean, columns: DatabaseColumnInfo[], exists = true): DatabaseTableInfo => ({ table: name, exists, managed, columns });
 const inspect = (main: DatabaseTableInfo): DatabaseInspection => ({ main, children: {} });
 
-function Harness({ inspection = null, initial = {}, checkTable }: { inspection?: DatabaseInspection | null; initial?: Record<string, string>; checkTable?: (t: string) => Promise<DatabaseTableInfo> }) {
+function Harness({ inspection = null, initial = {}, tables = [] }: { inspection?: DatabaseInspection | null; initial?: Record<string, string>; tables?: DatabaseTableSummary[] }) {
   const [cfg, setCfg] = useState<Record<string, string>>({ ...defaultsFor('Database'), table: 'Invoices', ...initial });
   const [pending, setPending] = useState<DatabaseSchemaChange[]>([]);
   return (
     <>
-      <DatabaseMapping fields={[]} cfg={cfg} set={(k, v) => setCfg((p) => ({ ...p, [k]: v }))} inspection={inspection} pending={pending} onPending={setPending} checkTable={checkTable} onInspect={() => undefined} />
+      <DatabaseMapping fields={[]} cfg={cfg} set={(k, v) => setCfg((p) => ({ ...p, [k]: v }))} inspection={inspection} pending={pending} onPending={setPending} tables={tables} onInspect={() => undefined} />
       <output data-testid="cfg">{JSON.stringify(cfg)}</output>
       <output data-testid="pending">{JSON.stringify(pending)}</output>
     </>
@@ -137,27 +138,41 @@ describe('DatabaseMapping: one section for every table', () => {
     expect(pendingOf()).toEqual([{ kind: 'manage', table: 'Invoices' }]);
   });
 
-  it('a new name for a managed table asks to rename it when the name is free', async () => {
-    const checkTable = vi.fn(async (name: string) => table(name, false, [], name !== 'Bills'));
-    render(<Harness inspection={MANAGED} checkTable={checkTable} />);
+  it('offers the tables of the database by name and never renames a table when the name changes', async () => {
+    render(<Harness inspection={MANAGED} tables={[{ name: 'Invoices', managed: true }, { name: 'erp_invoices', managed: false }]} />);
     const input = screen.getByLabelText('Table Name *');
+    const options = Array.from(document.querySelectorAll(`#${input.getAttribute('list')} option`)).map((o) => [o.getAttribute('value'), o.getAttribute('label')]);
+    expect(options).toEqual([['Invoices', 'Invoices (managed by Bold IDP)'], ['erp_invoices', 'erp_invoices']]);
     await userEvent.clear(input);
     await userEvent.type(input, 'Bills');
     await userEvent.tab();
-    expect(checkTable).toHaveBeenCalledWith('Bills');
-    await userEvent.click(await screen.findByRole('button', { name: 'Rename the table (recommended)' }));
-    expect(pendingOf()).toEqual([{ kind: 'renameTable', table: 'Invoices', from: 'Invoices', to: 'Bills' }]);
+    expect(cfgOf().table).toBe('Bills');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(pendingOf()).toEqual([]);
   });
 
-  it('a managed table name changed to a table that exists switches tables without asking', async () => {
-    const checkTable = vi.fn(async (name: string) => table(name, true, []));
-    render(<Harness inspection={MANAGED} checkTable={checkTable} />);
-    await userEvent.clear(screen.getByLabelText('Table Name *'));
-    await userEvent.type(screen.getByLabelText('Table Name *'), 'Archive');
+  it('shows only the state of the table, without the long explanation', () => {
+    render(<Harness inspection={MANAGED} />);
+    expect(screen.getByText('Managed by Bold IDP').closest('p')).toHaveTextContent(/^Managed by Bold IDP$/);
+    expect(screen.queryByText(/Columns for new fields are added for you/)).toBeNull();
+  });
+
+  it("a Bold IDP table suggests only columns no other field writes, and a field cannot take another field's column", async () => {
+    const info = inspect(table('Invoices', true, [col('invoiceNumber'), col('vendorName'), col('discountAmount'), col('OldVendor'), col('IdpDocumentId')]));
+    render(<Harness inspection={info} />);
+    const input = screen.getByLabelText('Column for invoiceNumber');
+    expect(Array.from(document.querySelectorAll(`#${input.getAttribute('list')} option`)).map((o) => o.getAttribute('value'))).toEqual(['invoiceNumber', 'discountAmount', 'OldVendor']);
+    await userEvent.type(screen.getByLabelText('Column for invoiceNumber'), 'vendorName');
     await userEvent.tab();
-    await vi.waitFor(() => expect(checkTable).toHaveBeenCalled());
-    expect(screen.queryByRole('alertdialog')).toBeNull();
-    expect(cfgOf().table).toBe('Archive');
+    const row = screen.getByLabelText('Column for invoiceNumber').closest('tr')!;
+    expect(within(row).getByRole('alert')).toHaveTextContent('vendorName is already the column of vendorName. Choose another column.');
+  });
+
+  it('says what happens when a column has another type than its field', async () => {
+    const erp = inspect(table('Invoices', false, [col('inv_no'), col('amount', { type: 'numeric(18,2)' }), col('qty', { type: 'int' })]));
+    render(<Harness inspection={erp} />);
+    await userEvent.selectOptions(screen.getByLabelText('Column for vendorName'), 'amount');
+    expect(screen.getByLabelText('Column for vendorName').closest('tr')).toHaveTextContent('numeric(18,2) column: values that are not numbers are left empty and listed in the export result.');
   });
 });
 
@@ -179,6 +194,28 @@ describe('the Note column', () => {
   it('has no hint about blank columns above the fields', () => {
     render(<Harness />);
     expect(screen.queryByText(/Leave a column blank/)).toBeNull();
+  });
+});
+
+describe('column types and conflicts', () => {
+  it('reads column types as the server does', () => {
+    expect(['int', 'numeric(18,4)', 'decimal', 'datetime2', 'timestamp without time zone', 'bit', 'nvarchar', 'uuid'].map(columnKind))
+      .toEqual(['integer', 'number', 'number', 'date', 'date', 'boolean', 'text', null]);
+  });
+
+  it('explains each type mismatch', () => {
+    expect(typeNote('decimal', col('q', { type: 'int' }))).toBe('int column: decimals are rounded to whole numbers.');
+    expect(typeNote('string', col('d', { type: 'date' }))).toMatch(/not dates are left empty/);
+    expect(typeNote('integer', col('n', { type: 'numeric' }))).toBeNull();
+    expect(typeNote('number', col('t', { type: 'nvarchar' }))).toBeNull();
+  });
+
+  it('finds fields that would share a column', () => {
+    expect(columnConflicts(['a', 'discountAmount'], { a: 'discountAmount' }, [], 'managed')).toEqual({ a: 'discountAmount is already the column of discountAmount. Choose another column.' });
+    expect(columnConflicts(['a', 'discountAmount'], { a: 'discountAmount' }, ['discountAmount'], 'managed')).toEqual({});
+    // Someone else's table: a field without a chosen column writes nothing, so it takes no column.
+    expect(columnConflicts(['a', 'discountAmount'], { a: 'discountAmount' }, [], 'existing')).toEqual({});
+    expect(columnConflicts(['x'], { x: 'Key' }, [], 'managed', ['Key'])).toEqual({ x: 'Key is already the column of the key column. Choose another column.' });
   });
 });
 

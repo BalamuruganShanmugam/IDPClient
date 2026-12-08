@@ -21,6 +21,7 @@ function renderWizard(initialConfig: Record<string, string>, inspection: Databas
   vi.spyOn(catalogApi, 'getSchemaPackage').mockResolvedValue({ packageId: 'p1', schemaName: 'Invoice', schema: SCHEMA } as never);
   vi.spyOn(api, 'fetchPreviewDocuments').mockResolvedValue([]);
   const inspect = vi.spyOn(api, 'inspectTables').mockResolvedValue(inspection);
+  vi.spyOn(api, 'listTables').mockResolvedValue([{ name: 'Invoices', managed: true }]);
   const onSave = vi.fn(async (_name: string, _cfg: Record<string, string>, _changes?: DatabaseSchemaChange[]) => undefined);
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -85,5 +86,17 @@ describe('database destination wizard', () => {
     // Changing the connection makes the result stale.
     await userEvent.type(screen.getByLabelText(/Server/), 'x');
     expect(screen.queryByRole('status', { name: 'Connection test result' })).toBeNull();
+  });
+
+  it('blocks saving while two fields would share one column', async () => {
+    const { onSave } = renderWizard(
+      { schemaMappings: JSON.stringify({ Invoice: { table: 'Invoices', columnMap: '{"invoiceNumber":"vendorName"}' } }) },
+      { main: { table: 'Invoices', exists: true, managed: true, columns: [col('invoiceNumber'), col('vendorName')] }, children: {} },
+    );
+    await userEvent.click(screen.getByRole('tab', { name: '2. Field Mapping' }));
+    expect(await screen.findByText('Managed by Bold IDP', {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByText(/Invoice, invoiceNumber: vendorName is already the column of vendorName/)).toBeInTheDocument();
+    expect(onSave).not.toHaveBeenCalled();
   });
 });

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { getSchemaPackage, listSchemaPackages } from '@/features/schema-management/catalog/api/schemaCatalogApi';
 import { payloadTree, type PayloadNode } from '../destinations/payloadMapping';
 
-export interface SchemaFieldOption { name: string; label: string }
+export interface SchemaFieldOption { name: string; label: string; type?: string }
 interface PackageRef { packageId: string; schemaName: string }
 
 /**
@@ -26,13 +26,13 @@ export function splitSchemaFields(raw: RawField[]): { fields: SchemaFieldOption[
       const children = Array.isArray(f.children) ? f.children : [];
       if (f.type === 'table') {
         const columns = children.filter((c) => c.name && c.type !== 'table' && c.type !== 'object')
-          .map((c) => ({ name: c.name as string, label: labelOf(c) }));
+          .map((c) => ({ name: c.name as string, label: labelOf(c), type: c.type }));
         childSources.push({ name: path, label: labelOf(f), kind: 'table', columns });
       } else if (f.type === 'object') {
         // Tables inside a group get their own tables too.
         walk(children.filter((c) => c.type === 'table' || c.type === 'object'), path, false);
       } else if (top) {
-        fields.push({ name: f.name, label: labelOf(f) });
+        fields.push({ name: f.name, label: labelOf(f), type: f.type });
       }
     }
   };
