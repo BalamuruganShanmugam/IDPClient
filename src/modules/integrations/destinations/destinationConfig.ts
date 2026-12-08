@@ -16,7 +16,7 @@ export function kindFromApi(destinationType: string): DestinationKind | null {
 export function defaultsFor(kind: DestinationKind): Record<string, string> {
   if (kind === 'REST API') return { format: 'JSON', method: 'POST', url: '', authType: 'Bearer Token', tokenUrl: '', clientId: '', secret: '', headers: '{}' };
   if (kind === 'SFTP') return { host: '', port: '22', authType: 'SSH Key', username: '', secret: '', destDir: '', format: 'JSON', namingPattern: '{docType}_{id}_{date:yyyyMMdd_HHmmss}.{ext}', includeOriginalPdf: 'true' };
-  return { dbType: 'SQL Server', authMode: 'sql', trustServerCertificate: 'false', server: '', database: '', user: '', secret: '', mode: 'create', table: 'ProcessedInvoices', schema: 'dbo', columnMap: '{}', columnNames: '{}', schemaMappings: '{}', excludedFields: '[]', addMissingColumns: 'true', linkField: 'invoiceNumber', childTables: '{}' };
+  return { dbType: 'SQL Server', authMode: 'sql', trustServerCertificate: 'false', server: '', database: '', user: '', secret: '', table: 'ProcessedInvoices', schema: 'dbo', columnMap: '{}', schemaMappings: '{}', excludedFields: '[]', linkField: 'invoiceNumber', childTables: '{}' };
 }
 
 export function validate(kind: DestinationKind, name: string, cfg: Record<string, string>): string | null {
@@ -116,18 +116,18 @@ export function uniqueColumnName(field: string, used: Set<string>): string {
 }
 
 /**
- * The column each included field gets in a new table, in field order: the typed name, or the field name made safe. Same rule as the
- * server. Excluded fields get no column.
+ * The column each included field gets in a table Bold IDP creates, in field order: the chosen name as typed, or else the field name
+ * made safe and different from every chosen name. Same rule as the server. Excluded fields get no column.
  */
 export function effectiveColumnNames(fields: string[], typed: Record<string, string>, excluded: string[] = []): Record<string, string> {
-  const used = new Set<string>();
   const norm = (v: string) => v.replace(/[^A-Za-z0-9]/g, '').toLowerCase();
   const skip = new Set(excluded.map(norm));
   const byNorm = new Map(Object.entries(typed).filter(([, v]) => v?.trim()).map(([k, v]) => [norm(k), v.trim()]));
-  return Object.fromEntries(fields.filter((f) => !skip.has(norm(f))).map((f) => [f, uniqueColumnName(byNorm.get(norm(f)) ?? f, used)]));
+  const used = new Set([...byNorm.values()].map((v) => v.toLowerCase()));
+  return Object.fromEntries(fields.filter((f) => !skip.has(norm(f))).map((f) => [f, byNorm.get(norm(f)) ?? uniqueColumnName(f, used)]));
 }
 
-/** Create Tables mode: fields left out of the main table ("excludedFields", a JSON list). */
+/** Fields left out of the main table ("excludedFields", a JSON list). */
 export function readExcluded(cfg: Record<string, string>): string[] {
   try { const v = JSON.parse(cfg.excludedFields || '[]') as unknown; return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; } catch { return []; }
 }
@@ -144,16 +144,21 @@ export function suggestColumn(field: string): string {
   return /^[0-9]/.test(joined) ? `F_${joined}` : joined;
 }
 
+const RESERVED = ['idpdocumentid', 'idprownumber'];
+
+/** The chosen columns of the included fields: safe names, not Bold IDP's own columns, one field per column. */
 export function validateColumnNames(cfg: Record<string, string>): string | null {
-  if (cfg.mode === 'existing') return null;
-  const names = Object.values(readJsonMap(cfg, 'columnNames')).map((n) => n.trim()).filter(Boolean);
+  const excluded = new Set(readExcluded(cfg));
+  const names = Object.entries(readColumnMap(cfg)).filter(([f]) => !excluded.has(f)).map(([, n]) => (n ?? '').trim()).filter(Boolean);
   if (names.some((n) => !isIdentifier(n))) return 'Column names can use letters, numbers and underscores only.';
-  if (new Set(names.map((n) => n.toLowerCase())).size !== names.length) return 'Each column name must be different.';
+  const reserved = names.find((n) => RESERVED.includes(n.toLowerCase()));
+  if (reserved) return `${reserved} is a column Bold IDP keeps for itself; choose another name.`;
+  if (new Set(names.map((n) => n.toLowerCase())).size !== names.length) return 'Each field needs a column of its own.';
   return null;
 }
 
 /** Per-document-schema table settings. One database connection holds one of these for each schema. */
-export const MAPPING_KEYS = ['mode', 'table', 'columnMap', 'columnNames', 'excludedFields', 'addMissingColumns', 'linkField', 'childTables'];
+export const MAPPING_KEYS = ['table', 'columnMap', 'excludedFields', 'linkField', 'childTables', 'expectExisting'];
 
 export function readMappings(cfg: Record<string, string>): Record<string, Record<string, string>> {
   try { return JSON.parse(cfg.schemaMappings || '{}') as Record<string, Record<string, string>>; } catch { return {}; }
@@ -189,8 +194,10 @@ export function setMappingKey(cfg: Record<string, string>, schema: string, key: 
  */
 export type ChildTableSetting = {
   table: string; keyColumn: string; columnMap: Record<string, string>; itemColumn?: string;
-  /** Create Tables mode: columns left out. */
+  /** Columns left out. */
   excluded?: string[];
+  /** The table is someone else's: if it is gone, exports stop instead of creating it. */
+  expectExisting?: boolean;
   /** Older saved settings only; no longer used. */
   formats?: Record<string, string>;
 };
@@ -204,8 +211,8 @@ const normalizeName = (v: string) => v.replace(/[^A-Za-z0-9]/g, '').toLowerCase(
 
 /**
  * Starting settings for a source, named like ABBYY's automatic tables: after the main table and the schema part.
- * Every column is listed with a blank name: in Create Tables mode blank means the field's own name (shown as the placeholder),
- * in Existing Tables mode it means not mapped until a column is chosen.
+ * Every column is listed with a blank name: for a table Bold IDP creates or manages blank means the field's own name (shown as the
+ * placeholder); for someone else's table it means not written until a column is chosen.
  */
 export function defaultChildTable(cfg: Record<string, string>, source: ChildSourceRef): ChildTableSetting {
   return {
@@ -216,15 +223,16 @@ export function defaultChildTable(cfg: Record<string, string>, source: ChildSour
 }
 
 /**
- * The columns a child table writes: in Create Tables mode a blank name is the field name made safe (as the server does) and an
- * excluded column is left out; in Existing Tables mode only mapped columns are written.
+ * The columns a child table writes. An excluded column is left out. A blank name is the field name made safe (as the server does),
+ * which only a table Bold IDP creates or manages receives; with `chosenOnly` (someone else's table) a blank column is not written.
  */
-export function childColumnNames(setting: ChildTableSetting, create: boolean): Record<string, string> {
+export function childColumnNames(setting: ChildTableSetting, chosenOnly = false): Record<string, string> {
   const map = setting.columnMap ?? {};
-  if (!create) return Object.fromEntries(Object.entries(map).map(([k, v]) => [k, (v ?? '').trim()]).filter(([, v]) => v));
   const skip = new Set((setting.excluded ?? []).map((e) => e.toLowerCase()));
-  const used = new Set<string>();
-  return Object.fromEntries(Object.entries(map).filter(([k]) => !skip.has(k.toLowerCase())).map(([k, v]) => [k, uniqueColumnName((v ?? '').trim() || k, used)]));
+  const kept = Object.entries(map).filter(([k]) => !skip.has(k.toLowerCase()));
+  if (chosenOnly) return Object.fromEntries(kept.map(([k, v]) => [k, (v ?? '').trim()]).filter(([, v]) => v));
+  const used = new Set([(setting.keyColumn ?? '').trim(), ...kept.map(([, v]) => (v ?? '').trim())].filter(Boolean).map((v) => v.toLowerCase()));
+  return Object.fromEntries(kept.map(([k, v]) => [k, (v ?? '').trim() || uniqueColumnName(k, used)]));
 }
 
 /** Child-table settings for every source of the schema: stored settings where they exist, otherwise the defaults. */
@@ -243,7 +251,6 @@ export function setChildTable(cfg: Record<string, string>, source: string, patch
 /** Returns a message when a child table that will be written is incomplete or unsafe. */
 export function validateChildTables(cfg: Record<string, string>): string | null {
   const tables = new Set<string>();
-  const create = cfg.mode !== 'existing';
   for (const [source, setting] of Object.entries(readChildTables(cfg))) {
     const table = (setting.table ?? '').trim();
     if (!table) continue;
@@ -251,13 +258,14 @@ export function validateChildTables(cfg: Record<string, string>): string | null 
     if (table.toLowerCase() === (cfg.table ?? '').trim().toLowerCase() || tables.has(table.toLowerCase())) return `${source}: use a table name of its own.`;
     tables.add(table.toLowerCase());
     if (!isIdentifier((setting.keyColumn ?? '').trim())) return `${source}: enter a valid key column.`;
-    const typed = Object.values(setting.columnMap ?? {}).map((c) => (c ?? '').trim()).filter(Boolean);
+    const skip = new Set((setting.excluded ?? []).map((e) => e.toLowerCase()));
+    const typed = Object.entries(setting.columnMap ?? {}).filter(([k]) => !skip.has(k.toLowerCase())).map(([, c]) => (c ?? '').trim()).filter(Boolean);
     if (typed.some((c) => !isIdentifier(c))) return `${source}: column names can use letters, numbers and underscores only.`;
+    const reserved = [...typed, (setting.keyColumn ?? '').trim()].find((c) => RESERVED.includes(c.toLowerCase()));
+    if (reserved) return `${source}: ${reserved} is a column Bold IDP keeps for itself; choose another name.`;
     if (new Set(typed.map((c) => c.toLowerCase())).size !== typed.length) return `${source}: each column name, including the key and item number columns, must be different.`;
-    const columns = Object.values(childColumnNames(setting, create));
-    if (columns.length === 0) return create
-      ? `${source}: include at least one column, or clear the table name to skip it.`
-      : `${source}: map at least one field to a column, or clear the table name to skip it.`;
+    const columns = Object.values(childColumnNames(setting));
+    if (columns.length === 0) return `${source}: include at least one column, or clear the table name to skip it.`;
     if (columns.some((c) => !isIdentifier(c))) return `${source}: column names can use letters, numbers and underscores only.`;
     const item = (setting.itemColumn ?? '').trim();
     if (item && !isIdentifier(item)) return `${source}: the item number column can use letters, numbers and underscores only.`;

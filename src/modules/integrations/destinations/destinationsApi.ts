@@ -35,3 +35,10 @@ export const fetchPreviewDocuments = () =>
   requestJson<unknown>(`${BASE}/preview-documents`).then((r) => unwrap<PreviewDocument[]>(r));
 export const fetchPreviewDocument = (documentId: string) =>
   requestJson<unknown>(`${BASE}/preview-documents/${documentId}`).then((r) => unwrap<PreviewDocumentFields>(r));
+
+/** One schema's main and child tables: whether each exists, whether Bold IDP manages it, and its columns. */
+export const inspectTables = (cfg: Record<string, string>, schemaName: string) =>
+  requestJson<unknown>(`${BASE}/database/inspect`, {
+    method: 'POST',
+    body: JSON.stringify({ destinationType: 'SqlDatabase', configurationJson: JSON.stringify(cfg), schemaName }),
+  }).then((r) => unwrap<import('./databaseTables').DatabaseInspection>(r));

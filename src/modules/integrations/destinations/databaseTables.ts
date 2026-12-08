@@ -1,0 +1,197 @@
+import { readChildTables, readMappings, uniqueColumnName } from './destinationConfig';
+
+/** A column as a delivery needs to know it (server: DatabaseColumnInfo). */
+export interface DatabaseColumnInfo { name: string; type: string; isPrimaryKey: boolean; nullable: boolean; hasDefault: boolean; generated: boolean; required: boolean }
+/** Whether a table exists and whether Bold IDP created (or was allowed to manage) it. */
+export interface DatabaseTableInfo { table: string; exists: boolean; managed: boolean; columns: DatabaseColumnInfo[] }
+/** One schema's main table and child tables (keyed by schema path). */
+export interface DatabaseInspection { main: DatabaseTableInfo; children: Record<string, DatabaseTableInfo> }
+
+/** A structure change the user confirmed; the server applies it when the destination is saved. */
+export type DatabaseSchemaChange =
+  | { kind: 'manage'; table: string }
+  | { kind: 'renameTable'; table: string; from: string; to: string }
+  | { kind: 'renameColumn'; table: string; from: string; to: string };
+
+/** Columns Bold IDP adds to the tables it manages: the document a row came from, and a child row's position. */
+export const RESERVED_COLUMNS = ['IdpDocumentId', 'IdpRowNumber'];
+export const isReservedColumn = (name: string) => RESERVED_COLUMNS.some((r) => r.toLowerCase() === name.trim().toLowerCase());
+
+/**
+ * new: not there yet, created on the first export. managed: Bold IDP created it or was allowed to manage it. existing: someone else's
+ * table, written only in the chosen columns and never altered. unknown: not checked (no connection yet, or the check failed).
+ */
+export type TableState = 'unknown' | 'new' | 'managed' | 'existing';
+
+export function tableState(info: DatabaseTableInfo | null | undefined): TableState {
+  if (!info) return 'unknown';
+  if (!info.exists) return 'new';
+  return info.managed ? 'managed' : 'existing';
+}
+
+const same = (a: string | undefined, b: string | undefined) => (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
+export const hasColumn = (info: DatabaseTableInfo | null | undefined, name: string) => !!info?.columns.some((c) => same(c.name, name));
+export const columnOf = (info: DatabaseTableInfo | null | undefined, name: string) => info?.columns.find((c) => same(c.name, name));
+
+/** The name a table had before the pending renames: what the database still calls it. */
+export function originalTableName(pending: DatabaseSchemaChange[], name: string): string {
+  const rename = pending.find((c) => c.kind === 'renameTable' && same(c.to, name));
+  return rename && rename.kind === 'renameTable' ? rename.from : name;
+}
+
+/** A table as it will be once the pending changes are applied: renamed, its columns renamed, managed. */
+export function withPending(info: DatabaseTableInfo, shownName: string, pending: DatabaseSchemaChange[]): DatabaseTableInfo {
+  let managed = info.managed;
+  let columns = info.columns;
+  for (const c of pending) {
+    if (!same(c.table, shownName)) continue;
+    if (c.kind === 'manage' && info.exists) managed = true;
+    if (c.kind === 'renameColumn') columns = columns.map((col) => (same(col.name, c.from) ? { ...col, name: c.to } : col));
+  }
+  return { ...info, table: shownName, managed, columns };
+}
+
+/** Adds "let Bold IDP manage this table" once. */
+export function addManage(pending: DatabaseSchemaChange[], table: string): DatabaseSchemaChange[] {
+  return pending.some((c) => c.kind === 'manage' && same(c.table, table)) ? pending : [...pending, { kind: 'manage', table }];
+}
+
+/** Adds a column rename. A rename of a column that is itself a pending rename is merged into it; renaming back removes it. */
+export function addRenameColumn(pending: DatabaseSchemaChange[], table: string, from: string, to: string): DatabaseSchemaChange[] {
+  const earlier = pending.find((c) => c.kind === 'renameColumn' && same(c.table, table) && same(c.to, from));
+  if (earlier && earlier.kind === 'renameColumn') {
+    const rest = pending.filter((c) => c !== earlier);
+    return same(earlier.from, to) ? rest : [...rest, { ...earlier, to }];
+  }
+  return [...pending, { kind: 'renameColumn', table, from, to }];
+}
+
+/** Adds a table rename and moves the table's other pending changes to its new name (they name the table after its rename). */
+export function addRenameTable(pending: DatabaseSchemaChange[], from: string, to: string): DatabaseSchemaChange[] {
+  const moved = pending.map((c) => (c.kind !== 'renameTable' && same(c.table, from) ? { ...c, table: to } : c));
+  const earlier = moved.find((c) => c.kind === 'renameTable' && same(c.to, from));
+  if (earlier && earlier.kind === 'renameTable') {
+    const rest = moved.filter((c) => c !== earlier);
+    return same(earlier.from, to) ? rest : [...rest, { ...earlier, to, table: earlier.from }];
+  }
+  return [...moved, { kind: 'renameTable', table: from, from, to }];
+}
+
+export function describeChange(c: DatabaseSchemaChange): string {
+  if (c.kind === 'manage') return `Let Bold IDP manage table ${c.table}`;
+  if (c.kind === 'renameTable') return `Rename table ${c.from} to ${c.to}`;
+  return `Rename column ${c.from} to ${c.to} in ${c.table}`;
+}
+
+const parse = <T,>(raw: string | undefined, fallback: T): T => { try { return raw ? JSON.parse(raw) as T : fallback; } catch { return fallback; } };
+
+/**
+ * Older settings had two sections: "Create tables automatically" (mode "create", names in columnNames) and "Use existing tables"
+ * (mode "existing", names in columnMap, no excluded fields). One section keeps names in columnMap and remembers a table mapped as
+ * someone else's with expectExisting. An existing-tables mapping converts at once. A create-tables mapping keeps its mode until its
+ * table has been checked (see resolveLegacyCreate), so the server keeps treating its table as its own in the meantime.
+ */
+export function normalizeDatabaseConfig(cfg: Record<string, string>): Record<string, string> {
+  const next = { ...cfg };
+  delete next.addMissingColumns;
+  delete next.mode;
+  delete next.columnNames;
+  const mappings = readMappings(cfg);
+  for (const [schema, entry] of Object.entries(mappings)) {
+    const e = { ...entry };
+    delete e.addMissingColumns;
+    if (e.mode === 'existing') {
+      e.expectExisting = 'true';
+      e.excludedFields = '[]';
+      const children = readChildTables(e);
+      for (const key of Object.keys(children)) children[key] = { ...children[key], expectExisting: true, excluded: [] };
+      if (Object.keys(children).length > 0) e.childTables = JSON.stringify(children);
+      delete e.mode;
+      delete e.columnNames;
+    } else if (e.mode === 'create') {
+      e.columnMap = e.columnNames || '{}';
+    } else {
+      delete e.mode;
+      delete e.columnNames;
+    }
+    mappings[schema] = e;
+  }
+  if (cfg.schemaMappings !== undefined) next.schemaMappings = JSON.stringify(mappings);
+  return next;
+}
+
+/**
+ * After the table of an older create-tables mapping is checked: it becomes a one-section mapping. Its tables that exist without
+ * the Bold IDP marker were created by that older setting, so they are handed to Bold IDP (applied on save).
+ */
+export function resolveLegacyCreate(entry: Record<string, string>, inspection: DatabaseInspection): { entry: Record<string, string>; manage: string[] } {
+  const e = { ...entry };
+  delete e.mode;
+  delete e.columnNames;
+  const manage: string[] = [];
+  if (inspection.main.exists && !inspection.main.managed) manage.push(inspection.main.table);
+  for (const info of Object.values(inspection.children)) if (info.exists && !info.managed) manage.push(info.table);
+  return { entry: e, manage };
+}
+
+/** Before saving: a create-tables mapping that was never checked still keeps its names where the server reads them. */
+export function prepareDatabaseConfigForSave(cfg: Record<string, string>): Record<string, string> {
+  const mappings = readMappings(cfg);
+  for (const [schema, entry] of Object.entries(mappings)) {
+    if (entry.mode === 'create') mappings[schema] = { ...entry, columnNames: entry.columnMap || '{}' };
+  }
+  return cfg.schemaMappings === undefined ? cfg : { ...cfg, schemaMappings: JSON.stringify(mappings) };
+}
+
+/**
+ * The column each field is written to. A chosen column wins. A field with no chosen column is written to its own name made safe
+ * when Bold IDP creates or manages the table, and not at all to someone else's table. Excluded fields get nothing.
+ */
+export function writtenColumns(fields: string[], chosen: Record<string, string>, excluded: string[], state: TableState): Record<string, string> {
+  const norm = (v: string) => v.replace(/[^A-Za-z0-9]/g, '').toLowerCase();
+  const skip = new Set(excluded.map(norm));
+  const byField = new Map(Object.entries(chosen).filter(([, v]) => v?.trim()).map(([k, v]) => [norm(k), v.trim()]));
+  const used = new Set([...byField.values()].map((v) => v.toLowerCase()));
+  const result: Record<string, string> = {};
+  for (const f of fields) {
+    if (skip.has(norm(f))) continue;
+    const column = byField.get(norm(f));
+    if (column) result[f] = column;
+    else if (state !== 'existing') result[f] = uniqueColumnName(f, used);
+  }
+  return result;
+}
+
+export interface TableWarnings {
+  /** Columns that must have a value but get none: every export fails. */
+  required: string[];
+  /** Chosen columns the table does not have (someone else's table: it is not changed). */
+  missing: string[];
+  /** Chosen columns the database fills itself. */
+  generated: string[];
+}
+
+/** What would make exports to someone else's table fail. A table Bold IDP manages adds missing columns, so it has none of these. */
+export function tableWarnings(info: DatabaseTableInfo | null | undefined, written: string[]): TableWarnings {
+  const none = { required: [], missing: [], generated: [] };
+  if (!info || !info.exists || info.managed) return none;
+  const set = new Set(written.map((w) => w.toLowerCase()));
+  return {
+    required: info.columns.filter((c) => c.required && !set.has(c.name.toLowerCase())).map((c) => c.name),
+    missing: written.filter((w) => !hasColumn(info, w)),
+    generated: written.filter((w) => columnOf(info, w)?.generated),
+  };
+}
+
+/** Fields whose names match a column of the table, ignoring case and punctuation: a starting point for someone else's table. */
+export function matchColumnsByName(fields: string[], info: DatabaseTableInfo, chosen: Record<string, string>): Record<string, string> {
+  const norm = (v: string) => v.replace(/[^A-Za-z0-9]/g, '').toLowerCase();
+  const taken = new Set(Object.values(chosen).filter(Boolean).map((v) => v.toLowerCase()));
+  const next = { ...chosen };
+  for (const f of fields) {
+    if (next[f]?.trim()) continue;
+    const column = info.columns.find((c) => !c.generated && norm(c.name) === norm(f) && !taken.has(c.name.toLowerCase()));
+    if (column) { next[f] = column.name; taken.add(column.name.toLowerCase()); }
+  }
+  return next;
+}

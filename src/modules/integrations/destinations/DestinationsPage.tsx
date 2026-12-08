@@ -5,6 +5,7 @@ import { IntegrationsTabs } from '../IntegrationsTabs';
 import { useIntegrationDestinations, type IntegrationDestination } from '../hooks/useIntegrationDestinations';
 import { DestinationWizard } from './DestinationWizard';
 import { KIND_TO_API, kindFromApi, type DestinationKind } from './destinationConfig';
+import type { DatabaseSchemaChange } from './databaseTables';
 
 const KINDS: DestinationKind[] = ['REST API', 'Database', 'SFTP'];
 
@@ -18,10 +19,13 @@ export function DestinationsPage() {
 
   const items = destinations.filter((d) => kindFromApi(d.destinationType));
 
-  const save = async (name: string, cfg: Record<string, string>) => {
+  const save = async (name: string, cfg: Record<string, string>, databaseChanges?: DatabaseSchemaChange[]) => {
     if (!wizard) return;
     const { destinationType, authMethod } = KIND_TO_API[wizard.kind];
-    const body = { name, destinationType, authMethod, credentialRef: 'EnvironmentVariable', credentialPath: cfg.secret ?? '', configurationJson: JSON.stringify(cfg), deliveryMode: 'OnApproval' };
+    const body = {
+      name, destinationType, authMethod, credentialRef: 'EnvironmentVariable', credentialPath: cfg.secret ?? '', configurationJson: JSON.stringify(cfg), deliveryMode: 'OnApproval',
+      ...(databaseChanges && databaseChanges.length > 0 ? { databaseChanges } : {}),
+    };
     if (wizard.dest) await updateDestination(wizard.dest.id, { ...body, version: wizard.dest.version });
     else await createDestination(body);
     setWizard(null);

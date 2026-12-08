@@ -36,6 +36,8 @@ export interface CreateDestinationRequest {
   deliveryMode: string;
   notes?: string;
   isEnabled?: boolean;
+  /** Database: structure changes confirmed in the wizard, applied by the server before the destination is saved. */
+  databaseChanges?: import('../destinations/databaseTables').DatabaseSchemaChange[];
 }
 
 export interface UseIntegrationDestinationsReturn {

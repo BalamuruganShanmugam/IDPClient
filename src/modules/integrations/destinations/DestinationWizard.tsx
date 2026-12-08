@@ -1,11 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { DatabaseMapping } from './DatabaseMapping';
 import { FieldMapping } from './FieldMapping';
 import { usePreviewDocument } from './usePreviewDocument';
 import { useSchemaOptions } from '../hooks/useSchemaOptions';
 import { useEnvironmentVariables } from '../environment/useEnvironmentVariables';
-import { discoverColumns, sendSampleToDestination, testUnsavedDestination, type DiscoveredColumn } from './destinationsApi';
-import { KIND_TO_API, SAMPLE_FIELDS, defaultsFor, mappingView, readMappings, setMappingKey, sampleFileName, validate, type DestinationKind } from './destinationConfig';
+import { inspectTables, sendSampleToDestination, testUnsavedDestination } from './destinationsApi';
+import { KIND_TO_API, SAMPLE_FIELDS, defaultsFor, mappingView, readChildTables, readMappings, setChildTable, setMappingKey, sampleFileName, validate, type DestinationKind } from './destinationConfig';
+import {
+  addManage, normalizeDatabaseConfig, originalTableName, prepareDatabaseConfigForSave, resolveLegacyCreate, tableState, withPending,
+  type DatabaseInspection, type DatabaseSchemaChange,
+} from './databaseTables';
 import { applyFieldMapping, fieldRulesFor, renderPayload, samplePayloadFromTree, setFieldRule, validateFieldRules, type FieldRule, type JsonObject } from './payloadMapping';
 
 type StepId = 'connection' | 'format' | 'mapping' | 'preview' | 'dbMapping';
@@ -20,34 +24,112 @@ interface Props {
   initialName?: string;
   initialConfig?: Record<string, string>;
   onCancel: () => void;
-  onSave: (name: string, cfg: Record<string, string>) => Promise<void>;
+  /** Database: `changes` are structure changes the user confirmed (manage a table, renames), applied by the server on save. */
+  onSave: (name: string, cfg: Record<string, string>, changes?: DatabaseSchemaChange[]) => Promise<void>;
 }
 
 export function DestinationWizard({ kind, initialName = '', initialConfig, onCancel, onSave }: Props) {
   const [name, setName] = useState(initialName);
-  const [cfg, setCfg] = useState<Record<string, string>>({ ...defaultsFor(kind), ...initialConfig });
+  // Database settings from the older two-section editor are converted to the one-section form (see normalizeDatabaseConfig).
+  const [cfg, setCfg] = useState<Record<string, string>>(() => {
+    const start = { ...defaultsFor(kind), ...initialConfig };
+    return kind === 'Database' ? normalizeDatabaseConfig(start) : start;
+  });
   const [step, setStep] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [info, setInfo] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string; detail: string } | null>(null);
-  const [columns, setColumns] = useState<DiscoveredColumn[]>([]);
+  const [pending, setPending] = useState<DatabaseSchemaChange[]>([]);
+  const [rawInspection, setRawInspection] = useState<{ schema: string; data: DatabaseInspection } | null>(null);
+  const [inspecting, setInspecting] = useState(false);
+  const [inspectError, setInspectError] = useState<string | null>(null);
   const vars = useEnvironmentVariables().data ?? [];
   const [activeSchema, setActiveSchema] = useState('');
   const schemas = useSchemaOptions(activeSchema);
   const steps = STEPS[kind];
   const stepId = steps[step]?.id ?? 'connection';
   const schema = activeSchema || schemas.names[0] || '';
-  const preview = usePreviewDocument(kind === 'Database' ? undefined : schema);
+  const preview = usePreviewDocument(schema);
   const mcfg = kind === 'Database' && schema ? mappingView(cfg, schema) : cfg;
   const mset = (k: string, v: string) => { if (kind === 'Database' && schema) setCfg((c) => ({ ...c, schemaMappings: setMappingKey(c, schema, k, v) })); else set(k, v); };
-  const effective = mcfg;
   // Show-what-you-save: the first time a schema is opened, its default table settings are stored so delivery matches the screen.
   useEffect(() => {
-    if (kind === 'Database' && schema && !readMappings(cfg)[schema]) setCfg((c) => ({ ...c, schemaMappings: setMappingKey(c, schema, 'mode', 'create') }));
+    if (kind === 'Database' && schema && !readMappings(cfg)[schema]) setCfg((c) => ({ ...c, schemaMappings: setMappingKey(c, schema, 'table', mappingView(c, schema).table) }));
   }, [kind, schema, cfg]);
   const set = (k: string, v: string) => setCfg((c) => ({ ...c, [k]: v }));
+
+  // Database: the state of this schema's tables (exists, managed by Bold IDP, columns), read under the names the database still has.
+  const connectionReady = kind === 'Database' && !!cfg.server?.trim() && !!cfg.database?.trim();
+  const childNames = kind === 'Database' ? Object.entries(readChildTables(mcfg)).map(([source, c]) => `${source}=${(c.table ?? '').trim()}`).join('|') : '';
+  const inspectNow = useCallback(async () => {
+    if (!connectionReady || !schema) return;
+    const view = mappingView(cfg, schema);
+    const children = Object.fromEntries(Object.entries(readChildTables(view)).map(([source, c]) => [source, { ...c, table: originalTableName(pending, (c.table ?? '').trim()) }]));
+    const asStored = { ...readMappings(cfg)[schema], table: originalTableName(pending, (view.table ?? '').trim()), childTables: JSON.stringify(children) };
+    setInspecting(true);
+    try {
+      const data = await inspectTables({ ...cfg, schemaMappings: JSON.stringify({ ...readMappings(cfg), [schema]: asStored }) }, schema);
+      setRawInspection({ schema, data });
+      setInspectError(null);
+    } catch (e) {
+      setRawInspection(null);
+      setInspectError(e instanceof Error ? e.message : 'Could not read the table.');
+    } finally {
+      setInspecting(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connectionReady, schema, cfg.server, cfg.database, cfg.schema, cfg.dbType, cfg.user, cfg.secret, cfg.authMode, cfg.trustServerCertificate, mcfg.table, childNames, pending]);
+  useEffect(() => {
+    if (stepId !== 'dbMapping' || !connectionReady || !(mcfg.table ?? '').trim()) return undefined;
+    const timer = window.setTimeout(() => { void inspectNow(); }, 600);
+    return () => window.clearTimeout(timer);
+  }, [stepId, connectionReady, mcfg.table, inspectNow]);
+
+  // The checked tables as they will be after the pending changes. A table whose name changed since the check is "not checked".
+  let inspection: DatabaseInspection | null = null;
+  if (kind === 'Database' && rawInspection && rawInspection.schema === schema) {
+    const mainName = (mcfg.table ?? '').trim();
+    const raw = rawInspection.data;
+    const fresh = (rawName: string, shown: string) => rawName.toLowerCase() === originalTableName(pending, shown).toLowerCase();
+    const children: DatabaseInspection['children'] = {};
+    for (const [source, setting] of Object.entries(readChildTables(mcfg))) {
+      const info = raw.children[source];
+      const shown = (setting.table ?? '').trim();
+      if (info && shown && fresh(info.table, shown)) children[source] = withPending(info, shown, pending);
+    }
+    inspection = fresh(raw.main.table, mainName)
+      ? { main: withPending(raw.main, mainName, pending), children }
+      : { main: null as unknown as DatabaseInspection['main'], children };
+    if (!inspection.main) inspection = null;
+  }
+
+  // An older "Create tables automatically" mapping: once its tables are checked it becomes a one-section mapping, and its tables
+  // that exist without the Bold IDP marker (made by that older setting) are handed to Bold IDP on save.
+  useEffect(() => {
+    if (kind !== 'Database' || !schema || !rawInspection || rawInspection.schema !== schema) return;
+    const entry = readMappings(cfg)[schema];
+    if (entry?.mode !== 'create') return;
+    const { entry: next, manage } = resolveLegacyCreate(entry, rawInspection.data);
+    setCfg((c) => ({ ...c, schemaMappings: JSON.stringify({ ...readMappings(c), [schema]: next }) }));
+    if (manage.length > 0) setPending((p) => manage.reduce(addManage, p));
+  }, [kind, schema, rawInspection, cfg]);
+
+  // Remember which tables are someone else's: if one is gone later, exports stop instead of creating it.
+  useEffect(() => {
+    if (kind !== 'Database' || !schema || !inspection) return;
+    const mainState = tableState(inspection.main);
+    const wantMain = mainState === 'existing' ? 'true' : '';
+    if ((mcfg.expectExisting ?? '') !== wantMain) mset('expectExisting', wantMain);
+    let childTables = mcfg.childTables ?? '{}';
+    for (const [source, info] of Object.entries(inspection.children)) {
+      const want = tableState(info) === 'existing';
+      const current = readChildTables({ childTables })[source];
+      if (current && !!current.expectExisting !== want) childTables = setChildTable({ childTables }, source, { expectExisting: want || undefined });
+    }
+    if (childTables !== mcfg.childTables) mset('childTables', childTables);
+  });
 
   // REST and SFTP: field mapping per document schema, and the payload the preview and the sample both use.
   const payloadKind = kind !== 'Database';
@@ -77,7 +159,10 @@ export function DestinationWizard({ kind, initialName = '', initialConfig, onCan
     const problem = validate(kind, name, cfg) ?? mappingProblem;
     if (problem) { setError(problem); return; }
     setSaving(true);
-    try { await onSave(name.trim(), cfg); } catch (e) { setError(e instanceof Error ? e.message : 'Save failed.'); setSaving(false); }
+    try {
+      if (kind === 'Database') await onSave(name.trim(), prepareDatabaseConfigForSave(cfg), pending);
+      else await onSave(name.trim(), cfg);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Save failed.'); setSaving(false); }
   };
 
   const run = async (action: () => Promise<string>) => {
@@ -92,14 +177,8 @@ export function DestinationWizard({ kind, initialName = '', initialConfig, onCan
     return r.message ?? 'Done.';
   };
   const testNow = () => run(async () => outcome(await testUnsavedDestination(apiType, cfg)));
-  const sampleNow = () => run(async () => outcome(await (payloadKind
-    ? sendSampleToDestination(apiType, cfg, { samplePayload: basePayload, schemaName: schema })
-    : sendSampleToDestination(apiType, effective))));
-  const discoverNow = () => run(async () => {
-    const found = await discoverColumns(effective);
-    setColumns(found);
-    return found.length ? `Found ${found.length} column(s).` : 'No columns found. Check the schema and table name.';
-  });
+  // Database: a test write of the previewed document through this schema's mapping, rolled back by the server.
+  const sampleNow = () => run(async () => outcome(await sendSampleToDestination(apiType, cfg, { samplePayload: basePayload, schemaName: schema })));
 
   const secretPicker = (id: string, label: string) => (
     <div className="f">
@@ -266,23 +345,26 @@ export function DestinationWizard({ kind, initialName = '', initialConfig, onCan
     body = (
       <>
         <div className="card" style={{ marginBottom: 12, background: 'var(--bg)' }}>
-          <div style={{ display: 'flex', gap: 20, alignItems: 'center' }}>
-            <label className="tog"><input type="radio" name="dw-mode" checked={mcfg.mode === 'create'} onChange={() => mset('mode', 'create')} /> <b>Create Tables Automatically</b></label>
-            <label className="tog"><input type="radio" name="dw-mode" checked={mcfg.mode === 'existing'} onChange={() => mset('mode', 'existing')} /> <b>Use Existing Tables (Set Up Field Mapping)</b></label>
-          </div>
-          <div className="grid c2" style={{ marginTop: 10 }}>
+          <div className="grid c2">
             <div className="f"><label htmlFor="dw-docschema">Document Schema</label>
               <select id="dw-docschema" value={schema} onChange={(e) => setActiveSchema(e.target.value)}>
                 {schemas.names.length === 0 && <option value="">No schemas found</option>}
                 {schemas.names.map((n) => <option key={n} value={n}>{n}</option>)}
               </select>
               <span className="note">Each document schema has its own table. They all use this one connection.</span></div>
-            <div className="f"><label htmlFor="dw-table">Table Name *</label>
-              <input id="dw-table" type="text" className="mono" value={mcfg.table ?? ''} onChange={(e) => mset('table', e.target.value)} /></div>
+            {previewPicker}
+          </div>
+          <DatabaseMapping key={schema} fields={schemas.fields} childSources={schemas.childSources} cfg={mcfg} set={mset}
+            inspection={inspection} inspecting={inspecting} inspectError={connectionReady ? inspectError : null}
+            onInspect={connectionReady ? () => { void inspectNow(); } : undefined}
+            pending={pending} onPending={setPending}
+            checkTable={connectionReady ? async (table) => (await inspectTables({ ...cfg, schemaMappings: JSON.stringify({ ...readMappings(cfg), [schema]: { ...readMappings(cfg)[schema], table, childTables: '{}' } }) }, schema)).main : undefined} />
+          <div className="bar" style={{ marginTop: 12 }}>
+            <span className="note">Test write: runs a real export of the document above and undoes it, so nothing is saved.{pending.length > 0 ? ' Save first to include the changes listed above.' : ''}</span>
+            <span className="sp1" />
+            <button type="button" className="btn sm" disabled={busy || !connectionReady} onClick={() => { void sampleNow(); }}>Test write</button>
           </div>
         </div>
-        <DatabaseMapping key={schema} fields={schemas.fields} childSources={schemas.childSources} cfg={mcfg} set={mset} columns={columns} busy={busy} onDiscover={() => { void discoverNow(); }}
-          onDiscoverTable={(table) => discoverColumns({ ...effective, table })} />
       </>
     );
   } else if (stepId === 'format') {

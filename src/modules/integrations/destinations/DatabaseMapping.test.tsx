@@ -1,91 +1,247 @@
 import { useState } from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DatabaseMapping } from './DatabaseMapping';
-import { defaultsFor, effectiveColumnNames, mappingView, setMappingKey, readMappings, uniqueColumnName, validate, validateColumnNames } from './destinationConfig';
+import { defaultsFor, effectiveColumnNames, mappingView, readMappings, setMappingKey, uniqueColumnName, validate, validateColumnNames } from './destinationConfig';
+import {
+  addManage, addRenameColumn, addRenameTable, matchColumnsByName, normalizeDatabaseConfig, originalTableName, prepareDatabaseConfigForSave,
+  resolveLegacyCreate, tableState, tableWarnings, withPending, writtenColumns,
+  type DatabaseColumnInfo, type DatabaseInspection, type DatabaseSchemaChange, type DatabaseTableInfo,
+} from './databaseTables';
 
-function Harness({ mode }: { mode: 'create' | 'existing' }) {
-  const [cfg, setCfg] = useState<Record<string, string>>({ ...defaultsFor('Database'), mode });
+const col = (name: string, extra: Partial<DatabaseColumnInfo> = {}): DatabaseColumnInfo =>
+  ({ name, type: 'nvarchar', isPrimaryKey: false, nullable: true, hasDefault: false, generated: false, required: false, ...extra });
+const table = (name: string, managed: boolean, columns: DatabaseColumnInfo[], exists = true): DatabaseTableInfo => ({ table: name, exists, managed, columns });
+const inspect = (main: DatabaseTableInfo): DatabaseInspection => ({ main, children: {} });
+
+function Harness({ inspection = null, initial = {}, checkTable }: { inspection?: DatabaseInspection | null; initial?: Record<string, string>; checkTable?: (t: string) => Promise<DatabaseTableInfo> }) {
+  const [cfg, setCfg] = useState<Record<string, string>>({ ...defaultsFor('Database'), table: 'Invoices', ...initial });
+  const [pending, setPending] = useState<DatabaseSchemaChange[]>([]);
   return (
     <>
-      <DatabaseMapping fields={[]} cfg={cfg} set={(k, v) => setCfg((p) => ({ ...p, [k]: v }))} columns={[]} busy={false} onDiscover={() => undefined} />
+      <DatabaseMapping fields={[]} cfg={cfg} set={(k, v) => setCfg((p) => ({ ...p, [k]: v }))} inspection={inspection} pending={pending} onPending={setPending} checkTable={checkTable} onInspect={() => undefined} />
       <output data-testid="cfg">{JSON.stringify(cfg)}</output>
+      <output data-testid="pending">{JSON.stringify(pending)}</output>
     </>
   );
 }
 const cfgOf = () => JSON.parse(screen.getByTestId('cfg').textContent ?? '{}') as Record<string, string>;
+const pendingOf = () => JSON.parse(screen.getByTestId('pending').textContent ?? '[]') as DatabaseSchemaChange[];
+const chosenOf = () => JSON.parse(cfgOf().columnMap || '{}') as Record<string, string>;
 
-describe('DatabaseMapping', () => {
-  it('shows a hint before discovery and lets the user add a column by hand', async () => {
-    render(<Harness mode="existing" />);
-    expect(screen.getByText(/Click Auto Column Discovery/)).toBeInTheDocument();
-    await userEvent.type(screen.getByLabelText('New column name'), 'Vendor');
-    await userEvent.click(screen.getByRole('button', { name: '+ Add Column' }));
-    await userEvent.selectOptions(screen.getByLabelText('Field for Vendor'), 'vendorName');
-    expect(JSON.parse(cfgOf().columnMap)).toEqual({ vendorName: 'Vendor' });
-    // Values are written by their schema type: there is no format to choose.
-    expect(screen.queryByLabelText('Format for Vendor')).toBeNull();
-  });
+const MANAGED = inspect(table('Invoices', true, [col('invoiceNumber'), col('vendorName'), col('totalAmount'), col('IdpDocumentId')]));
+const ERP = inspect(table('Invoices', false, [
+  col('id', { generated: true, isPrimaryKey: true }), col('inv_no', { required: true, nullable: false }), col('supplier'),
+  col('company_code', { required: true, nullable: false }), col('created_at', { nullable: false, hasDefault: true }),
+]));
 
-  it('rejects an unsafe column name', async () => {
-    render(<Harness mode="existing" />);
-    await userEvent.type(screen.getByLabelText('New column name'), 'a;DROP');
-    await userEvent.click(screen.getByRole('button', { name: '+ Add Column' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('letters, numbers and underscores');
-  });
-
-  it('shows the new table columns and no separate line items table', () => {
-    render(<Harness mode="create" />);
-    expect(screen.queryByText('Line Items Table')).toBeNull();
-    expect(cfgOf().lineItemsTable).toBeUndefined();
-    expect(screen.getByRole('table', { name: 'New table columns' })).toBeInTheDocument();
-    expect(screen.queryByLabelText(/Create missing columns automatically/)).toBeNull();
-  });
-
-  it('offers the auto-create option for an existing table', async () => {
-    render(<Harness mode="existing" />);
-    await userEvent.click(screen.getByLabelText(/Create missing columns automatically/));
-    expect(cfgOf().addMissingColumns).toBe('false');
-  });
-});
-
-describe('new table column names', () => {
-  it('uses the server rule for default names: unsafe characters become _, a leading digit gets F_, repeats get _2', () => {
-    const used = new Set<string>();
-    expect(uniqueColumnName('Invoice Number', used)).toBe('Invoice_Number');
-    expect(uniqueColumnName('Amount (2)', used)).toBe('Amount_2');
-    expect(uniqueColumnName('Invoice-Number', used)).toBe('Invoice_Number_2');
-    expect(uniqueColumnName('1st', used)).toBe('F_1st');
-    expect(effectiveColumnNames(['invoiceNumber', 'vendorName'], { vendorName: 'invoiceNumber' })).toEqual({ invoiceNumber: 'invoiceNumber', vendorName: 'invoiceNumber_2' });
-  });
-
-  it('shows the default name as the placeholder (no suggested column) and lets the user override it', async () => {
-    render(<Harness mode="create" />);
-    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Include', 'Extracted Field', 'Column Name']);
-    const input = screen.getByLabelText('Column name for invoiceNumber') as HTMLInputElement;
-    expect(input.value).toBe('');
+describe('DatabaseMapping: one section for every table', () => {
+  it('a new table: shows the default names, and a typed name is the chosen column', async () => {
+    render(<Harness inspection={inspect(table('Invoices', false, [], false))} />);
+    expect(screen.getByText('New table')).toBeInTheDocument();
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Include', 'Extracted Field', 'Column', 'Note']);
+    const input = screen.getByLabelText('Column for invoiceNumber') as HTMLInputElement;
     expect(input.placeholder).toBe('invoiceNumber');
     await userEvent.type(input, 'INV_NO');
-    expect(JSON.parse(cfgOf().columnNames).invoiceNumber).toBe('INV_NO');
+    expect(chosenOf().invoiceNumber).toBe('INV_NO');
   });
 
-  it('leaves out an unticked field; the other fields keep their default names', async () => {
-    render(<Harness mode="create" />);
+  it('not checked yet: behaves like a new table and says how to check it', () => {
+    render(<Harness />);
+    expect(screen.getByText('Not checked')).toBeInTheDocument();
+    expect((screen.getByLabelText('Column for vendorName') as HTMLInputElement).placeholder).toBe('vendorName');
+  });
+
+  it('leaves out an unticked field and needs at least one field', async () => {
+    render(<Harness />);
     await userEvent.click(screen.getByLabelText('Include invoiceNumber'));
     expect(JSON.parse(cfgOf().excludedFields)).toEqual(['invoiceNumber']);
-    expect(screen.getByLabelText('Column name for invoiceNumber')).toBeDisabled();
-    expect(effectiveColumnNames(['invoiceNumber', 'vendor name'], {}, ['invoiceNumber'])).toEqual({ 'vendor name': 'vendor_name' });
+    expect(screen.getByLabelText('Column for invoiceNumber')).toBeDisabled();
     await userEvent.click(screen.getByRole('button', { name: 'Exclude all' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Include at least one field');
     await userEvent.click(screen.getByRole('button', { name: 'Include all' }));
     expect(JSON.parse(cfgOf().excludedFields)).toEqual([]);
   });
 
-  it('rejects unsafe or repeated column names', () => {
-    expect(validateColumnNames({ ...defaultsFor('Database'), columnNames: '{"a":"x y"}' })).toMatch(/letters/);
-    expect(validateColumnNames({ ...defaultsFor('Database'), columnNames: '{"a":"X","b":"x"}' })).toMatch(/different/);
-    expect(validateColumnNames({ ...defaultsFor('Database'), columnNames: '{"a":"X"}' })).toBeNull();
+  it('a managed table: a new name for a column that holds data asks to rename it in the table', async () => {
+    render(<Harness inspection={MANAGED} />);
+    expect(screen.getByText('Managed by Bold IDP')).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Column for vendorName'), 'Supplier');
+    await userEvent.tab();
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog).toHaveTextContent('Column vendorName already holds data');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Rename the column (recommended)' }));
+    expect(pendingOf()).toEqual([{ kind: 'renameColumn', table: 'Invoices', from: 'vendorName', to: 'Supplier' }]);
+    expect(screen.getByLabelText('Changes applied on save')).toHaveTextContent('Rename column vendorName to Supplier in Invoices');
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(pendingOf()).toEqual([]);
+  });
+
+  it('a managed table: the user may write to a new column instead, or cancel the change', async () => {
+    render(<Harness inspection={MANAGED} />);
+    await userEvent.type(screen.getByLabelText('Column for vendorName'), 'Supplier');
+    await userEvent.tab();
+    await userEvent.click(screen.getByRole('button', { name: 'Use a new column' }));
+    expect(chosenOf().vendorName).toBe('Supplier');
+    expect(pendingOf()).toEqual([]);
+    expect(screen.getByLabelText('Column for vendorName').closest('tr')).toHaveTextContent('New column, added on the next export.');
+
+    await userEvent.clear(screen.getByLabelText('Column for totalAmount'));
+    await userEvent.type(screen.getByLabelText('Column for totalAmount'), 'Grand');
+    await userEvent.tab();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(chosenOf().totalAmount).toBeUndefined();
+  });
+
+  it('a managed table: choosing another existing column asks nothing', async () => {
+    render(<Harness inspection={MANAGED} />);
+    await userEvent.type(screen.getByLabelText('Column for vendorName'), 'totalAmount');
+    await userEvent.tab();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('turning off a field whose column holds data keeps the column and its values', async () => {
+    render(<Harness inspection={MANAGED} />);
+    await userEvent.click(screen.getByLabelText('Include vendorName'));
+    expect(screen.getByText('vendorName keeps its earlier values; new documents leave it empty.')).toBeInTheDocument();
+  });
+
+  it("someone else's table: only its columns can be chosen, and what would make exports fail is shown", async () => {
+    render(<Harness inspection={ERP} initial={{ expectExisting: 'true' }} />);
+    expect(screen.getByText('Existing table')).toBeInTheDocument();
+    const select = screen.getByLabelText('Column for invoiceNumber');
+    expect(within(select).getByRole('option', { name: /id \(nvarchar, PK, filled by the database\)/ })).toBeDisabled();
+    expect(screen.getAllByText('Not written.')).toHaveLength(7);
+    const alerts = () => screen.getAllByRole('alert').map((a) => a.textContent).join(' ');
+    expect(alerts()).toContain('Map at least one field to a column.');
+    expect(alerts()).toContain('inv_no, company_code need a value');
+
+    await userEvent.selectOptions(select, 'inv_no');
+    await userEvent.selectOptions(screen.getByLabelText('Column for vendorName'), 'company_code');
+    expect(chosenOf()).toEqual({ invoiceNumber: 'inv_no', vendorName: 'company_code' });
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    // Turning off a field written to a required column fails every export.
+    await userEvent.click(screen.getByLabelText('Include vendorName'));
+    expect(screen.getByText('company_code must have a value: exports fail while this field is off.')).toBeInTheDocument();
+    expect(alerts()).toContain('company_code needs a value');
+  });
+
+  it("someone else's table: can be handed to Bold IDP on save, and columns can be matched by name", async () => {
+    const info = inspect(table('Invoices', false, [col('InvoiceNumber'), col('vendor_name'), col('Total')]));
+    render(<Harness inspection={info} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Match columns by name' }));
+    expect(chosenOf()).toEqual({ invoiceNumber: 'InvoiceNumber', vendorName: 'vendor_name' });
+    await userEvent.click(screen.getByRole('button', { name: 'Let Bold IDP manage this table' }));
+    expect(pendingOf()).toEqual([{ kind: 'manage', table: 'Invoices' }]);
+  });
+
+  it('a new name for a managed table asks to rename it when the name is free', async () => {
+    const checkTable = vi.fn(async (name: string) => table(name, false, [], name !== 'Bills'));
+    render(<Harness inspection={MANAGED} checkTable={checkTable} />);
+    const input = screen.getByLabelText('Table Name *');
+    await userEvent.clear(input);
+    await userEvent.type(input, 'Bills');
+    await userEvent.tab();
+    expect(checkTable).toHaveBeenCalledWith('Bills');
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename the table (recommended)' }));
+    expect(pendingOf()).toEqual([{ kind: 'renameTable', table: 'Invoices', from: 'Invoices', to: 'Bills' }]);
+  });
+
+  it('a managed table name changed to a table that exists switches tables without asking', async () => {
+    const checkTable = vi.fn(async (name: string) => table(name, true, []));
+    render(<Harness inspection={MANAGED} checkTable={checkTable} />);
+    await userEvent.clear(screen.getByLabelText('Table Name *'));
+    await userEvent.type(screen.getByLabelText('Table Name *'), 'Archive');
+    await userEvent.tab();
+    await vi.waitFor(() => expect(checkTable).toHaveBeenCalled());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(cfgOf().table).toBe('Archive');
+  });
+});
+
+describe('column names', () => {
+  it('uses the server rule for default names, and a chosen name is kept as typed', () => {
+    const used = new Set<string>();
+    expect(uniqueColumnName('Invoice Number', used)).toBe('Invoice_Number');
+    expect(uniqueColumnName('Amount (2)', used)).toBe('Amount_2');
+    expect(uniqueColumnName('Invoice-Number', used)).toBe('Invoice_Number_2');
+    expect(uniqueColumnName('1st', used)).toBe('F_1st');
+    expect(effectiveColumnNames(['invoiceNumber', 'vendorName'], { vendorName: 'invoiceNumber' })).toEqual({ invoiceNumber: 'invoiceNumber_2', vendorName: 'invoiceNumber' });
+    expect(effectiveColumnNames(['invoiceNumber', 'vendor name'], {}, ['invoiceNumber'])).toEqual({ 'vendor name': 'vendor_name' });
+  });
+
+  it("writes unchosen fields to their own names only in tables Bold IDP creates or manages", () => {
+    expect(writtenColumns(['a', 'b'], { a: 'A' }, [], 'managed')).toEqual({ a: 'A', b: 'b' });
+    expect(writtenColumns(['a', 'b'], { a: 'A' }, [], 'existing')).toEqual({ a: 'A' });
+    expect(writtenColumns(['a', 'b'], { a: 'A' }, ['a'], 'new')).toEqual({ b: 'b' });
+  });
+
+  it('rejects unsafe, repeated or reserved column names among included fields', () => {
+    const base = defaultsFor('Database');
+    expect(validateColumnNames({ ...base, columnMap: '{"a":"x y"}' })).toMatch(/letters/);
+    expect(validateColumnNames({ ...base, columnMap: '{"a":"X","b":"x"}' })).toMatch(/column of its own/);
+    expect(validateColumnNames({ ...base, columnMap: '{"a":"X","b":"x"}', excludedFields: '["b"]' })).toBeNull();
+    expect(validateColumnNames({ ...base, columnMap: '{"a":"idpdocumentid"}' })).toMatch(/keeps for itself/);
+  });
+});
+
+describe('table state and pending changes', () => {
+  it('names the state of a table', () => {
+    expect(tableState(null)).toBe('unknown');
+    expect(tableState(table('T', false, [], false))).toBe('new');
+    expect(tableState(table('T', true, []))).toBe('managed');
+    expect(tableState(table('T', false, []))).toBe('existing');
+  });
+
+  it('merges chained renames and drops a rename back to the start', () => {
+    let p = addRenameColumn([], 'T', 'a', 'b');
+    p = addRenameColumn(p, 'T', 'b', 'c');
+    expect(p).toEqual([{ kind: 'renameColumn', table: 'T', from: 'a', to: 'c' }]);
+    expect(addRenameColumn(p, 'T', 'c', 'a')).toEqual([]);
+    expect(addManage(addManage([], 'T'), 't')).toHaveLength(1);
+  });
+
+  it('moves a renamed table\'s other changes to its new name and remembers the name the database has', () => {
+    let p: DatabaseSchemaChange[] = addRenameColumn(addManage([], 'T'), 'T', 'a', 'b');
+    p = addRenameTable(p, 'T', 'U');
+    expect(p).toEqual([{ kind: 'manage', table: 'U' }, { kind: 'renameColumn', table: 'U', from: 'a', to: 'b' }, { kind: 'renameTable', table: 'T', from: 'T', to: 'U' }]);
+    expect(addRenameTable(p, 'U', 'V').at(-1)).toEqual({ kind: 'renameTable', table: 'T', from: 'T', to: 'V' });
+    expect(originalTableName(p, 'U')).toBe('T');
+    const shown = withPending(table('T', false, [col('a')]), 'U', p);
+    expect([shown.table, shown.managed, shown.columns.map((c) => c.name)]).toEqual(['U', true, ['b']]);
+  });
+
+  it("lists what would make exports to someone else's table fail", () => {
+    expect(tableWarnings(ERP.main, ['inv_no', 'nope', 'id'])).toEqual({ required: ['company_code'], missing: ['nope'], generated: ['id'] });
+    expect(tableWarnings(MANAGED.main, ['nope'])).toEqual({ required: [], missing: [], generated: [] });
+    expect(matchColumnsByName(['Supplier', 'id'], ERP.main, {})).toEqual({ Supplier: 'supplier' });
+  });
+});
+
+describe('older two-section settings', () => {
+  const old = (entry: Record<string, string>) => ({ ...defaultsFor('Database'), mode: 'create', addMissingColumns: 'true', columnNames: '{}', schemaMappings: JSON.stringify({ Invoice: entry }) });
+
+  it('converts an existing-tables mapping at once', () => {
+    const cfg = normalizeDatabaseConfig(old({ mode: 'existing', table: 'T', columnMap: '{"a":"A"}', columnNames: '{"a":"STALE"}', excludedFields: '["a"]', childTables: JSON.stringify({ Lines: { table: 'L', keyColumn: 'K', columnMap: { x: 'X' } } }) }));
+    expect([cfg.mode, cfg.addMissingColumns, cfg.columnNames]).toEqual([undefined, undefined, undefined]);
+    const entry = readMappings(cfg).Invoice;
+    expect(entry).toMatchObject({ table: 'T', columnMap: '{"a":"A"}', excludedFields: '[]', expectExisting: 'true' });
+    expect(entry.mode).toBeUndefined();
+    expect(JSON.parse(entry.childTables).Lines).toMatchObject({ expectExisting: true, excluded: [] });
+  });
+
+  it('keeps a create-tables mapping as it is until its tables are checked, then hands unmarked tables to Bold IDP', () => {
+    const cfg = normalizeDatabaseConfig(old({ mode: 'create', table: 'T', columnNames: '{"a":"A"}', columnMap: '{"a":"STALE"}' }));
+    expect(readMappings(cfg).Invoice).toMatchObject({ mode: 'create', columnMap: '{"a":"A"}' });
+    // Saved before any check: the server still reads the names where the older setting kept them.
+    expect(readMappings(prepareDatabaseConfigForSave(cfg)).Invoice.columnNames).toBe('{"a":"A"}');
+
+    const checked = resolveLegacyCreate(readMappings(cfg).Invoice, { main: table('T', false, [col('A')]), children: { Lines: table('L', true, []) } });
+    expect(checked.entry.mode).toBeUndefined();
+    expect(checked.manage).toEqual(['T']);
+    expect(resolveLegacyCreate(readMappings(cfg).Invoice, { main: table('T', false, [], false), children: {} }).manage).toEqual([]);
   });
 });
 
@@ -93,10 +249,11 @@ describe('one connection, one mapping per document schema', () => {
   it('keeps each schema table settings apart and validates them', () => {
     let cfg = defaultsFor('Database');
     cfg = { ...cfg, server: 's', database: 'd', schemaMappings: setMappingKey(cfg, 'Purchase Order', 'table', 'PurchaseOrders') };
-    cfg = { ...cfg, schemaMappings: setMappingKey(cfg, 'Invoice', 'mode', 'existing') };
+    cfg = { ...cfg, schemaMappings: setMappingKey(cfg, 'Invoice', 'expectExisting', 'true') };
     expect(mappingView(cfg, 'Purchase Order').table).toBe('PurchaseOrders');
     expect(mappingView(cfg, 'Invoice').table).toBe('Invoice');
-    expect(mappingView(cfg, 'Invoice').mode).toBe('existing');
+    expect(mappingView(cfg, 'Invoice').expectExisting).toBe('true');
+    expect(mappingView(cfg, 'Invoice').mode).toBeUndefined();
     expect(Object.keys(readMappings(cfg))).toEqual(['Purchase Order', 'Invoice']);
     expect(validate('Database', 'x', cfg)).toBeNull();
     expect(validate('Database', 'x', { ...cfg, schemaMappings: setMappingKey(cfg, 'Invoice', 'table', 'bad name') })).toMatch(/^Invoice: enter a table name/);

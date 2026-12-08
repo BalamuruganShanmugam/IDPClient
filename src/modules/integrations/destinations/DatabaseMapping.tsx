@@ -1,233 +1,347 @@
-import { useEffect, useState } from 'react';
-import { DOCUMENT_FIELDS, childColumnNames, effectiveColumnNames, initialChildTables, isIdentifier, readChildTables, readColumnMap, readExcluded, readJsonMap, setChildTable, setColumnField, setExcluded, setJsonMapEntry } from './destinationConfig';
-import type { DiscoveredColumn } from './destinationsApi';
+import { useEffect, useRef, useState } from 'react';
+import {
+  DOCUMENT_FIELDS, childColumnNames, initialChildTables, isIdentifier, readChildTables, readColumnMap, readExcluded,
+  setChildTable, setExcluded, setJsonMapEntry, type ChildTableSetting,
+} from './destinationConfig';
+import {
+  addManage, addRenameColumn, addRenameTable, columnOf, describeChange, hasColumn, isReservedColumn, matchColumnsByName, tableState,
+  tableWarnings, writtenColumns, type DatabaseInspection, type DatabaseSchemaChange, type DatabaseTableInfo, type TableState,
+} from './databaseTables';
 import type { ChildSource } from '../hooks/useSchemaOptions';
 
 type Props = {
   fields: { name: string; label: string }[];
+  /** This schema's mapping laid over the connection settings. */
   cfg: Record<string, string>;
   set: (key: string, value: string) => void;
-  columns: DiscoveredColumn[];
-  busy: boolean;
-  onDiscover: () => void;
   /** The schema's tables; each is exported to its own table. */
   childSources?: ChildSource[];
-  /** Existing Tables mode: reads the columns of a child table. */
-  onDiscoverTable?: (table: string) => Promise<DiscoveredColumn[]>;
+  /** The tables as they will be after the pending changes; null until checked. */
+  inspection: DatabaseInspection | null;
+  inspecting?: boolean;
+  inspectError?: string | null;
+  onInspect?: () => void;
+  /** Structure changes confirmed here and applied when the destination is saved. */
+  pending: DatabaseSchemaChange[];
+  onPending: (next: DatabaseSchemaChange[]) => void;
+  /** Reads a table as the database has it now: is a newly typed table name free? */
+  checkTable?: (table: string) => Promise<DatabaseTableInfo>;
 };
 
-const KIND_LABEL: Record<ChildSource['kind'], string> = { table: 'table' };
+type Prompt =
+  | { kind: 'column'; table: string; from: string; to: string; revert: () => void }
+  | { kind: 'table'; from: string; to: string; revert: () => void };
 
-/** A column picker over discovered columns; a mapped column the table does not have yet stays selectable, marked (new). */
-function ColumnSelect({ id, label, value, columns, allowEmpty = true, emptyLabel = 'Not mapped', onChange }: { id?: string; label: string; value: string; columns: DiscoveredColumn[]; allowEmpty?: boolean; emptyLabel?: string; onChange: (v: string) => void }) {
-  const known = columns.some((c) => c.name.toLowerCase() === value.toLowerCase());
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const list = (names: string[]) => names.join(', ');
+const verb = (names: string[], one: string, many: string) => (names.length === 1 ? one : many);
+
+const STATE_TEXT: Record<TableState, { pill: string; label: string; text: string }> = {
+  new: { pill: 'p-acc', label: 'New table', text: 'Created on the first export. Bold IDP manages it: columns for new fields are added for you, and exporting a document again replaces its earlier rows.' },
+  managed: { pill: 'p-ok', label: 'Managed by Bold IDP', text: 'Bold IDP created this table or was allowed to manage it. Columns for new fields are added for you, renaming a column here renames it in the table, and exporting a document again replaces its earlier rows.' },
+  existing: { pill: 'p-warn', label: 'Existing table', text: 'This table was not created by Bold IDP. Fields are written only to the columns you choose, and its columns are never added, renamed or removed. Exporting a document again adds new rows.' },
+  unknown: { pill: 'p-n', label: 'Not checked', text: 'Enter the connection on step 1, then check the table to see whether it exists and what columns it has.' },
+};
+
+function StateBadge({ info, error }: { info: DatabaseTableInfo | null | undefined; error?: string | null }) {
+  const state = tableState(info);
+  const t = STATE_TEXT[state];
   return (
-    <select id={id} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
-      {allowEmpty && <option value="">{emptyLabel}</option>}
-      {value && !known && <option value={value}>{value} (new)</option>}
-      {columns.map((c) => <option key={c.name} value={c.name}>{c.name} ({c.type}{c.isPrimaryKey ? ', PK' : ''})</option>)}
-    </select>
+    <p className="note" role="status" style={{ margin: '6px 0 0' }}>
+      <span className={`pill ${t.pill}`}>{t.label}</span> {error && state === 'unknown' ? error : t.text}
+    </p>
   );
 }
 
-export function DatabaseMapping({ fields: schemaFields, cfg, set, columns, busy, onDiscover, childSources = [], onDiscoverTable }: Props) {
-  const [newColumn, setNewColumn] = useState('');
-  const [extra, setExtra] = useState<string[]>([]);
-  const [localError, setLocalError] = useState<string | null>(null);
-  const [childColumns, setChildColumns] = useState<Record<string, DiscoveredColumn[]>>({});
-  const [childBusy, setChildBusy] = useState<string | null>(null);
-  const [childNotes, setChildNotes] = useState<Record<string, string>>({});
-  const existing = cfg.mode === 'existing';
-  const map = readColumnMap(cfg);
-  const known = new Map<string, DiscoveredColumn | null>();
-  columns.forEach((c) => known.set(c.name, c));
-  [...Object.values(map), ...extra].forEach((name) => { if (!known.has(name)) known.set(name, null); });
-  const rows = [...known.entries()];
-  const fieldOf = (column: string) => Object.entries(map).find(([, col]) => col === column)?.[0] ?? '';
+/**
+ * The column of one field: a free name (with the table's columns suggested) for a table Bold IDP creates or manages, or a choice of
+ * the table's own columns for someone else's table. `onCommit` runs when the user leaves the field, with the value it had on entry.
+ */
+function ColumnInput({ label, state, info, value, placeholder, disabled, onChange, onEnter, onCommit }: {
+  label: string; state: TableState; info: DatabaseTableInfo | null | undefined; value: string; placeholder: string; disabled?: boolean;
+  onChange: (v: string) => void; onEnter?: () => void; onCommit?: () => void;
+}) {
+  const listId = `cols-${label.replace(/[^A-Za-z0-9]/g, '-')}`;
+  if (state === 'existing' && info) {
+    const known = !value || hasColumn(info, value);
+    return (
+      <select aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Not mapped</option>
+        {!known && <option value={value}>{value} (not in the table)</option>}
+        {info.columns.map((c) => (
+          <option key={c.name} value={c.name} disabled={c.generated}>
+            {c.name} ({c.type}{c.isPrimaryKey ? ', PK' : ''}{c.required ? ', required' : ''}{c.generated ? ', filled by the database' : ''})
+          </option>
+        ))}
+      </select>
+    );
+  }
+  return (
+    <>
+      <input type="text" className="mono" aria-label={label} list={info?.exists ? listId : undefined} placeholder={placeholder} disabled={disabled} value={value}
+        onFocus={onEnter} onBlur={onCommit} onChange={(e) => onChange(e.target.value.trim())} />
+      {info?.exists ? <datalist id={listId}>{info.columns.map((c) => <option key={c.name} value={c.name} />)}</datalist> : null}
+    </>
+  );
+}
 
-  const addColumn = () => {
-    const name = newColumn.trim();
-    if (!isIdentifier(name)) { setLocalError('Column names can use letters, numbers and underscores only.'); return; }
-    if (known.has(name)) { setLocalError('That column is already in the list.'); return; }
-    setLocalError(null);
-    setExtra((prev) => [...prev, name]);
-    setNewColumn('');
-  };
+function Warnings({ table, info, written }: { table: string; info: DatabaseTableInfo | null | undefined; written: string[] }) {
+  const w = tableWarnings(info, written);
+  if (w.required.length + w.missing.length + w.generated.length === 0) return null;
+  return (
+    <div className="card" role="alert" style={{ background: 'var(--warn-soft)', padding: 10, marginTop: 8 }}>
+      {w.required.length > 0 && <p className="note" style={{ margin: 0 }}>Exports to {table} will fail: {list(w.required)} {verb(w.required, 'needs', 'need')} a value. Map a field to {verb(w.required, 'it', 'each')}.</p>}
+      {w.missing.length > 0 && <p className="note" style={{ margin: 0 }}>{list(w.missing)} {verb(w.missing, 'is', 'are')} not in {table}. Choose another column, or let Bold IDP manage the table so it adds {verb(w.missing, 'it', 'them')}.</p>}
+      {w.generated.length > 0 && <p className="note" style={{ margin: 0 }}>{list(w.generated)} {verb(w.generated, 'is', 'are')} filled by the database; choose another column.</p>}
+    </div>
+  );
+}
+
+export function DatabaseMapping({ fields: schemaFields, cfg, set, childSources = [], inspection, inspecting = false, inspectError = null, onInspect, pending, onPending, checkTable }: Props) {
+  const [prompt, setPrompt] = useState<Prompt | null>(null);
+  const entered = useRef<Record<string, { column: string; raw: string; info: DatabaseTableInfo | null | undefined }>>({});
 
   const docFields = schemaFields.length > 0 ? schemaFields : DOCUMENT_FIELDS.map((f) => ({ name: f, label: f }));
-  const names = readJsonMap(cfg, 'columnNames');
+  const fieldNames = docFields.map((f) => f.name);
+  const table = (cfg.table ?? '').trim();
+  const mainInfo = inspection?.main;
+  const state = tableState(mainInfo);
+  const chosen = readColumnMap(cfg);
   const excluded = readExcluded(cfg);
-  const isExcluded = (field: string) => excluded.includes(field);
-  // What the server creates for each included field: the typed name, or the field name made safe and unique.
-  const effective = effectiveColumnNames(docFields.map((f) => f.name), names, excluded);
-  const noneIncluded = !existing && docFields.length > 0 && docFields.every((f) => isExcluded(f.name));
+  const written = writtenColumns(fieldNames, chosen, excluded, state);
+  // The column each field had before it was turned off, to say what happens to that column's data.
+  const writtenIfIncluded = writtenColumns(fieldNames, chosen, [], state);
+  const noneWritten = docFields.length > 0 && Object.keys(written).length === 0;
   const childTables = readChildTables(cfg);
   const missingChild = childSources.some((source) => !childTables[source.name]);
+  const linkMissing = childSources.length > 0 && !fieldNames.some((f) => same(f, cfg.linkField || ''));
 
   // Show-what-you-save: every source of the schema gets stored settings, so delivery writes what the screen shows.
   useEffect(() => {
     if (childSources.length > 0 && missingChild) set('childTables', JSON.stringify(initialChildTables(cfg, childSources)));
   }, [childSources, missingChild, cfg, set]);
 
-  const discoverChild = async (source: string, table: string) => {
-    if (!onDiscoverTable) return;
-    setChildBusy(source);
-    try {
-      const found = await onDiscoverTable(table);
-      setChildColumns((prev) => ({ ...prev, [source]: found }));
-      setChildNotes((prev) => ({ ...prev, [source]: found.length ? `Found ${found.length} column(s).` : 'No columns found. Check the table name.' }));
-    } catch (e) {
-      setChildNotes((prev) => ({ ...prev, [source]: e instanceof Error ? e.message : 'Could not read the table.' }));
-    } finally {
-      setChildBusy(null);
-    }
+  /** Leaving a column of a managed table: a new name for a column that holds data asks whether to rename it in the table. */
+  const columnCommit = (key: string, tableName: string, info: DatabaseTableInfo | null | undefined, next: string | undefined, revert: (raw: string) => void, stillUsed: (column: string) => boolean) => {
+    const start = entered.current[key];
+    delete entered.current[key];
+    if (!start || tableState(info) !== 'managed' || !next) return;
+    const from = start.column;
+    if (!from || same(from, next) || !hasColumn(info, from) || hasColumn(info, next) || !isIdentifier(next) || isReservedColumn(next) || stillUsed(from)) return;
+    setPrompt({ kind: 'column', table: tableName, from, to: next, revert: () => revert(start.raw) });
   };
+
+  /** Leaving a table name: a new name for a managed table asks whether to rename the table (keeping its rows) or start a new one. */
+  const tableCommit = async (key: string, next: string, revert: (raw: string) => void) => {
+    const start = entered.current[key];
+    delete entered.current[key];
+    if (!start || !checkTable || tableState(start.info) !== 'managed' || !start.column || same(start.column, next) || !isIdentifier(next)) return;
+    let target: DatabaseTableInfo;
+    try { target = await checkTable(next); } catch { return; }
+    if (target.exists) return;
+    setPrompt({ kind: 'table', from: start.column, to: next, revert: () => revert(start.raw) });
+  };
+
+  const setChosen = (field: string, column: string) => set('columnMap', setJsonMapEntry(cfg, 'columnMap', field, column));
 
   return (
     <>
-      {existing ? (
-        <>
-          <div className="bar" style={{ marginBottom: 8 }}>
-            <span className="note">Map extracted fields to the columns of the existing table.</span>
-            <span className="sp1" />
-            <button type="button" className="btn sm" disabled={busy} onClick={onDiscover}>Auto Column Discovery</button>
+      <div className="grid c2">
+        <div className="f"><label htmlFor="dw-table">Table Name *</label>
+          <input id="dw-table" type="text" className="mono" value={cfg.table ?? ''}
+            onFocus={() => { entered.current.table = { column: table, raw: cfg.table ?? '', info: mainInfo }; }}
+            onBlur={(e) => { void tableCommit('table', e.target.value.trim(), (raw) => set('table', raw)); }}
+            onChange={(e) => set('table', e.target.value)} />
+          <span className="note">Type the name of an existing table, or a new name to have the table created.</span></div>
+        <div className="f" style={{ alignSelf: 'end' }}>
+          <div className="bar">
+            {onInspect && <button type="button" className="btn sm" disabled={inspecting || !isIdentifier(table)} onClick={onInspect}>{inspecting ? 'Checking…' : 'Check table'}</button>}
+            {state === 'existing' && <button type="button" className="btn sm" onClick={() => onPending(addManage(pending, table))}>Let Bold IDP manage this table</button>}
+            {state === 'existing' && mainInfo && <button type="button" className="btn sm" onClick={() => set('columnMap', JSON.stringify(matchColumnsByName(fieldNames, mainInfo, chosen)))}>Match columns by name</button>}
           </div>
-          <div className="bar" style={{ marginBottom: 8 }}>
-            <input type="text" className="mono" aria-label="New column name" placeholder="Column name" value={newColumn} onChange={(e) => setNewColumn(e.target.value)} style={{ maxWidth: 220 }} />
-            <button type="button" className="btn sm" onClick={addColumn}>+ Add Column</button>
-          </div>
-          {localError ? <p className="note" role="alert">{localError}</p> : null}
-          {rows.length === 0 ? <p className="note">Click Auto Column Discovery to load the table's columns, or add columns by hand with + Add Column.</p> : null}
-        </>
-      ) : (
-        <>
-          <p className="note">The table is created on first delivery, and columns for new schema fields are added later on their own. Leave a column name blank to use the name shown, or type your own. Untick a field to leave it out. Numbers, dates and yes/no fields get typed columns.</p>
-          <div className="bar" style={{ marginBottom: 8 }}>
-            <span className="sp1" />
-            <button type="button" className="btn sm" onClick={() => set('excludedFields', '[]')}>Include all</button>
-            <button type="button" className="btn sm" onClick={() => set('excludedFields', JSON.stringify(docFields.map((f) => f.name)))}>Exclude all</button>
-          </div>
-          {noneIncluded ? <p className="note" role="alert">Include at least one field; the table needs a column.</p> : null}
-          <div className="tw" style={{ maxHeight: 240, overflow: 'auto' }}>
-            <table aria-label="New table columns">
-              <thead><tr><th style={{ width: 60 }}>Include</th><th>Extracted Field</th><th>Column Name</th></tr></thead>
-              <tbody>{docFields.map((f) => {
-                const off = isExcluded(f.name);
-                return (
-                  <tr key={f.name} style={off ? { opacity: 0.55 } : undefined}>
-                    <td style={{ textAlign: 'center' }}><input type="checkbox" aria-label={`Include ${f.name}`} checked={!off} onChange={(e) => set('excludedFields', setExcluded(cfg, f.name, !e.target.checked))} /></td>
-                    <td>{f.label}</td>
-                    <td><input type="text" className="mono" aria-label={`Column name for ${f.name}`} placeholder={off ? 'Not written' : effective[f.name]} disabled={off} value={names[f.name] ?? ''} onChange={(e) => set('columnNames', setJsonMapEntry(cfg, 'columnNames', f.name, e.target.value.trim()))} /></td>
-                  </tr>
-                );
-              })}</tbody>
-            </table>
-          </div>
-        </>
-      )}
-
-      {existing && rows.length > 0 && (
-        <div className="tw" style={{ maxHeight: 280, overflow: 'auto' }}>
-          <table aria-label="Column mapping">
-            <thead><tr><th>Extracted Field</th><th>Database Column</th><th>Data Type</th><th style={{ width: 50 }}>PK</th></tr></thead>
-            <tbody>{rows.map(([name, info]) => {
-              const field = fieldOf(name);
-              return (
-                <tr key={name}>
-                  <td>
-                    <select aria-label={`Field for ${name}`} value={field} onChange={(e) => set('columnMap', setColumnField(cfg, name, e.target.value))}>
-                      <option value="">Not mapped</option>
-                      {docFields.map((f) => <option key={f.name} value={f.name}>{f.label}</option>)}
-                    </select>
-                  </td>
-                  <td className="mono">{name}{info ? '' : ' (new)'}</td>
-                  <td className="mono">{info?.type ?? '-'}</td>
-                  <td style={{ textAlign: 'center' }}>{info?.isPrimaryKey ? '✓' : ''}</td>
-                </tr>
-              );
-            })}</tbody>
-          </table>
         </div>
-      )}
+      </div>
+      <StateBadge info={mainInfo} error={inspectError} />
+      {state === 'existing' && <p className="note" style={{ margin: '4px 0 0' }}>Letting Bold IDP manage the table allows it to add columns for new fields and rename columns you rename here. Its existing columns and rows are kept.</p>}
 
-      {existing && <label className="tog" style={{ marginTop: 12 }}>
-        <input type="checkbox" checked={cfg.addMissingColumns === 'true'} onChange={(e) => set('addMissingColumns', e.target.checked ? 'true' : 'false')} />
-        <span><b>Create missing columns automatically</b> — columns that are mapped but not in the table are added on delivery.</span>
-      </label>}
+      <div className="bar" style={{ margin: '10px 0 6px' }}>
+        <span className="note">{state === 'existing'
+          ? 'Choose the column each field is written to. Untick a field to leave it out.'
+          : 'Leave a column blank to use the name shown, or type your own. Untick a field to leave it out. Numbers, dates and yes/no fields get typed columns.'}</span>
+        <span className="sp1" />
+        <button type="button" className="btn sm" onClick={() => set('excludedFields', '[]')}>Include all</button>
+        <button type="button" className="btn sm" onClick={() => set('excludedFields', JSON.stringify(fieldNames))}>Exclude all</button>
+      </div>
+      {noneWritten ? <p className="note" role="alert">{state === 'existing' ? 'Map at least one field to a column.' : 'Include at least one field; the table needs a column.'}</p> : null}
+      <div className="tw" style={{ maxHeight: 280, overflow: 'auto' }}>
+        <table aria-label="Table columns">
+          <thead><tr><th style={{ width: 60 }}>Include</th><th>Extracted Field</th><th>Column</th><th>Note</th></tr></thead>
+          <tbody>{docFields.map((f) => {
+            const off = excluded.includes(f.name);
+            const key = `main:${f.name}`;
+            const earlier = writtenIfIncluded[f.name];
+            const earlierColumn = off && earlier ? columnOf(mainInfo, earlier) : undefined;
+            const target = written[f.name];
+            let note: string | null = null;
+            if (earlierColumn) note = earlierColumn.required && state === 'existing'
+              ? `${earlierColumn.name} must have a value: exports fail while this field is off.`
+              : `${earlierColumn.name} keeps its earlier values; new documents leave it empty.`;
+            else if (!off && target && state === 'existing' && !hasColumn(mainInfo, target)) note = 'Not in the table.';
+            else if (!off && target && state === 'managed' && !hasColumn(mainInfo, target)) note = 'New column, added on the next export.';
+            else if (!off && !target && state === 'existing') note = 'Not written.';
+            return (
+              <tr key={f.name} style={off ? { opacity: 0.6 } : undefined}>
+                <td style={{ textAlign: 'center' }}><input type="checkbox" aria-label={`Include ${f.name}`} checked={!off} onChange={(e) => set('excludedFields', setExcluded(cfg, f.name, !e.target.checked))} /></td>
+                <td>{f.label}</td>
+                <td>
+                  <ColumnInput label={`Column for ${f.name}`} state={state} info={mainInfo} value={chosen[f.name] ?? ''} disabled={off}
+                    placeholder={off ? 'Not written' : state === 'existing' ? 'Not mapped' : writtenColumns(fieldNames, chosen, excluded, state)[f.name] ?? f.name}
+                    onChange={(v) => setChosen(f.name, v)}
+                    onEnter={() => { entered.current[key] = { column: written[f.name] ?? '', raw: chosen[f.name] ?? '', info: mainInfo }; }}
+                    onCommit={() => columnCommit(key, table, mainInfo, written[f.name], (raw) => setChosen(f.name, raw),
+                      (column) => Object.entries(written).some(([other, c]) => other !== f.name && same(c, column)))} />
+                </td>
+                <td className="note">{note}</td>
+              </tr>
+            );
+          })}</tbody>
+        </table>
+      </div>
+      {state === 'existing' && <Warnings table={table} info={mainInfo} written={Object.values(written)} />}
 
       {childSources.length > 0 && (
         <div className="card" style={{ marginTop: 12, background: 'var(--bg)' }}>
           <h3 style={{ fontSize: 13, margin: '0 0 4px' }}>Tables and Groups</h3>
-          <p className="note" style={{ margin: 0 }}>
-            Each one is saved to its own table, one row per table row or value, linked to the document by a key column. Clear a table name to skip it.
-            {existing ? ' Use Discover Columns to pick from the columns of each existing table.' : ''}
-          </p>
+          <p className="note" style={{ margin: 0 }}>Each one is saved to its own table, one row per table row, linked to the document by a key column. Clear a table name to skip it.</p>
           <div className="grid c2" style={{ marginTop: 10 }}>
             <div className="f"><label htmlFor="dw-child-link">Key Value (document field)</label>
               <select id="dw-child-link" value={cfg.linkField || 'invoiceNumber'} onChange={(e) => set('linkField', e.target.value)}>
+                {linkMissing && <option value={cfg.linkField || 'invoiceNumber'}>{cfg.linkField || 'invoiceNumber'} (not in this schema)</option>}
                 {docFields.map((f) => <option key={f.name} value={f.name}>{f.label}</option>)}
-              </select></div>
+              </select>
+              {linkMissing ? <span className="note" role="alert">Choose a field of this schema; otherwise the key column of the child rows stays empty.</span> : null}</div>
           </div>
           {childSources.map((source) => {
             const setting = childTables[source.name];
             if (!setting) return null;
-            const skipped = !setting.table?.trim();
-            const update = (patch: Partial<typeof setting>) => set('childTables', setChildTable(cfg, source.name, patch));
-            const discovered = existing ? childColumns[source.name] : undefined;
+            const childTable = (setting.table ?? '').trim();
+            const skipped = !childTable;
+            const info = inspection?.children[source.name];
+            const childState = skipped ? 'unknown' : tableState(info);
+            const update = (patch: Partial<ChildTableSetting>) => set('childTables', setChildTable(cfg, source.name, patch));
             const childExcluded = new Set((setting.excluded ?? []).map((e) => e.toLowerCase()));
-            // Create Tables mode: the name each blank column gets, computed in the stored order as the server does.
-            const defaults: Record<string, string> = existing ? {} : childColumnNames({ ...setting, columnMap: Object.fromEntries(source.columns.map((c) => [c.name, setting.columnMap?.[c.name] ?? ''])) }, true);
+            const listed: ChildTableSetting = { ...setting, columnMap: Object.fromEntries(source.columns.map((c) => [c.name, setting.columnMap?.[c.name] ?? ''])) };
+            const childWritten = childColumnNames(listed, childState === 'existing');
+            const keyColumn = (setting.keyColumn ?? '').trim();
+            const tableKey = `table:${source.name}`;
             return (
               <fieldset key={source.name} aria-label={`Child table for ${source.name}`} style={{ marginTop: 12, border: '1px solid var(--line, #e5e7eb)', borderRadius: 6, padding: 10 }}>
-                <legend className="mono" style={{ fontSize: 12 }}>{source.name} <span className="note">({KIND_LABEL[source.kind]})</span></legend>
+                <legend className="mono" style={{ fontSize: 12 }}>{source.name} <span className="note">(table)</span></legend>
                 <div className="grid c2">
                   <div className="f"><label htmlFor={`dw-ct-${source.name}`}>Table</label>
-                    <input id={`dw-ct-${source.name}`} type="text" className="mono" placeholder="Not saved" value={setting.table} onChange={(e) => update({ table: e.target.value })} /></div>
+                    <input id={`dw-ct-${source.name}`} type="text" className="mono" placeholder="Not saved" value={setting.table}
+                      onFocus={() => { entered.current[tableKey] = { column: childTable, raw: setting.table ?? '', info }; }}
+                      onBlur={(e) => { void tableCommit(tableKey, e.target.value.trim(), (raw) => update({ table: raw })); }}
+                      onChange={(e) => update({ table: e.target.value })} /></div>
                   <div className="f"><label htmlFor={`dw-ck-${source.name}`}>Key Column</label>
-                    {discovered && discovered.length > 0 && !skipped
-                      ? <ColumnSelect id={`dw-ck-${source.name}`} label="Key Column" value={setting.keyColumn} columns={discovered} emptyLabel="Choose column…" onChange={(v) => update({ keyColumn: v })} />
+                    {childState === 'existing' && info
+                      ? (
+                        <select id={`dw-ck-${source.name}`} value={setting.keyColumn} onChange={(e) => update({ keyColumn: e.target.value })}>
+                          <option value="">Choose column…</option>
+                          {keyColumn && !hasColumn(info, keyColumn) && <option value={keyColumn}>{keyColumn} (not in the table)</option>}
+                          {info.columns.filter((c) => !c.generated).map((c) => <option key={c.name} value={c.name}>{c.name} ({c.type})</option>)}
+                        </select>
+                      )
                       : <input id={`dw-ck-${source.name}`} type="text" className="mono" disabled={skipped} value={setting.keyColumn} onChange={(e) => update({ keyColumn: e.target.value })} />}
                   </div>
                 </div>
-                {existing && !skipped && onDiscoverTable && (
-                  <div className="bar" style={{ marginTop: 8 }}>
-                    <button type="button" className="btn sm" disabled={childBusy !== null || !isIdentifier(setting.table.trim())} onClick={() => { void discoverChild(source.name, setting.table.trim()); }}>Discover Columns</button>
-                    {childNotes[source.name] ? <span className="note" role="status">{childNotes[source.name]}</span> : null}
+                {!skipped && <StateBadge info={info} />}
+                {!skipped && childState === 'existing' && (
+                  <div className="bar" style={{ marginTop: 6 }}>
+                    <button type="button" className="btn sm" onClick={() => onPending(addManage(pending, childTable))}>Let Bold IDP manage this table</button>
                   </div>
                 )}
                 {!skipped && (
                   <div className="tw" style={{ marginTop: 8 }}>
                     <table aria-label={`Columns of ${source.name}`}>
-                      <thead><tr>{existing ? null : <th style={{ width: 60 }}>Include</th>}<th>Field</th><th>{existing ? 'Database Column' : 'Column Name'}</th></tr></thead>
+                      <thead><tr><th style={{ width: 60 }}>Include</th><th>Field</th><th>Column</th><th>Note</th></tr></thead>
                       <tbody>{source.columns.map((column) => {
-                        const target = setting.columnMap?.[column.name] ?? '';
-                        const setTarget = (v: string) => update({ columnMap: { ...setting.columnMap, [column.name]: v.trim() } });
-                        const off = !existing && childExcluded.has(column.name.toLowerCase());
-                        const setIncluded = (include: boolean) => update({
-                          // A column must be listed to be written in Create Tables mode, so including one also lists it.
-                          columnMap: { ...setting.columnMap, [column.name]: setting.columnMap?.[column.name] ?? '' },
-                          excluded: include ? (setting.excluded ?? []).filter((e) => e.toLowerCase() !== column.name.toLowerCase()) : [...(setting.excluded ?? []), column.name],
-                        });
+                        const value = setting.columnMap?.[column.name] ?? '';
+                        const setTarget = (v: string) => update({ columnMap: { ...listed.columnMap, [column.name]: v.trim() } });
+                        const off = childExcluded.has(column.name.toLowerCase());
+                        const target = childWritten[column.name];
+                        const key = `${source.name}:${column.name}`;
+                        const earlier = off ? childColumnNames({ ...listed, excluded: [] }, childState === 'existing')[column.name] : undefined;
+                        const earlierColumn = earlier ? columnOf(info, earlier) : undefined;
+                        let note: string | null = null;
+                        if (earlierColumn) note = earlierColumn.required && childState === 'existing'
+                          ? `${earlierColumn.name} must have a value: exports fail while this column is off.`
+                          : `${earlierColumn.name} keeps its earlier values; new rows leave it empty.`;
+                        else if (!off && target && childState === 'existing' && !hasColumn(info, target)) note = 'Not in the table.';
+                        else if (!off && target && childState === 'managed' && !hasColumn(info, target)) note = 'New column, added on the next export.';
+                        else if (!off && !target && childState === 'existing') note = 'Not written.';
                         return (
-                          <tr key={column.name} style={off ? { opacity: 0.55 } : undefined}>
-                            {existing ? null : (
-                              <td style={{ textAlign: 'center' }}><input type="checkbox" aria-label={`Include ${source.name}.${column.name}`} checked={!off} onChange={(e) => setIncluded(e.target.checked)} /></td>
-                            )}
+                          <tr key={column.name} style={off ? { opacity: 0.6 } : undefined}>
+                            <td style={{ textAlign: 'center' }}><input type="checkbox" aria-label={`Include ${source.name}.${column.name}`} checked={!off}
+                              onChange={(e) => update({
+                                columnMap: listed.columnMap,
+                                excluded: e.target.checked ? (setting.excluded ?? []).filter((x) => x.toLowerCase() !== column.name.toLowerCase()) : [...(setting.excluded ?? []), column.name],
+                              })} /></td>
                             <td>{column.label}</td>
                             <td>
-                              {discovered && discovered.length > 0
-                                ? <ColumnSelect label={`Column for ${source.name}.${column.name}`} value={target} columns={discovered} onChange={setTarget} />
-                                : <input type="text" className="mono" aria-label={`Column for ${source.name}.${column.name}`} placeholder={existing ? 'Not mapped' : off ? 'Not written' : defaults[column.name]} disabled={off} value={target} onChange={(e) => setTarget(e.target.value)} />}
+                              <ColumnInput label={`Column for ${source.name}.${column.name}`} state={childState} info={info} value={value} disabled={off}
+                                placeholder={off ? 'Not written' : childState === 'existing' ? 'Not mapped' : target ?? column.name}
+                                onChange={setTarget}
+                                onEnter={() => { entered.current[key] = { column: target ?? '', raw: value, info }; }}
+                                onCommit={() => columnCommit(key, childTable, info, target,
+                                  (raw) => setTarget(raw),
+                                  (col) => same(keyColumn, col) || Object.entries(childWritten).some(([other, c]) => other !== column.name && same(c, col)))} />
                             </td>
+                            <td className="note">{note}</td>
                           </tr>
                         );
                       })}</tbody>
                     </table>
                   </div>
                 )}
+                {!skipped && childState === 'existing' && <Warnings table={childTable} info={info} written={[...Object.values(childWritten), ...(keyColumn ? [keyColumn] : [])]} />}
               </fieldset>
             );
           })}
+        </div>
+      )}
+
+      {pending.length > 0 && (
+        <div className="card" style={{ marginTop: 12, background: 'var(--bg)' }} aria-label="Changes applied on save">
+          <h3 style={{ fontSize: 13, margin: '0 0 4px' }}>Changes applied when you save</h3>
+          <ul style={{ margin: 0, paddingLeft: 18 }}>
+            {pending.map((c) => (
+              <li key={describeChange(c)} className="note">{describeChange(c)}{' '}
+                <button type="button" className="btn sm" onClick={() => onPending(pending.filter((x) => x !== c))}>Undo</button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {prompt && (
+        <div className="card" role="alertdialog" aria-modal="false" aria-labelledby="dw-rename-title" style={{ marginTop: 12, borderColor: 'var(--accent)' }}>
+          <h3 id="dw-rename-title" style={{ fontSize: 13, margin: '0 0 6px' }}>
+            {prompt.kind === 'column' ? `Column ${prompt.from} already holds data` : `Table ${prompt.from} already holds data`}
+          </h3>
+          <p className="note" style={{ margin: '0 0 8px' }}>
+            {prompt.kind === 'column'
+              ? `Rename ${prompt.from} to ${prompt.to} in ${prompt.table} so earlier and new documents stay in one column, or write new documents to a new column ${prompt.to} and leave ${prompt.from} with the earlier values.`
+              : `Rename ${prompt.from} to ${prompt.to} so its rows stay together, or create a new table ${prompt.to} and leave ${prompt.from} as it is.`}
+          </p>
+          <div className="bar">
+            <button type="button" className="btn pri sm" onClick={() => {
+              onPending(prompt.kind === 'column' ? addRenameColumn(pending, prompt.table, prompt.from, prompt.to) : addRenameTable(pending, prompt.from, prompt.to));
+              setPrompt(null);
+            }}>{prompt.kind === 'column' ? 'Rename the column (recommended)' : 'Rename the table (recommended)'}</button>
+            <button type="button" className="btn sm" onClick={() => setPrompt(null)}>{prompt.kind === 'column' ? 'Use a new column' : 'Create a new table'}</button>
+            <button type="button" className="btn sm" onClick={() => { prompt.revert(); setPrompt(null); }}>Cancel</button>
+          </div>
         </div>
       )}
     </>
