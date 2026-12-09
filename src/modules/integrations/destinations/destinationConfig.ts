@@ -238,7 +238,8 @@ export function childColumnNames(setting: ChildTableSetting, chosenOnly = false)
 /** Child-table settings for every source of the schema: stored settings where they exist, otherwise the defaults. */
 export function initialChildTables(cfg: Record<string, string>, sources: ChildSourceRef[]): Record<string, ChildTableSetting> {
   const stored = readChildTables(cfg);
-  return Object.fromEntries(sources.map((source) => [source.name, stored[source.name] ?? defaultChildTable(cfg, source)]));
+  // Saved settings are always kept, also those of a table not in `sources` (a schema still loading must never drop them).
+  return { ...stored, ...Object.fromEntries(sources.filter((source) => !stored[source.name]).map((source) => [source.name, defaultChildTable(cfg, source)])) };
 }
 
 export function setChildTable(cfg: Record<string, string>, source: string, patch: Partial<ChildTableSetting>): string {

@@ -154,12 +154,12 @@ export function DestinationWizard({ kind, initialName = '', initialConfig, onCan
   const previewText = renderPayload(cfg.format, applyFieldMapping(basePayload, rules), sampleFileName(cfg.namingPattern || '{docType}_{id}_{date:yyyyMMdd_HHmmss}.{ext}', 'Excel', preview.fields));
   // Database: two fields may not share one column (it would make the server name one of them "_2").
   const dbConflict = (() => {
-    if (kind !== 'Database' || !schema) return null;
+    if (kind !== 'Database' || !schema || !schemas.ready) return null;
     const conflicts = columnConflicts(schemas.fields.map((f) => f.name), readColumnMap(mcfg), readExcluded(mcfg), tableState(inspection?.main));
     const first = Object.entries(conflicts)[0];
     return first ? `${schema}, ${first[0]}: ${first[1]}` : null;
   })();
-  const mappingProblem = (payloadKind && schema ? validateFieldRules(schema, schemas.tree, rules, cfg.format) : null) ?? dbConflict;
+  const mappingProblem = (payloadKind && schema && schemas.ready ? validateFieldRules(schema, schemas.tree, rules, cfg.format) : null) ?? dbConflict;
 
   const previewPicker = (
     <div className="f" style={{ maxWidth: 360, marginBottom: 8 }}>
@@ -435,7 +435,9 @@ export function DestinationWizard({ kind, initialName = '', initialConfig, onCan
           </div>
         </div>
         {schemaPicker}
-        <FieldMapping tree={schemas.tree} rules={rules} format={cfg.format} onChange={setRule} />
+        {schemas.ready
+          ? <FieldMapping tree={schemas.tree} rules={rules} format={cfg.format} onChange={setRule} />
+          : <p className="note" role="status">Loading the fields of {schema || 'the schema'}…</p>}
       </>
     );
   } else if (stepId === 'preview' && kind === 'REST API') {
@@ -463,10 +465,12 @@ export function DestinationWizard({ kind, initialName = '', initialConfig, onCan
               </select>
               <span className="note">Each document schema has its own table. They all use this one connection.</span></div>
           </div>
-          <DatabaseMapping key={schema} fields={schemas.fields} childSources={schemas.childSources} cfg={mcfg} set={mset}
-            inspection={inspection} inspecting={inspecting} inspectError={connectionReady ? inspectError : null}
-            onInspect={connectionReady ? () => { void inspectNow(); void loadTables(); } : undefined}
-            pending={pending} onPending={setPending} tables={dbTables} />
+          {schemas.ready ? (
+            <DatabaseMapping key={schema} fields={schemas.fields} childSources={schemas.childSources} cfg={mcfg} set={mset}
+              inspection={inspection} inspecting={inspecting} inspectError={connectionReady ? inspectError : null}
+              onInspect={connectionReady ? () => { void inspectNow(); void loadTables(); } : undefined}
+              pending={pending} onPending={setPending} tables={dbTables} />
+          ) : <p className="note" role="status">Loading the fields of {schema || 'the schema'}…</p>}
         </div>
       </>
     );

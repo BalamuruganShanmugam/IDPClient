@@ -13,7 +13,9 @@ export function DestinationsPage() {
   const canManage = useHasPermission('Integrations.Manage');
   const { destinations, loading, error, refetch, createDestination, updateDestination, deleteDestination } = useIntegrationDestinations();
   const [wizard, setWizard] = useState<{ kind: DestinationKind; dest: IntegrationDestination | null } | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  // The result of an action taken on this page (save, pause, delete). Errors of a dialog stay in the dialog.
+  const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+  const openWizard = (next: { kind: DestinationKind; dest: IntegrationDestination | null }) => { setNotice(null); setWizard(next); };
 
   useEffect(() => { void refetch(); }, [refetch]);
 
@@ -29,16 +31,25 @@ export function DestinationsPage() {
     if (wizard.dest) await updateDestination(wizard.dest.id, { ...body, version: wizard.dest.version });
     else await createDestination(body);
     setWizard(null);
-    setNotice(`${name} saved.`);
+    setNotice({ tone: 'success', text: `${name} saved.` });
   };
 
   const togglePause = async (d: IntegrationDestination) => {
     try {
       await updateDestination(d.id, { isEnabled: !d.isEnabled, version: d.version });
       await refetch();
-      setNotice(`${d.name} ${d.isEnabled ? 'paused. Exports to it wait and are sent when you resume it.' : 'resumed. Exports that waited are sent now.'}`);
+      setNotice({ tone: 'success', text: `${d.name} ${d.isEnabled ? 'paused. Exports to it wait and are sent when you resume it.' : 'resumed. Exports that waited are sent now.'}` });
     } catch (e) {
-      setNotice(e instanceof Error ? e.message : 'The change failed.');
+      setNotice({ tone: 'error', text: e instanceof Error ? e.message : 'The change failed.' });
+    }
+  };
+
+  const remove = async (d: IntegrationDestination) => {
+    try {
+      await deleteDestination(d.id);
+      setNotice({ tone: 'success', text: `${d.name} deleted.` });
+    } catch (e) {
+      setNotice({ tone: 'error', text: e instanceof Error ? e.message : 'The destination could not be deleted.' });
     }
   };
 
@@ -53,9 +64,9 @@ export function DestinationsPage() {
       </div>
       <IntegrationsTabs current="destinations" />
       <div className="bar">
-        {canManage && KINDS.map((k) => <button key={k} type="button" className="btn pri" onClick={() => setWizard({ kind: k, dest: null })}>Add {k}</button>)}
+        {canManage && KINDS.map((k) => <button key={k} type="button" className="btn pri" onClick={() => openWizard({ kind: k, dest: null })}>Add {k}</button>)}
       </div>
-      {notice ? <p className="schema-editor__banner schema-editor__banner--success" role="status">{notice}</p> : null}
+      {notice ? <p className={`schema-editor__banner schema-editor__banner--${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>{notice.text}</p> : null}
       {error ? <p className="schema-editor__banner schema-editor__banner--error" role="alert">{error}</p> : null}
       {loading ? <p className="muted">Loading destinations…</p> : (
         <div className="tw">
@@ -69,9 +80,9 @@ export function DestinationsPage() {
                   <td>{kindFromApi(d.destinationType)}</td>
                   <td><span className={`pill ${d.isEnabled ? 'p-ok' : 'p-n'}`}>{d.isEnabled ? 'Active' : 'Paused'}</span></td>
                   <td>
-                    {canManage ? <button type="button" className="btn sm" aria-label={`Edit ${d.name}`} onClick={() => setWizard({ kind: kindFromApi(d.destinationType)!, dest: d })}>Edit</button> : null}{' '}
+                    {canManage ? <button type="button" className="btn sm" aria-label={`Edit ${d.name}`} onClick={() => openWizard({ kind: kindFromApi(d.destinationType)!, dest: d })}>Edit</button> : null}{' '}
                     <button type="button" className="btn sm" aria-label={`${d.isEnabled ? 'Pause' : 'Resume'} ${d.name}`} onClick={() => { void togglePause(d); }}>{d.isEnabled ? 'Pause' : 'Resume'}</button>{' '}
-                    {canManage ? <button type="button" className="btn sm" aria-label={`Delete ${d.name}`} onClick={() => { void deleteDestination(d.id); }}>Delete</button> : null}
+                    {canManage ? <button type="button" className="btn sm" aria-label={`Delete ${d.name}`} onClick={() => { void remove(d); }}>Delete</button> : null}
                   </td>
                 </tr>
               ))}

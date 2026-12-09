@@ -49,6 +49,8 @@ export function useSchemaOptions(selected: string) {
   const [fields, setFields] = useState<SchemaFieldOption[]>([]);
   const [childSources, setChildSources] = useState<ChildSource[]>([]);
   const [tree, setTree] = useState<PayloadNode[]>([]);
+  // The schema the fields above belong to. Right after the schema changes they still belong to the previous one until it loads.
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -64,16 +66,19 @@ export function useSchemaOptions(selected: string) {
   const packageId = packages.find((p) => p.schemaName === current)?.packageId;
   useEffect(() => {
     let live = true;
-    if (!packageId) { setFields([]); setChildSources([]); setTree([]); return () => { live = false; }; }
+    if (!packageId) { setFields([]); setChildSources([]); setTree([]); setLoadedFor(null); return () => { live = false; }; }
     getSchemaPackage(packageId)
       .then((pkg) => {
         const raw = ((pkg?.schema as { fields?: RawField[] } | undefined)?.fields ?? []);
         const split = splitSchemaFields(raw);
-        if (live) { setFields(split.fields); setChildSources(split.childSources); setTree(payloadTree(raw)); }
+        if (live) { setFields(split.fields); setChildSources(split.childSources); setTree(payloadTree(raw)); setLoadedFor(current); }
       })
-      .catch(() => { if (live) { setFields([]); setChildSources([]); setTree([]); } });
+      .catch(() => { if (live) { setFields([]); setChildSources([]); setTree([]); setLoadedFor(current); } });
     return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [packageId]);
 
-  return { names, fields, childSources, tree };
+  /** False while the fields still belong to another schema: mapping screens must not save anything based on them. */
+  const ready = !!current && loadedFor === current;
+  return { names, fields, childSources, tree, ready };
 }
