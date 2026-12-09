@@ -27,6 +27,7 @@ import { fetchTimeseries } from '@/services/analytics.service';
 import { downloadErrorLogCsv, fetchErrorLog, fetchMonitorOverview, fetchTransactions } from '@/services/monitor.service';
 import { MONITOR_REFRESH_MS } from '@/modules/monitoring/useMonitoringQueries';
 import { MonitorPage } from './MonitorPage';
+import { AnalyticsPage } from '@/modules/analytics/pages/AnalyticsPage';
 
 const OVERVIEW = {
   generatedAt: '2026-11-26T12:00:00Z',
@@ -54,7 +55,8 @@ const renderPage = (url = '/monitor', permissions = ['Review.Read', 'Analytics.R
     <Provider store={store}><QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[url]}>
         <Routes>
-          <Route path="/monitor" element={<><MonitorPage /><LocationProbe /></>} />
+          <Route path="/monitor" element={<MonitorPage />} />
+          <Route path="/analytics" element={<><AnalyticsPage /><LocationProbe /></>} />
           <Route path="/reviews/:id/workspace" element={<LocationProbe />} />
         </Routes>
       </MemoryRouter>
@@ -71,10 +73,11 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-describe('Monitor (S-011)', () => {
-  it('opens on Overview with one row per schema, health pills and the last-updated time (R6.1, R6.3, R6.6)', async () => {
+// Monitor is now part of Analytics: every test starts from an old /monitor URL, so each one also covers the redirect.
+describe('Monitor tabs in Analytics (S-011)', () => {
+  it('/monitor opens Analytics on Live health with one row per schema, health pills and the last-updated time (R6.1, R6.3, R6.6)', async () => {
     renderPage();
-    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Live health' })).toHaveAttribute('aria-selected', 'true');
     const invoice = (await screen.findByRole('button', { name: 'Invoice Processing' })).closest('tr') as HTMLElement;
     expect(invoice).toHaveTextContent('42 / 118');
     expect(invoice).toHaveTextContent('71%');
@@ -105,7 +108,7 @@ describe('Monitor (S-011)', () => {
   it('a schema row opens Transactions filtered by that schema (R6.4)', async () => {
     renderPage();
     await userEvent.click(await screen.findByRole('button', { name: 'Bank Statements' }));
-    expect(screen.getByTestId('location')).toHaveTextContent('/monitor?tab=transactions&schema=Bank+Statements');
+    expect(screen.getByTestId('location')).toHaveTextContent('/analytics?tab=transactions&schema=Bank+Statements');
     await waitFor(() => expect(fetchTransactions).toHaveBeenLastCalledWith(expect.objectContaining({ schema: 'Bank Statements', page: 1 })));
   });
 
@@ -176,5 +179,18 @@ describe('Monitor (S-011)', () => {
     vi.mocked(downloadErrorLogCsv).mockRejectedValueOnce(new Error('Server down'));
     await userEvent.click(screen.getByRole('button', { name: 'Export to CSV' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Export failed. Server down');
+  });
+
+  it('old /monitor links keep their tab and filters (redirect)', async () => {
+    renderPage('/monitor?tab=transactions&stage=Extract&status=Failed');
+    await screen.findByText('inv.pdf');
+    expect(screen.getByTestId('location')).toHaveTextContent('/analytics?tab=transactions&stage=Extract&status=Failed');
+    expect(screen.getByRole('tab', { name: 'Transactions' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('opens Live health for the old ?tab=overview value', async () => {
+    renderPage('/monitor?tab=overview');
+    await screen.findByRole('button', { name: 'Invoice Processing' });
+    expect(screen.getByTestId('location')).toHaveTextContent('/analytics?tab=health');
   });
 });

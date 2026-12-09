@@ -7,6 +7,7 @@ import {
 } from './sftpSourceRules';
 import { draftFromSftpSource, testSftpSource, type SftpSourceDto, type SftpTestResult } from './sftpSourcesApi';
 import { useSaveSftpSource, useSftpSettings } from './useSftpSources';
+import { useEnvironmentVariables } from '../environment/useEnvironmentVariables';
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 const CHECK_MARK = { Passed: '✓', Failed: '✗', Warning: '!' } as const;
@@ -36,6 +37,7 @@ export function SftpSourceDialog({ open, source, onClose }: { open: boolean; sou
   const [passedSignature, setPassedSignature] = useState<string | null>(null);
   const [testing, setTesting] = useState(false);
   const [replacePassword, setReplacePassword] = useState(false);
+  const [passwordMode, setPasswordMode] = useState<'manual' | 'env'>('manual');
   const [replaceKey, setReplaceKey] = useState(false);
   const panel = useRef<HTMLDivElement | null>(null);
   const initialSignature = useRef('');
@@ -43,6 +45,7 @@ export function SftpSourceDialog({ open, source, onClose }: { open: boolean; sou
   closeRef.current = onClose;
   const save = useSaveSftpSource();
   const settings = useSftpSettings();
+  const { data: envVars = [] } = useEnvironmentVariables();
 
   useEffect(() => {
     if (!open) return;
@@ -54,6 +57,7 @@ export function SftpSourceDialog({ open, source, onClose }: { open: boolean; sou
     setTest(null);
     setPassedSignature(null);
     setReplacePassword(false);
+    setPasswordMode(start.password?.startsWith('env:') ? 'env' : 'manual');
     setReplaceKey(false);
     save.reset();
   }, [open, source]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -110,8 +114,19 @@ export function SftpSourceDialog({ open, source, onClose }: { open: boolean; sou
     const testedSignature = signature;
     try {
       const result = await testSftpSource(draft, source?.id);
-      setTest(result);
-      setPassedSignature(result.succeeded ? testedSignature : null);
+      if (result.succeeded && result.presentedHostKey?.fingerprint && !draft.hostKeyFingerprint) {
+        const fingerprint = result.presentedHostKey.fingerprint;
+        const nextDraft = { ...draft, hostKeyFingerprint: fingerprint };
+        setDraft(nextDraft);
+        setPassedSignature(connectionSignature(nextDraft));
+        setTest({
+          ...result,
+          checks: result.checks.map((c) => (c.name === 'Host key' ? { ...c, status: 'Passed', detail: `Verified (${fingerprint})` } : c)),
+        });
+      } else {
+        setPassedSignature(result.succeeded ? testedSignature : null);
+        setTest(result);
+      }
     } catch (error) {
       setTest({ succeeded: false, checks: [{ name: 'Connection', status: 'Failed', detail: error instanceof Error ? error.message : 'Test failed.' }] });
       setPassedSignature(null);
@@ -154,7 +169,7 @@ export function SftpSourceDialog({ open, source, onClose }: { open: boolean; sou
 
   return createPortal(
     <div className="review-dialog__overlay" onKeyDown={onKeyDown}>
-      <div ref={panel} className="review-dialog email-source-dialog" role="dialog" aria-modal="true" aria-labelledby="sftp-title" tabIndex={-1}>
+      <div ref={panel} className="review-dialog review-dialog--wide email-source-dialog" role="dialog" aria-modal="true" aria-labelledby="sftp-title" tabIndex={-1}>
         <header className="review-dialog__header">
           <h2 id="sftp-title" className="review-dialog__title">{editing ? 'Edit SFTP source' : 'Add SFTP source'}</h2>
           <button type="button" className="review-dialog__close" aria-label="Close" onClick={onClose}>×</button>
@@ -171,11 +186,6 @@ export function SftpSourceDialog({ open, source, onClose }: { open: boolean; sou
             <input id="sftp-name" className="email-source-form__input" maxLength={100} value={draft.name} placeholder="Vendor invoice SFTP"
               aria-invalid={Boolean(errors.name)} aria-describedby={describedBy('name')} onChange={(e) => update({ name: e.target.value })} />
             <FieldError id="sftp-name-error" message={errors.name} />
-            <label htmlFor="sftp-description">Description</label>
-            <textarea id="sftp-description" className="email-source-form__input" maxLength={500} rows={2} value={draft.description}
-              placeholder="Vendor invoices received from external suppliers." aria-invalid={Boolean(errors.description)} aria-describedby={describedBy('description')}
-              onChange={(e) => update({ description: e.target.value })} />
-            <FieldError id="sftp-description-error" message={errors.description} />
           </section>
 
           <section className="email-source-form__section" aria-labelledby="sftp-connection">
@@ -212,9 +222,54 @@ export function SftpSourceDialog({ open, source, onClose }: { open: boolean; sou
                     <button type="button" className="secondary-button" onClick={() => setReplacePassword(true)}>Replace</button>
                   </div>
                 ) : (
-                  <input id="sftp-password" type="password" className="email-source-form__input" autoComplete="new-password" value={draft.password ?? ''}
-                    placeholder={editing && saved.hasPassword ? 'Enter a new password' : ''} aria-invalid={Boolean(errors.password)} aria-describedby={describedBy('password')}
-                    onChange={(e) => update({ password: e.target.value || undefined })} />
+                  <>
+                    <div style={{ display: 'flex', gap: 12, marginBottom: 6 }}>
+                      <label className="tog">
+                        <input
+                          type="radio"
+                          name="sftp-password-mode"
+                          checked={passwordMode === 'manual'}
+                          onChange={() => {
+                            setPasswordMode('manual');
+                            if (draft.password?.startsWith('env:')) update({ password: undefined });
+                          }}
+                        />
+                        Type or paste password
+                      </label>
+                      <label className="tog">
+                        <input
+                          type="radio"
+                          name="sftp-password-mode"
+                          checked={passwordMode === 'env'}
+                          onChange={() => {
+                            setPasswordMode('env');
+                            if (!draft.password?.startsWith('env:')) update({ password: undefined });
+                          }}
+                        />
+                        Saved secret
+                      </label>
+                    </div>
+                    {passwordMode === 'env' ? (
+                      <select
+                        id="sftp-password"
+                        aria-label="Password *"
+                        className="review-dialog__select"
+                        value={draft.password?.startsWith('env:') ? draft.password : ''}
+                        aria-invalid={Boolean(errors.password)}
+                        aria-describedby={describedBy('password')}
+                        onChange={(e) => update({ password: e.target.value || undefined })}
+                      >
+                        <option value="">Select an environment variable...</option>
+                        {envVars.map((v) => (
+                          <option key={v.id} value={`env:${v.name}`}>env:{v.name}{v.description ? ` (${v.description})` : ''}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input id="sftp-password" type="password" className="email-source-form__input" autoComplete="new-password" value={draft.password ?? ''}
+                        placeholder={editing && saved.hasPassword ? 'Enter a new password' : ''} aria-invalid={Boolean(errors.password)} aria-describedby={describedBy('password')}
+                        onChange={(e) => update({ password: e.target.value || undefined })} />
+                    )}
+                  </>
                 )}
                 <FieldError id="sftp-password-error" message={errors.password} />
               </>
@@ -243,31 +298,6 @@ export function SftpSourceDialog({ open, source, onClose }: { open: boolean; sou
                   placeholder={editing && source?.hasPrivateKeyPassphrase ? 'Saved; enter a new one to replace it' : 'Only if the key is encrypted'}
                   onChange={(e) => update({ passphrase: e.target.value || undefined })} />
               </>
-            ) : null}
-          </section>
-
-          <section className="email-source-form__section" aria-labelledby="sftp-hostkey">
-            <h3 id="sftp-hostkey">Server identity</h3>
-            <label htmlFor="sftp-fingerprint">SSH host key fingerprint</label>
-            <input id="sftp-fingerprint" className="email-source-form__input sftp-form__fingerprint" value={draft.hostKeyFingerprint} placeholder="Detected by Test connection"
-              aria-invalid={Boolean(errors.hostKeyFingerprint)} aria-describedby={describedBy('hostKeyFingerprint')} onChange={(e) => update({ hostKeyFingerprint: e.target.value })} />
-            <FieldError id="sftp-hostKeyFingerprint-error" message={errors.hostKeyFingerprint} />
-            <p className="muted">
-              Optional but recommended. When set, Bold IDP refuses to connect if the server presents a different key. When empty, the server identity is not checked.
-            </p>
-            {offeredKey ? (
-              <div className="sftp-form__hostkey" role="group" aria-label="Host key from the server">
-                {test?.hostKeyChanged && trimmedFingerprint ? (
-                  <>
-                    <p><b>The server presented a different host key.</b> Replace it only if the server owner confirms the key was changed.</p>
-                    <p className="muted">Saved: <span className="sftp-form__fingerprint">{trimmedFingerprint}</span></p>
-                  </>
-                ) : null}
-                <p>Server key: <span className="sftp-form__fingerprint">{offeredKey.keyType} {offeredKey.fingerprint}</span></p>
-                <button type="button" className="secondary-button" onClick={() => trustHostKey(offeredKey.fingerprint)}>
-                  {test?.hostKeyChanged && trimmedFingerprint ? 'Replace trusted host key' : 'Trust this host key'}
-                </button>
-              </div>
             ) : null}
           </section>
 
@@ -319,17 +349,18 @@ export function SftpSourceDialog({ open, source, onClose }: { open: boolean; sou
             </select>
           </section>
 
-          <div aria-live="polite">
-            {test ? (
-              <div className={`schema-editor__banner ${test.succeeded ? 'schema-editor__banner--success' : 'schema-editor__banner--error'}`} role="status">
-                <b>{test.succeeded ? 'Connection test passed.' : 'Connection test found problems.'}</b>
-                <ul className="email-source-form__checks">
-                  {test.checks.map((c) => <li key={c.name}>{CHECK_MARK[c.status] ?? '•'} {c.name}{c.detail ? `: ${c.detail}` : ''}</li>)}
-                </ul>
-              </div>
-            ) : null}
-            {serverError ? <p className="schema-editor__banner schema-editor__banner--error" role="alert">{serverError}</p> : null}
-          </div>
+        </div>
+
+        <div aria-live="polite" style={{ padding: '0 20px' }}>
+          {test ? (
+            <div className={`schema-editor__banner ${test.succeeded ? 'schema-editor__banner--success' : 'schema-editor__banner--error'}`} role="status">
+              <b>{test.succeeded ? 'Connection test passed.' : 'Connection test found problems.'}</b>
+              <ul className="email-source-form__checks">
+                {test.checks.map((c) => <li key={c.name}>{CHECK_MARK[c.status] ?? '•'} {c.name}{c.detail ? `: ${c.detail}` : ''}</li>)}
+              </ul>
+            </div>
+          ) : null}
+          {serverError ? <p className="schema-editor__banner schema-editor__banner--error" role="alert">{serverError}</p> : null}
         </div>
 
         <div className="review-dialog__actions">

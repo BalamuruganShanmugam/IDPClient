@@ -195,7 +195,7 @@ describe('SFTP sources page (S-009F)', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it('tests, trusts the host key and saves and starts (AC-SFTP-UI-06, AC-SFTP-UI-07)', async () => {
+  it('tests and saves and starts (AC-SFTP-UI-06, AC-SFTP-UI-07)', async () => {
     const dialog = await openAddDialog();
     await fillConnection(dialog);
     const start = within(dialog).getByRole('button', { name: 'Save & start' });
@@ -203,13 +203,11 @@ describe('SFTP sources page (S-009F)', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Test connection' }));
     expect(await within(dialog).findByText('Connection test passed.')).toBeInTheDocument();
     expect(within(dialog).getByText(/Host key: Not verified/)).toBeInTheDocument();
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Trust this host key' }));
-    expect(within(dialog).getByLabelText('SSH host key fingerprint')).toHaveValue(FP);
     expect(start).toBeEnabled();
     await userEvent.click(start);
     await screen.findByRole('table', { name: 'SFTP sources' });
     expect(calls.find((c) => c.path === 'create')?.body).toMatchObject({
-      name: 'Supplier feed', host: 'sftp.supplier.example', port: 22, username: 'feed', authMethod: 'Password', password: 'pw-123', hostKeyFingerprint: FP,
+      name: 'Supplier feed', host: 'sftp.supplier.example', port: 22, username: 'feed', authMethod: 'Password', password: 'pw-123', hostKeyFingerprint: null,
       sourceFolder: '/incoming', afterImport: 'Move', processedFolder: '/processed', failedFolder: '/failed', pollIntervalMinutes: 5, enabled: true,
     });
   });
@@ -244,18 +242,6 @@ describe('SFTP sources page (S-009F)', () => {
     const put = calls.find((c) => c.method === 'PUT');
     expect(put?.path).toBe('s1');
     expect(put?.body).toMatchObject({ name: 'Vendor invoices APAC', password: null });
-  });
-
-  it('offers to replace a changed host key', async () => {
-    testResult = { succeeded: false, hostKey: { keyType: 'ssh-ed25519', fingerprint: 'SHA256:ZZZZEfGhIjKlMnOpQrStUvWxYz0123456789abcdefg' }, hostKeyChanged: true,
-      checks: [{ name: 'Host key', status: 'Failed', detail: 'Server identity verification failed.' }] };
-    open();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit Vendor invoices' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Edit SFTP source' });
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Test connection' }));
-    expect(await within(dialog).findByText('The server presented a different host key.')).toBeInTheDocument();
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Replace trusted host key' }));
-    expect(within(dialog).getByLabelText('SSH host key fingerprint')).toHaveValue('SHA256:ZZZZEfGhIjKlMnOpQrStUvWxYz0123456789abcdefg');
   });
 
   it('shows server field errors on the matching field (AC-SFTP-UI-10)', async () => {

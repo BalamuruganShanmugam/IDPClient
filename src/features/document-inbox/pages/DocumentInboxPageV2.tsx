@@ -10,6 +10,7 @@ import { reprocessingTitle, useReprocessingDocuments } from '@/features/schema-m
 import { DocumentNameCell } from '@/shared/components/DocumentNameCell';
 import { ConfidenceText, MetadataText } from '@/shared/metadata';
 import { columnAlign, columnMinWidth, columnWidth } from './repositoryColumns';
+import { sourceLabel } from './documentSources';
 // HIDDEN (Integration module not complete): export UI is commented out, not removed. Re-enable together with the Integration module.
 import { ExportStatusBadge } from '@/features/review-workspace/fieldReview/ExportStatusBadge';
 import { EXPORT_STATUSES, EXPORT_STATUS_PRESENTATION } from '@/features/review-workspace/fieldReview/exportStatus';
@@ -28,10 +29,12 @@ import {
   ButtonComponent,
   ColumnDirective,
   ColumnsDirective,
+  DropDownListComponent,
   GridComponent,
   Inject,
   Resize,
   SkeletonComponent,
+  TextBoxComponent,
 } from '@/modules/document-repository/components/syncfusion';
 import { ReprocessDialog, describeReprocessResult } from '@/features/documents/reprocess/ReprocessDialog';
 import { DocumentRowAction } from '@/features/documents/reprocess/DocumentRowAction';
@@ -68,6 +71,15 @@ function formatDate(value?: string) {
 function DateCell({ value }: { value?: string }) {
   const parsed = parseDate(value);
   return <span title={parsed ? dateTimeFormatter.format(parsed) : undefined}>{formatDate(value)}</span>;
+}
+
+type FilterChoice = { value: string; text: string };
+
+/** "All …" first, then the loaded values; the selected value is kept even when no loaded document has it (e.g. an old link). */
+function filterChoices(allLabel: string, values: string[] | undefined, selected: string, label: (value: string) => string = (value) => value): FilterChoice[] {
+  const set = new Set(values ?? []);
+  if (selected !== 'All') set.add(selected);
+  return [{ value: 'All', text: allLabel }, ...[...set].map((value) => ({ value, text: label(value) }))];
 }
 
 // Module-level so the template identity is stable across renders (Syncfusion renders templates as portals).
@@ -191,6 +203,7 @@ export function DocumentInboxPageV2() {
   const canClassify = useHasPermission('Documents.Classify');
   const [reprocessNotice, setReprocessNotice] = useState<string | null>(null);
   const [reprocessId, setReprocessId] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const queryClient = useQueryClient();
   const location = useLocation();
   const [params, setParams] = useSearchParams();
@@ -204,6 +217,8 @@ export function DocumentInboxPageV2() {
   const documentType = params.get('type') ?? 'All';
   const schemaName = params.get('schema') ?? 'All';
   const source = params.get('source') ?? 'All';
+  // The Filters panel starts open when a link already carries a Type, Schema or Source filter, so the filter is visible.
+  const [filtersOpen, setFiltersOpen] = useState(documentType !== 'All' || schemaName !== 'All' || source !== 'All');
   // HIDDEN (Integration module not complete): a stale ?export= URL must not filter an invisible control.
   const exportStatus = EXPORT_FILTER_VISIBLE ? (params.get('export') ?? 'All') : 'All';
   const page = Math.max(1, Number(params.get('page')) || 1);
@@ -272,6 +287,21 @@ export function DocumentInboxPageV2() {
   const visibleItems = exportStatus === 'All' ? itemsWithExport : itemsWithExport.filter((row) => row.exportStatus === toExportStatus(exportStatus));
   const activeFilters = [status !== 'All', searchText.trim().length > 0, documentType !== 'All', schemaName !== 'All', source !== 'All', exportStatus !== 'All'].filter(Boolean).length;
 
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await repositoryQuery.refetch();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const filterOptions = 'filterOptions' in repository ? repository.filterOptions : undefined;
+  const typeChoices = filterChoices('All types', filterOptions?.documentTypes, documentType);
+  const schemaChoices = filterChoices('All schemas', filterOptions?.schemaNames, schemaName);
+  const sourceChoices = filterChoices('All sources', filterOptions?.sources, source, sourceLabel);
+  const filterCount = [documentType, schemaName, source].filter((value) => value !== 'All').length;
+
   const handleOpenDocument = (documentId?: string) => {
     if (!documentId) return;
     navigate(buildDocumentWorkspaceRoute(documentId), { state: { from: `${location.pathname}${location.search}` } });
@@ -318,6 +348,15 @@ export function DocumentInboxPageV2() {
               <ButtonComponent
                 type="button"
                 cssClass="e-secondary repository-inbox__action-button"
+                disabled={refreshing}
+                aria-busy={refreshing}
+                onClick={() => { void handleRefresh(); }}
+              >
+                {refreshing ? 'Refreshing…' : 'Refresh'}
+              </ButtonComponent>
+              <ButtonComponent
+                type="button"
+                cssClass="e-secondary repository-inbox__action-button"
                 onClick={() => downloadCsv('document-repository.csv', visibleItems)}
               >
                 Export list
@@ -334,7 +373,7 @@ export function DocumentInboxPageV2() {
             </div>
           </header>
 
-          <div className="repository-kpis" role="group" aria-label="Document status summary">
+          <div className="repository-kpis repository-kpis--tabs" role="group" aria-label="Document status summary">
             {statusFilters.map((option) => {
               const active = status === option.value;
               const count = option.value === 'All'
@@ -382,6 +421,74 @@ export function DocumentInboxPageV2() {
           </div>
           )}
 
+          <div className="repository-inbox__search-row">
+            <div className="repository-inbox__search-box">
+              <TextBoxComponent
+                placeholder="Search by name, type, schema or ID"
+                value={searchInput}
+                showClearButton
+                htmlAttributes={{ 'aria-label': 'Search documents', type: 'search' }}
+                input={(args: { value?: string }) => updateParams({ q: args.value ?? '' })}
+                change={(args: { value?: string }) => { if ((args.value ?? '') !== searchInput) updateParams({ q: args.value ?? '' }); }}
+              />
+            </div>
+            <ButtonComponent
+              type="button"
+              cssClass={`e-secondary repository-inbox__filters-toggle${filtersOpen ? ' e-active' : ''}`}
+              aria-expanded={filtersOpen}
+              aria-controls="repository-filters-panel"
+              onClick={() => setFiltersOpen((open) => !open)}
+            >
+              {filterCount > 0 ? `Filters (${filterCount})` : 'Filters'}
+            </ButtonComponent>
+          </div>
+
+          {filtersOpen ? (
+            <div id="repository-filters-panel" className="repository-inbox__filters-panel" role="group" aria-label="Document filters">
+              <label className="repository-inbox__filter">
+                <span>Type</span>
+                <DropDownListComponent
+                  dataSource={typeChoices}
+                  fields={{ value: 'value', text: 'text' }}
+                  value={documentType}
+                  placeholder="Type"
+                  htmlAttributes={{ 'aria-label': 'Type' }}
+                  change={(args: { value?: string | null; isInteracted?: boolean }) => { if (args.isInteracted === false) return; updateParams({ type: String(args.value ?? 'All') }); }}
+                />
+              </label>
+              <label className="repository-inbox__filter">
+                <span>Schema</span>
+                <DropDownListComponent
+                  dataSource={schemaChoices}
+                  fields={{ value: 'value', text: 'text' }}
+                  value={schemaName}
+                  placeholder="Schema"
+                  htmlAttributes={{ 'aria-label': 'Schema' }}
+                  change={(args: { value?: string | null; isInteracted?: boolean }) => { if (args.isInteracted === false) return; updateParams({ schema: String(args.value ?? 'All') }); }}
+                />
+              </label>
+              <label className="repository-inbox__filter">
+                <span>Source</span>
+                <DropDownListComponent
+                  dataSource={sourceChoices}
+                  fields={{ value: 'value', text: 'text' }}
+                  value={source}
+                  placeholder="Source"
+                  htmlAttributes={{ 'aria-label': 'Source' }}
+                  change={(args: { value?: string | null; isInteracted?: boolean }) => { if (args.isInteracted === false) return; updateParams({ source: String(args.value ?? 'All') }); }}
+                />
+              </label>
+              <ButtonComponent
+                type="button"
+                cssClass="e-flat repository-inbox__filters-clear"
+                disabled={filterCount === 0}
+                onClick={() => updateParams({ type: undefined, schema: undefined, source: undefined })}
+              >
+                Clear filters
+              </ButtonComponent>
+            </div>
+          ) : null}
+
           <div className="repository-inbox__statusline">
             <span className="badge brand">{activeFilters} active filter{activeFilters === 1 ? '' : 's'}</span>
             <span className="muted">Showing {visibleItems.length} of {repository.totalItems} documents</span>
@@ -412,11 +519,13 @@ export function DocumentInboxPageV2() {
                 >
                   <ColumnsDirective>
                     <ColumnDirective field="displayFileName" headerText="Name" width={columnWidth('name', EXPORTS_ENABLED)} minWidth={columnMinWidth('name')} textAlign={columnAlign('name', EXPORTS_ENABLED)} customAttributes={{ class: 'document-name-cell' }} template={renderDocumentNameCell} />
-                    <ColumnDirective field="documentType" headerText="Type" width={columnWidth('type', EXPORTS_ENABLED)} minWidth={columnMinWidth('type')} textAlign={columnAlign('type', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <MetadataText value={row.documentType} missingLabel="Document type not available" />} />
-                    <ColumnDirective field="schemaName" headerText="Schema" width={columnWidth('schema', EXPORTS_ENABLED)} minWidth={columnMinWidth('schema')} textAlign={columnAlign('schema', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <MetadataText value={row.schemaName} missingLabel="Schema not available" />} />
+                    <ColumnDirective field="documentType" headerText="Type" customAttributes={{ 'data-label': 'Type' }} width={columnWidth('type', EXPORTS_ENABLED)} minWidth={columnMinWidth('type')} textAlign={columnAlign('type', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <MetadataText value={row.documentType} missingLabel="Document type not available" />} />
+                    <ColumnDirective field="schemaName" headerText="Schema" customAttributes={{ 'data-label': 'Schema' }} width={columnWidth('schema', EXPORTS_ENABLED)} minWidth={columnMinWidth('schema')} textAlign={columnAlign('schema', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <MetadataText value={row.schemaName} missingLabel="Schema not available" />} />
+                    <ColumnDirective field="source" headerText="Source" customAttributes={{ 'data-label': 'Source' }} width={columnWidth('source', EXPORTS_ENABLED)} minWidth={columnMinWidth('source')} textAlign={columnAlign('source', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <span className="repository-source" title={row.source || undefined}>{sourceLabel(row.source)}</span>} />
                     <ColumnDirective
                       field="repositoryStatus"
                       headerText="Status"
+                      customAttributes={{ 'data-label': 'Status' }}
                       width={columnWidth('status', EXPORTS_ENABLED)} minWidth={columnMinWidth('status')}
                       textAlign={columnAlign('status', EXPORTS_ENABLED)}
                       template={(row: RepositoryInboxDocument & { reprocessing?: boolean; reprocessingReason?: string | null }) => (row.reprocessing
@@ -424,12 +533,12 @@ export function DocumentInboxPageV2() {
                         : <StatusBadge state={row.repositoryStatus === 'Ready' ? 'ReviewRequired' : row.repositoryStatus} />)}
                     />
                     {EXPORTS_ENABLED && (
-                      <ColumnDirective field="exportStatus" headerText="Export" width={columnWidth('export', true)} minWidth={columnMinWidth('export')} textAlign={columnAlign('export', true)} template={(row: RepositoryInboxDocument) => (showsExportStatus(row.repositoryStatus) ? <ExportBadgeButton status={row.exportStatus} exportId={exportIds.get(row.documentId ?? '')} onOpen={setOpenExportId} /> : <span aria-label="No export">—</span>)} />
+                      <ColumnDirective field="exportStatus" headerText="Export" customAttributes={{ 'data-label': 'Export' }} width={columnWidth('export', true)} minWidth={columnMinWidth('export')} textAlign={columnAlign('export', true)} template={(row: RepositoryInboxDocument) => (showsExportStatus(row.repositoryStatus) ? <ExportBadgeButton status={row.exportStatus} exportId={exportIds.get(row.documentId ?? '')} onOpen={setOpenExportId} /> : <span aria-label="No export">—</span>)} />
                     )}
-                    <ColumnDirective field="confidence" headerText="Classification" width={columnWidth('confidence', EXPORTS_ENABLED)} minWidth={columnMinWidth('confidence')} textAlign={columnAlign('confidence', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <ConfidenceText value={row.confidence} />} />
-                    <ColumnDirective field="pageCount" headerText="Pages" width={columnWidth('pages', EXPORTS_ENABLED)} minWidth={columnMinWidth('pages')} textAlign={columnAlign('pages', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <span>{(row as { pageCount?: number }).pageCount ?? '—'}</span>} />
-                    <ColumnDirective field="receivedAt" headerText="Created" width={columnWidth('created', EXPORTS_ENABLED)} minWidth={columnMinWidth('created')} textAlign={columnAlign('created', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <DateCell value={row.receivedAt} />} />
-                    <ColumnDirective field="updatedAt" headerText="Updated" width={columnWidth('updated', EXPORTS_ENABLED)} minWidth={columnMinWidth('updated')} textAlign={columnAlign('updated', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <DateCell value={row.updatedAt} />} />
+                    <ColumnDirective field="confidence" headerText="Classification" customAttributes={{ 'data-label': 'Classification' }} width={columnWidth('confidence', EXPORTS_ENABLED)} minWidth={columnMinWidth('confidence')} textAlign={columnAlign('confidence', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <ConfidenceText value={row.confidence} />} />
+                    <ColumnDirective field="pageCount" headerText="Pages" customAttributes={{ 'data-label': 'Pages' }} width={columnWidth('pages', EXPORTS_ENABLED)} minWidth={columnMinWidth('pages')} textAlign={columnAlign('pages', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <span>{(row as { pageCount?: number }).pageCount ?? '—'}</span>} />
+                    <ColumnDirective field="receivedAt" headerText="Created" customAttributes={{ 'data-label': 'Created' }} width={columnWidth('created', EXPORTS_ENABLED)} minWidth={columnMinWidth('created')} textAlign={columnAlign('created', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <DateCell value={row.receivedAt} />} />
+                    <ColumnDirective field="updatedAt" headerText="Updated" customAttributes={{ 'data-label': 'Updated' }} width={columnWidth('updated', EXPORTS_ENABLED)} minWidth={columnMinWidth('updated')} textAlign={columnAlign('updated', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <DateCell value={row.updatedAt} />} />
                     <ColumnDirective headerText="Actions" width={columnWidth('actions', EXPORTS_ENABLED)} minWidth={columnMinWidth('actions')} textAlign={columnAlign('actions', EXPORTS_ENABLED)}
                       template={(row: RepositoryInboxDocument & { exportStatus?: string | null; reprocessing?: boolean }) => (canClassify && row.documentId ? (
                         <DocumentRowAction documentId={row.documentId} status={row.repositoryStatus} exportStatus={row.exportStatus} reprocessing={row.reprocessing}

@@ -4,10 +4,10 @@ import { usePipeline } from '@/modules/monitoring/useMonitoringQueries';
 import { CardError } from '@/modules/monitoring/components/MetricCards';
 import { PIPELINE_STAGES, type PipelineStageName } from '@/services/monitor.service';
 
-/** Where a stage opens (R3.2): Review opens the queue; the others open Monitor > Transactions for that stage. */
+/** Where a stage opens (R3.2): Review opens the queue; the others open Analytics > Transactions for that stage. */
 export function stageLink(stage: PipelineStageName, canReview: boolean, canMonitor: boolean): string | null {
   if (stage === 'Review') return canReview ? AppRoutes.reviewsQueue : null;
-  return canMonitor ? `${AppRoutes.monitor}?tab=transactions&stage=${stage}` : null;
+  return canMonitor ? `${AppRoutes.analytics}?tab=transactions&stage=${stage}` : null;
 }
 
 /** "Pipeline right now" (R3): counts per stage from the server, links by role (R3.3, R11.5). */

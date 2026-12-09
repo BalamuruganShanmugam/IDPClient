@@ -112,7 +112,6 @@ export function Navigation() {
       <NavItem enabled={can('integrations')} to={AppRoutes.integrations} icon="plug" label="Integrations" />
 
       {can('monitor') || can('analytics') || can('admin') ? <h6>Operate</h6> : null}
-      <NavItem enabled={can('monitor')} to={AppRoutes.monitor} icon="monitor" label="Monitor" />
       <NavItem enabled={can('analytics')} to={AppRoutes.analytics} icon="analytics" label="Analytics" />
       <NavItem enabled={can('admin')} to={AppRoutes.admin} icon="admin" label="Administration" />
 

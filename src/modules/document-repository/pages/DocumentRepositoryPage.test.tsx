@@ -1,10 +1,10 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
 import authSlice from '@/store/authSlice';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/modules/document-repository/documentRepository.queries', () => ({
@@ -14,14 +14,16 @@ vi.mock('@/modules/document-repository/documentRepository.queries', () => ({
 vi.mock('@/modules/document-repository/components/syncfusion', async () => {
   const React = await import('react');
   return {
-  ButtonComponent: ({ children, ...props }: { children?: React.ReactNode; onClick?: () => void; type?: string; cssClass?: string }) => (
-    <button type="button" onClick={props.onClick}>{children}</button>
+  ButtonComponent: ({ children, ...props }: { children?: React.ReactNode; onClick?: () => void; type?: string; cssClass?: string; disabled?: boolean; 'aria-expanded'?: boolean }) => (
+    <button type="button" onClick={props.onClick} disabled={props.disabled} aria-expanded={props['aria-expanded']}>{children}</button>
   ),
   ColumnDirective: () => null,
   ColumnsDirective: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
-  DropDownListComponent: ({ dataSource = [], value, change, placeholder }: { dataSource?: string[]; value?: string; change?: (args: { value?: string }) => void; placeholder?: string }) => (
+  DropDownListComponent: ({ dataSource = [], value, change, placeholder }: { dataSource?: Array<string | { value: string; text: string }>; value?: string; change?: (args: { value?: string }) => void; placeholder?: string }) => (
     <select aria-label={placeholder} value={value} onChange={(event) => change?.({ value: event.target.value })}>
-      {dataSource.map((item) => <option key={item} value={item}>{item}</option>)}
+      {dataSource.map((item) => (typeof item === 'string'
+        ? <option key={item} value={item}>{item}</option>
+        : <option key={item.value} value={item.value}>{item.text}</option>))}
     </select>
   ),
   GridComponent: ({ dataSource = [], recordClick, children }: { dataSource?: Array<{ documentId: string; displayFileName: string }>; recordClick?: (args: { data: { documentId: string }; rowData: { documentId: string } }) => void; children?: React.ReactNode }) => {
@@ -36,6 +38,7 @@ vi.mock('@/modules/document-repository/components/syncfusion', async () => {
     });
     walk(children);
     const actions = columns.find((c) => c.headerText === 'Actions');
+    const sourceColumn = columns.find((c) => c.headerText === 'Source');
     return (
       <div data-testid="repository-grid">
         {dataSource.map((row) => (
@@ -43,6 +46,7 @@ vi.mock('@/modules/document-repository/components/syncfusion', async () => {
             <button type="button" onClick={() => recordClick?.({ data: row, rowData: row })}>
               {row.displayFileName}
             </button>
+            {sourceColumn?.template ? <span data-testid="source-cell">{sourceColumn.template(row)}</span> : null}
             {actions?.template ? actions.template(row) : null}
           </div>
         ))}
@@ -54,8 +58,8 @@ vi.mock('@/modules/document-repository/components/syncfusion', async () => {
   Resize: () => null,
   Selection: () => null,
   SkeletonComponent: () => <div data-testid="skeleton" />,
-  TextBoxComponent: ({ value, onChange, placeholder }: { value?: string; onChange?: (event: { target: { value: string } }) => void; placeholder?: string }) => (
-    <input aria-label={placeholder} value={value} onChange={(event) => onChange?.({ target: { value: event.target.value } })} />
+  TextBoxComponent: ({ value, onChange, input, placeholder }: { value?: string; onChange?: (event: { target: { value: string } }) => void; input?: (args: { value: string }) => void; placeholder?: string }) => (
+    <input aria-label={placeholder} value={value} onChange={(event) => { onChange?.({ target: { value: event.target.value } }); input?.({ value: event.target.value }); }} />
   ),
   Toolbar: () => null,
   ProgressBarComponent: ({ value }: { value: number }) => <progress max={100} value={value} />,
@@ -182,5 +186,84 @@ describe('DocumentRepositoryPage', () => {
     expect(screen.queryByRole('group', { name: 'Export filter' })).toBeNull();
     // A stale ?export= link must not filter by a control the user cannot see.
     expect(mockedQuery).toHaveBeenCalledWith(expect.objectContaining({ exportStatus: 'All' }));
+  });
+
+  describe('search, filters, Source column and Refresh', () => {
+    const doc = (documentId: string, displayFileName: string, documentType: string, source: string) => ({
+      documentId, displayFileName, documentType, schemaName: `${documentType} Processing`, source, status: 'Completed', repositoryStatus: 'Completed',
+      confidence: 0.9, receivedAt: '2026-10-15T08:00:00.000Z', updatedAt: '2026-10-15T08:00:00.000Z',
+    });
+    function LocationProbe() {
+      const location = useLocation();
+      return <output data-testid="location">{location.search}</output>;
+    }
+    const renderList = (url = '/documents/repository', refetch = vi.fn()) => {
+      mockedQuery.mockReturnValue({
+        data: {
+          items: [doc('DOC-1', 'Invoice-1.pdf', 'Invoice', 'bold-idp-web'), doc('DOC-2', 'Receipt-2.pdf', 'Receipt', 'EmailInbox')],
+          totalItems: 2, page: 1, pageSize: 10, pageCount: 1,
+          metrics: { totalDocuments: 2, processingDocuments: 0, needsReviewDocuments: 0, readyDocuments: 0, completedDocuments: 2, failedDocuments: 0, averageConfidence: 90 },
+          filterOptions: { documentTypes: ['Invoice', 'Receipt'], schemaNames: ['Invoice Processing', 'Receipt Processing'], sources: ['bold-idp-web', 'EmailInbox'] },
+        },
+        isPending: false, isError: false, error: null, refetch,
+      } as never);
+      render(
+        <Provider store={configureStore({ reducer: { auth: authSlice } })}><QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={[url]}>
+          <Routes><Route path="/documents/repository" element={<><DocumentRepositoryPage /><LocationProbe /></>} /></Routes>
+        </MemoryRouter></QueryClientProvider></Provider>,
+      );
+      return refetch;
+    };
+
+    it('the search box writes the existing ?q= search, which the list query uses', async () => {
+      renderList();
+      await userEvent.type(screen.getByLabelText('Search by name, type, schema or ID'), 'inv');
+      expect(screen.getByTestId('location')).toHaveTextContent('q=inv');
+      await waitFor(() => expect(mockedQuery).toHaveBeenLastCalledWith(expect.objectContaining({ searchText: 'inv', page: 1 })));
+    });
+
+    it('opens a ?q= link with the search box already filled', () => {
+      renderList('/documents/repository?q=receipt');
+      expect(screen.getByLabelText('Search by name, type, schema or ID')).toHaveValue('receipt');
+    });
+
+    it('Filters opens Type, Schema and Source; choosing one writes the existing URL filter and resets the page', async () => {
+      renderList('/documents/repository?page=2');
+      expect(screen.queryByRole('group', { name: 'Document filters' })).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Filters' }));
+      const panel = screen.getByRole('group', { name: 'Document filters' });
+      const sourceSelect = within(panel).getByLabelText('Source');
+      expect(within(sourceSelect).getAllByRole('option').map((o) => o.textContent)).toEqual(['All sources', 'Web upload', 'Email']);
+      await userEvent.selectOptions(sourceSelect, 'EmailInbox');
+      expect(screen.getByTestId('location')).toHaveTextContent('?source=EmailInbox');
+      await userEvent.selectOptions(within(panel).getByLabelText('Type'), 'Invoice');
+      expect(screen.getByTestId('location')).toHaveTextContent('source=EmailInbox&type=Invoice');
+      expect(mockedQuery).toHaveBeenLastCalledWith(expect.objectContaining({ source: 'EmailInbox', documentType: 'Invoice' }));
+      expect(screen.getByRole('button', { name: 'Filters (2)' })).toBeInTheDocument();
+      await userEvent.click(within(panel).getByRole('button', { name: 'Clear filters' }));
+      expect(screen.getByTestId('location')).toHaveTextContent(/^$/);
+    });
+
+    it('a link that carries a filter opens the Filters panel with it selected', () => {
+      renderList('/documents/repository?schema=Receipt+Processing');
+      expect(within(screen.getByRole('group', { name: 'Document filters' })).getByLabelText('Schema')).toHaveValue('Receipt Processing');
+    });
+
+    it('shows each document\'s source by name', () => {
+      renderList();
+      expect(screen.getAllByTestId('source-cell').map((cell) => cell.textContent)).toEqual(['Web upload', 'Email']);
+    });
+
+    it('Refresh reloads the list', async () => {
+      const refetch = renderList();
+      await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      expect(refetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the status filters as buttons with their counts', async () => {
+      renderList();
+      await userEvent.click(screen.getByRole('button', { name: 'Completed: 2' }));
+      expect(screen.getByTestId('location')).toHaveTextContent('status=Completed');
+    });
   });
 });

@@ -3,6 +3,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { AppRoutes } from '@/app/routing/RouteConstants';
 import { EmptyState, ErrorState, LoadingState } from '@/shared/components/StateViews';
 import { IntegrationsBreadcrumb } from '../IntegrationsBreadcrumb';
+import { IntegrationsTabs } from '../IntegrationsTabs';
+import { IntegrationSourcesTabs } from '../IntegrationSourcesTabs';
 import { fullEndpoint, when } from './apiSourceRules';
 import { DeleteSourceDialog } from './ApiSourceDialogs';
 import type { ApiSourceDto } from './apiSourcesApi';
@@ -42,10 +44,15 @@ export function ApiSourcesPage() {
           <h1>REST API sources</h1>
           <p className="sub">Each source has its own HTTPS endpoint and API key, so other systems can send PDF, JPG and PNG files.</p>
         </div>
-        {canManage ? (
-          <button type="button" className="button primary" onClick={() => navigate(AppRoutes.integrationsApiSourceNew)}>New REST API source</button>
-        ) : null}
       </div>
+
+      <IntegrationsTabs current="sources" />
+      <IntegrationSourcesTabs current="api" />
+      {canManage ? (
+        <div className="bar">
+          <button type="button" className="button primary" onClick={() => navigate(AppRoutes.integrationsApiSourceNew)}>New REST API source</button>
+        </div>
+      ) : null}
 
       {!canManage ? (
         <p className="schema-editor__banner" role="note">View only. Changing sources needs the Integrations.Manage permission.</p>

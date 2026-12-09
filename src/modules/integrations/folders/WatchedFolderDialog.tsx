@@ -127,7 +127,7 @@ export function WatchedFolderDialog({ open, source, onClose }: { open: boolean; 
 
   return createPortal(
     <div className="review-dialog__overlay" onKeyDown={onKeyDown}>
-      <div ref={panel} className="review-dialog email-source-dialog" role="dialog" aria-modal="true" aria-labelledby="wf-title" tabIndex={-1}>
+      <div ref={panel} className="review-dialog review-dialog--wide email-source-dialog" role="dialog" aria-modal="true" aria-labelledby="wf-title" tabIndex={-1}>
         <header className="review-dialog__header">
           <h2 id="wf-title" className="review-dialog__title">{editing ? 'Edit watched folder' : 'Add watched folder'}</h2>
           <button type="button" className="review-dialog__close" aria-label="Close" onClick={onClose}>×</button>
@@ -193,16 +193,6 @@ export function WatchedFolderDialog({ open, source, onClose }: { open: boolean; 
             </fieldset>
             <FieldError id="wf-fileTypes-error" message={errors.fileTypes} />
             <p className="muted">Other files are left in the folder and shown once under Activity. Up to {settings.data?.maxFileSizeMb ?? 100} MB per file.</p>
-            <label htmlFor="wf-pattern">File name pattern</label>
-            <input id="wf-pattern" className="email-source-form__input" value={draft.namePattern} placeholder="INV_*.pdf"
-              aria-invalid={Boolean(errors.namePattern)} aria-describedby={describedBy('namePattern')} onChange={(e) => update({ namePattern: e.target.value })} />
-            <FieldError id="wf-namePattern-error" message={errors.namePattern} />
-            <p className="muted">* is any text, ? is one character. Not case-sensitive. Empty imports every selected type.</p>
-            <label htmlFor="wf-settle">Wait until a file has not changed for</label>
-            <select id="wf-settle" className="review-dialog__select" value={draft.settleSeconds} onChange={(e) => update({ settleSeconds: Number(e.target.value) })}>
-              {SETTLE_OPTIONS.map((n) => <option key={n} value={n}>{settleLabel(n)}</option>)}
-            </select>
-            <p className="muted">So scanners and copies finish writing before the file is read.</p>
           </section>
 
           <section className="email-source-form__section" aria-labelledby="wf-after">
@@ -244,17 +234,18 @@ export function WatchedFolderDialog({ open, source, onClose }: { open: boolean; 
             )}
           </section>
 
-          <div aria-live="polite">
-            {test ? (
-              <div className={`schema-editor__banner ${test.succeeded ? 'schema-editor__banner--success' : 'schema-editor__banner--error'}`} role="status">
-                <b>{test.succeeded ? 'Folder is ready.' : 'Folder test found problems.'}</b>
-                <ul className="email-source-form__checks">
-                  {test.checks.map((c) => <li key={c.name}>{c.passed ? '✓' : '✗'} {c.name}{c.detail ? `: ${c.detail}` : ''}</li>)}
-                </ul>
-              </div>
-            ) : null}
-            {serverError ? <p className="schema-editor__banner schema-editor__banner--error" role="alert">{serverError}</p> : null}
-          </div>
+        </div>
+
+        <div aria-live="polite" style={{ padding: '0 20px' }}>
+          {test ? (
+            <div className={`schema-editor__banner ${test.succeeded ? 'schema-editor__banner--success' : 'schema-editor__banner--error'}`} role="status">
+              <b>{test.succeeded ? 'Folder is ready.' : 'Folder test found problems.'}</b>
+              <ul className="email-source-form__checks">
+                {test.checks.map((c) => <li key={c.name}>{c.passed ? '✓' : '✗'} {c.name}{c.detail ? `: ${c.detail}` : ''}</li>)}
+              </ul>
+            </div>
+          ) : null}
+          {serverError ? <p className="schema-editor__banner schema-editor__banner--error" role="alert">{serverError}</p> : null}
         </div>
 
         <div className="review-dialog__actions">

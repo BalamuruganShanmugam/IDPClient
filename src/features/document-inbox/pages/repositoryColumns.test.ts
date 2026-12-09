@@ -17,9 +17,10 @@ describe('Documents grid column plan', () => {
     expect(columnAlign('status')).toBe('Left');
     expect(columnAlign('confidence')).toBe('Center');
     expect(columnAlign('pages')).toBe('Center');
-    expect(columnWidth('name')).toBe('21%');
+    expect(columnWidth('name')).toBe('19%');
+    expect(columnAlign('source')).toBe('Left');
   });
-  it('has the nine visible columns, each once, ending with the row action, and no schema Version column', () => {
-    expect(REPOSITORY_COLUMNS.map((c) => c.key)).toEqual(['name', 'type', 'schema', 'status', 'confidence', 'pages', 'created', 'updated', 'actions']);
+  it('has the ten visible columns, each once, ending with the row action, and no schema Version column', () => {
+    expect(REPOSITORY_COLUMNS.map((c) => c.key)).toEqual(['name', 'type', 'schema', 'source', 'status', 'confidence', 'pages', 'created', 'updated', 'actions']);
   });
 });

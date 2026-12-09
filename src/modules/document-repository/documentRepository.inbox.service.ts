@@ -2,7 +2,7 @@ import { resolveReceivedAt, resolveUpdatedAt } from './documentFields';
 import { requestJson } from '@/services/apiClient';
 import { API_ENDPOINTS } from '@/services/apiRoutes';
 import type { DocumentRepositoryItemDto } from '@/features/documents/models';
-import type { RepositoryBusinessStatus, RepositoryInboxDocument, RepositoryInboxMetrics, RepositoryInboxViewModel, RepositorySortKey } from './types';
+import type { RepositoryBusinessStatus, RepositoryFilterOptions, RepositoryInboxDocument, RepositoryInboxMetrics, RepositoryInboxViewModel, RepositorySortKey } from './types';
 
 export type RepositoryInboxQueryParams = {
   page: number;
@@ -19,7 +19,7 @@ export type RepositoryInboxQueryParams = {
 };
 
 import { summarizeExports, toExportStatus } from '@/features/review-workspace/fieldReview/exportStatus';
-import { confidenceToPercent, documentConfidence, formatDocumentType, formatSchemaName, formatSchemaVersion } from '@/shared/metadata';
+import { confidenceToPercent, documentConfidence, formatDocumentType, formatSchemaName, formatSchemaVersion, MISSING_TEXT } from '@/shared/metadata';
 
 function normalizeDate(value: string | undefined, fallback: string) {
   if (!value) {
@@ -309,6 +309,7 @@ export async function fetchDocumentRepositoryInbox(params: RepositoryInboxQueryP
     ? (payload as { metrics?: Partial<RepositoryInboxMetrics> }).metrics
     : undefined;
   const computedMetrics = buildMetrics(allItems);
+  const filterOptions = buildRepositoryFilterOptions(allItems);
 
   return {
     items: pageItems,
@@ -320,6 +321,23 @@ export async function fetchDocumentRepositoryInbox(params: RepositoryInboxQueryP
     // server figure with page-computed ones would make the cards disagree with each other. Only a server that
     // sends no metrics at all falls back to counting the loaded documents.
     metrics: responseMetrics ? mergeServerMetrics(responseMetrics, computedMetrics) : computedMetrics,
+    filterOptions,
+  };
+}
+
+/**
+ * The Type, Schema and Source filter choices: the distinct values of all loaded documents (not only the current page or the
+ * current filter), sorted, without blanks or the "missing" placeholder. Values are the ones the filters compare against.
+ */
+export function buildRepositoryFilterOptions(items: ReadonlyArray<Pick<RepositoryInboxDocument, 'documentType' | 'schemaName' | 'source'>>): RepositoryFilterOptions {
+  const distinct = (values: Array<string | null | undefined>) => [...new Set(values
+    .map((value) => (value ?? '').trim())
+    .filter((value) => value.length > 0 && value !== MISSING_TEXT))]
+    .sort((a, b) => a.localeCompare(b));
+  return {
+    documentTypes: distinct(items.map((item) => item.documentType)),
+    schemaNames: distinct(items.map((item) => item.schemaName)),
+    sources: distinct(items.map((item) => item.source)),
   };
 }
 

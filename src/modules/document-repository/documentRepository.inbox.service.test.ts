@@ -5,7 +5,7 @@ vi.mock('@/services/apiClient', () => ({
 }));
 
 import { requestJson } from '@/services/apiClient';
-import { fetchDocumentRepositoryInbox } from './documentRepository.inbox.service';
+import { buildRepositoryFilterOptions, fetchDocumentRepositoryInbox } from './documentRepository.inbox.service';
 
 beforeEach(() => {
   vi.mocked(requestJson).mockReset();
@@ -323,5 +323,30 @@ describe('filtering across pages (server contract: GET /documents/repository ret
     expect(page.metrics.completedDocuments).toBe(5);
     expect(page.metrics.processingDocuments).toBe(20);
     expect(page.metrics.totalDocuments).toBe(25);
+  });
+});
+
+describe('buildRepositoryFilterOptions (Documents filters)', () => {
+  it('lists each type, schema and raw source once, sorted, without blanks or the missing placeholder', () => {
+    const options = buildRepositoryFilterOptions([
+      { documentType: 'Invoice', schemaName: 'Invoice Processing', source: 'bold-idp-web' },
+      { documentType: 'Bank Statement', schemaName: '—', source: 'EmailInbox' },
+      { documentType: 'Invoice', schemaName: 'Invoice Processing', source: '' },
+      { documentType: '—', schemaName: 'Receipts', source: 'bold-idp-web' },
+    ]);
+    expect(options).toEqual({
+      documentTypes: ['Bank Statement', 'Invoice'],
+      schemaNames: ['Invoice Processing', 'Receipts'],
+      sources: ['bold-idp-web', 'EmailInbox'],
+    });
+  });
+
+  it('is built from every loaded document, not only the current page or filter', async () => {
+    const doc = (id: string, documentType: string, source: string) => ({ documentId: id, displayFileName: `${id}.pdf`, documentType, documentStatus: 'Processing', source, receivedAt: '2026-10-15T08:00:00.000Z', updatedAt: '2026-10-15T08:00:00.000Z', uploadedBy: 'A', tenantId: 't' });
+    vi.mocked(requestJson).mockResolvedValue({ data: { items: [doc('A', 'Invoice', 'bold-idp-web'), doc('B', 'Receipt', 'EmailInbox')] } });
+    const result = await fetchDocumentRepositoryInbox({ page: 1, pageSize: 10, documentType: 'Invoice' });
+    expect(result.items.map((i) => i.documentId)).toEqual(['A']);
+    expect(result.filterOptions?.documentTypes).toEqual(['Invoice', 'Receipt']);
+    expect(result.filterOptions?.sources).toEqual(['bold-idp-web', 'EmailInbox']);
   });
 });

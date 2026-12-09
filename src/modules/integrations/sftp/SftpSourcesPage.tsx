@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useHasPermission } from '@/app/access/SectionGuard';
 import { IntegrationsBreadcrumb } from '../IntegrationsBreadcrumb';
+import { IntegrationsTabs } from '../IntegrationsTabs';
+import { IntegrationSourcesTabs } from '../IntegrationSourcesTabs';
 import { EmptyState, ErrorState, LoadingState } from '@/shared/components/StateViews';
 import { SftpSourceDialog } from './SftpSourceDialog';
 import { sftpAfterImportLabel, sftpPollLabel } from './sftpSourceRules';
@@ -62,8 +64,11 @@ export function SftpSourcesPage() {
           <h1>SFTP sources</h1>
           <p className="sub">PDF, JPG and PNG files on your SFTP servers are fetched on a schedule and sent straight to processing.</p>
         </div>
-        {canManage ? <button type="button" className="button primary" onClick={() => setDialog({ open: true, source: null })}>Add SFTP source</button> : null}
       </div>
+
+      <IntegrationsTabs current="sources" />
+      <IntegrationSourcesTabs current="sftp" />
+      {canManage ? <div className="bar"><button type="button" className="button primary" onClick={() => setDialog({ open: true, source: null })}>Add SFTP source</button></div> : null}
 
       {settings.data && !settings.data.enabled ? (
         <p className="schema-editor__banner schema-editor__banner--warning email-sources__banner" role="note">

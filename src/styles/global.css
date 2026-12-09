@@ -3773,3 +3773,128 @@ label.approve-dialog__section { display: grid; gap: 6px; }
 .document-viewer__table-title { margin: 0; font-size: .95rem; }
 .document-viewer__cell-button { border: 0; background: transparent; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
 .document-viewer__cell-button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+/* Documents: status filters shown as tabs, search, Filters panel and Source column (Documents page only).
+   .repository-kpis is shared with the Review Queue, so every tab rule is scoped to .repository-kpis--tabs. */
+.repository-kpis.repository-kpis--tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border, #d8e1f0);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+}
+.repository-kpis--tabs .repository-kpi {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  white-space: nowrap;
+}
+.repository-kpis--tabs .repository-kpi:hover { border-color: transparent; border-bottom-color: #93c5fd; box-shadow: none; }
+.repository-kpis--tabs .repository-kpi__label { order: 1; font-size: .92rem; font-weight: 500; color: var(--muted, #667085); }
+.repository-kpis--tabs .repository-kpi__count {
+  order: 2;
+  font-size: .78rem;
+  font-weight: 700;
+  line-height: 1;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--panel-strong, #eef3ff);
+  color: var(--muted, #667085);
+}
+.repository-kpis--tabs .repository-kpi--active { background: transparent; box-shadow: none; border-bottom-color: #2563eb; }
+.repository-kpis--tabs .repository-kpi--active .repository-kpi__label { color: #1d4ed8; font-weight: 600; }
+.repository-kpis--tabs .repository-kpi--active .repository-kpi__count { background: #dbeafe; color: #1d4ed8; }
+
+.repository-inbox__search-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.repository-inbox__search-box { flex: 0 1 380px; min-width: 220px; }
+.repository-inbox__filters-panel {
+  display: flex;
+  gap: 12px 16px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border: 1px solid var(--border, #d8e1f0);
+  border-radius: 12px;
+  background: var(--panel, #fff);
+}
+.repository-inbox__filter { display: grid; gap: 4px; width: 220px; font-size: .8rem; color: var(--muted, #667085); }
+.repository-source {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+  padding: 2px 8px;
+  font-size: .8rem;
+  line-height: 1.4;
+  border: 1px solid var(--border, #d8e1f0);
+  border-radius: 6px;
+  background: var(--panel-strong, #eef3ff);
+}
+
+@media (max-width: 760px) {
+  .repository-inbox__search-row { align-items: stretch; }
+  .repository-inbox__search-box { flex: 1 1 100%; min-width: 0; }
+  .repository-inbox__filters-toggle { width: 100%; }
+  .repository-inbox__filters-panel { display: grid; grid-template-columns: 1fr; align-items: stretch; }
+  .repository-inbox__filter { width: 100%; }
+  .repository-inbox__filters-clear { width: 100%; }
+}
+
+@media (max-width: 640px) {
+  /* The shared mobile rule turns the cards into a 2-column grid; on Documents they stay one scrollable row of tabs. */
+  .repository-kpis.repository-kpis--tabs { display: flex; }
+}
+
+/* Documents table on phones: today the shared stacked-card rule keeps each row at its fixed desktop height (58px) and the
+   table at its desktop minimum width, so the stacked cells overlap. Scoped to the Documents grid only (the Review Queue keeps
+   its own rule): each row becomes a card, every value gets its column name from data-label. */
+@media (max-width: 640px) {
+  .repository-grid-shell #document-repository-grid { min-width: 0; width: 100%; }
+  #document-repository-grid .e-gridcontent,
+  #document-repository-grid .e-content { width: 100% !important; height: auto !important; overflow: visible !important; }
+  #document-repository-grid .e-content table,
+  #document-repository-grid .e-content tbody { display: block; width: 100% !important; min-width: 0 !important; height: auto !important; }
+  #document-repository-grid .e-content colgroup { display: none; }
+  #document-repository-grid .e-content .e-row {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr);
+    height: auto !important;
+    width: 100%;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border, #d8e1f0);
+  }
+  #document-repository-grid .e-content .e-row .e-rowcell {
+    display: flex !important;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    width: 100% !important;
+    height: auto !important;
+    padding: 4px 8px !important;
+    line-height: 1.4;
+    white-space: normal;
+    text-align: right !important;
+    border: 0;
+  }
+  #document-repository-grid .e-content .e-row .e-rowcell.document-name-cell { font-weight: 600; text-align: left !important; padding-bottom: 6px !important; }
+  #document-repository-grid .e-content .e-row .e-rowcell[data-label]::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    color: var(--muted, #667085);
+    font-size: .78rem;
+    font-weight: 500;
+    text-align: left;
+  }
+  #document-repository-grid .e-content .e-row .e-rowcell:empty { display: none !important; }
+  #document-repository-grid .e-content .e-row .e-rowcell:last-child { justify-content: flex-end; }
+}

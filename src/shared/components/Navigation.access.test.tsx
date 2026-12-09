@@ -58,7 +58,7 @@ describe('Navigation by role and sign-out', () => {
 
   it('a Schema Designer can use integrations, monitor, analytics and administration', () => {
     renderNav(['SchemaDesigner'], ['Analytics.Read', 'Integrations.Manage', 'Integrations.Read', 'Schema.Manage', 'Schema.Read']);
-    expect(enabled()).toEqual(['Home', 'Documents', 'Integrations', 'Monitor', 'Analytics', 'Administration']);
+    expect(enabled()).toEqual(['Home', 'Documents', 'Integrations', 'Analytics', 'Administration']);
     expect(disabled()).toEqual([]);
   });
 
@@ -72,18 +72,18 @@ describe('Navigation by role and sign-out', () => {
 
   it('a Tenant Administrator can use every section', () => {
     renderNav(['TenantAdmin'], ['Admin.Users.Manage', 'Admin.Audit.Read', 'Analytics.Read', 'Integrations.Read', 'Review.Read', 'Schema.Read']);
-    expect(enabled()).toEqual(['Home', 'Documents', 'Review', 'Integrations', 'Monitor', 'Analytics', 'Administration']);
+    expect(enabled()).toEqual(['Home', 'Documents', 'Review', 'Integrations', 'Analytics', 'Administration']);
     expect(disabled()).toEqual([]);
   });
 
   it('several roles add up: each section is enabled when any role allows it', () => {
     renderNav(['DocumentProcessor', 'SchemaDesigner'], ['Analytics.Read', 'Documents.Classify', 'Documents.Upload', 'Integrations.Read', 'Schema.Read', 'Schema.Manage']);
-    expect(enabled()).toEqual(['Home', 'Documents', 'Integrations', 'Monitor', 'Analytics', 'Administration']);
+    expect(enabled()).toEqual(['Home', 'Documents', 'Integrations', 'Analytics', 'Administration']);
   });
 
   it('Manual Review Operator + Processing Supervisor: each menu entry once', () => {
     renderNav(['ProcessingSupervisor', 'ManualReviewOperator'], ['Analytics.Read', 'Documents.Classify', 'Review.Assign', 'Review.Audit.Read', 'Review.Read', 'Review.Work']);
-    expect(enabled()).toEqual(['Home', 'Documents', 'Review', 'Monitor', 'Analytics']);
+    expect(enabled()).toEqual(['Home', 'Documents', 'Review', 'Analytics']);
   });
 
   it('role names alone grant nothing', () => {

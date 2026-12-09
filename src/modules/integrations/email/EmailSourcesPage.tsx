@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useHasPermission } from '@/app/access/SectionGuard';
 import { IntegrationsBreadcrumb } from '../IntegrationsBreadcrumb';
+import { IntegrationsTabs } from '../IntegrationsTabs';
+import { IntegrationSourcesTabs } from '../IntegrationSourcesTabs';
 import { EmptyState, ErrorState, LoadingState } from '@/shared/components/StateViews';
 import { EmailSourceDialog } from './EmailSourceDialog';
 import { actionLabel, pollLabel, typeLabel } from './emailSourceRules';
@@ -66,8 +68,11 @@ export function EmailSourcesPage() {
           <h1>Email sources</h1>
           <p className="sub">PDF, JPG and PNG attachments from Microsoft 365, Gmail and IMAP (Outlook or Gmail) mailboxes are imported and auto-classified.</p>
         </div>
-        {canManage ? <button type="button" className="button primary" onClick={() => setDialog({ open: true, source: null })}>Add email source</button> : null}
       </div>
+
+      <IntegrationsTabs current="sources" />
+      <IntegrationSourcesTabs current="email" />
+      {canManage ? <div className="bar"><button type="button" className="button primary" onClick={() => setDialog({ open: true, source: null })}>Add email source</button></div> : null}
 
       {settings.data && !live ? (
         <p className="schema-editor__banner schema-editor__banner--warning email-sources__banner" role="note">

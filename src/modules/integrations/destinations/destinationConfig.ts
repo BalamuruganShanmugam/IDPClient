@@ -14,7 +14,7 @@ export function kindFromApi(destinationType: string): DestinationKind | null {
 }
 
 export function defaultsFor(kind: DestinationKind): Record<string, string> {
-  if (kind === 'REST API') return { format: 'JSON', method: 'POST', url: '', authType: 'Bearer Token', tokenUrl: '', clientId: '', secret: '', headers: '{}' };
+  if (kind === 'REST API') return { format: 'JSON', method: 'POST', url: '', authType: 'Bearer Token', tokenUrl: '', clientId: '', secret: '' };
   if (kind === 'SFTP') return { host: '', port: '22', authType: 'SSH Key', username: '', secret: '', destDir: '', format: 'JSON', namingPattern: '{docType}_{id}_{date:yyyyMMdd_HHmmss}.{ext}', includeOriginalPdf: 'true' };
   return { dbType: 'SQL Server', authMode: 'sql', trustServerCertificate: 'false', server: '', database: '', user: '', secret: '', table: 'ProcessedInvoices', schema: 'dbo', columnMap: '{}', schemaMappings: '{}', excludedFields: '[]', linkField: 'invoiceNumber', childTables: '{}' };
 }
@@ -24,7 +24,6 @@ export function validate(kind: DestinationKind, name: string, cfg: Record<string
   if (kind === 'REST API') {
     if (!cfg.url.trim()) return 'Enter an endpoint URL.';
     if (cfg.authType === 'OAuth 2.0 Client Credentials' && (!cfg.tokenUrl.trim() || !cfg.clientId.trim())) return 'Enter the OAuth token URL and client ID.';
-    try { JSON.parse(cfg.headers || '{}'); } catch { return 'Custom headers must be valid JSON.'; }
     const mapping = validateStoredFieldMappings(cfg, cfg.format);
     if (mapping) return mapping;
   }

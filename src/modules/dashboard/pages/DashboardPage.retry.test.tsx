@@ -130,7 +130,7 @@ describe('Home (S-011)', () => {
     const { unmount } = renderPage({ role: 'TenantAdmin' });
     const review = await screen.findByRole('link', { name: 'Review: 5 documents' });
     expect(review).toHaveAttribute('href', '/reviews/queue');
-    expect(screen.getByRole('link', { name: 'Extract: 3 documents' })).toHaveAttribute('href', '/monitor?tab=transactions&stage=Extract');
+    expect(screen.getByRole('link', { name: 'Extract: 3 documents' })).toHaveAttribute('href', '/analytics?tab=transactions&stage=Extract');
     unmount();
 
     // Document Processor has no Analytics.Read (no Monitor) and no Review.Read: no stage is a link.

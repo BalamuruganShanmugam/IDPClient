@@ -122,6 +122,14 @@ export type RepositoryInboxMetrics = {
   exportSummary?: Record<'Queued' | 'Exporting' | 'Exported' | 'ExportFailed', number>;
 };
 
+/** Choices for the Type, Schema and Source filters: every value present in the loaded documents, before any filter. */
+export type RepositoryFilterOptions = {
+  documentTypes: string[];
+  schemaNames: string[];
+  /** Raw source values as the server stores them (e.g. "bold-idp-web"); shown with sourceLabel(). */
+  sources: string[];
+};
+
 export type RepositoryInboxViewModel = {
   items: RepositoryInboxDocument[];
   totalItems: number;
@@ -129,4 +137,6 @@ export type RepositoryInboxViewModel = {
   pageSize: number;
   pageCount: number;
   metrics: RepositoryInboxMetrics;
+  /** Absent on view models built before the filters existed (e.g. the loading fallback). */
+  filterOptions?: RepositoryFilterOptions;
 };

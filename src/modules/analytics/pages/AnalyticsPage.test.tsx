@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/services/analytics.service', async (importOriginal) => ({
@@ -30,8 +31,17 @@ beforeEach(() => {
   vi.mocked(fetchSources).mockReset().mockResolvedValue([{ source: 'Email', count: 46, share: 46 }, { source: 'Web upload', count: 54, share: 54 }]);
 });
 
-const renderPage = () => render(
-  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AnalyticsPage /></QueryClientProvider>,
+function LocationProbe() {
+  const location = useLocation();
+  return <output data-testid="location">{location.pathname}{location.search}</output>;
+}
+
+const renderPage = (url = '/analytics') => render(
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <MemoryRouter initialEntries={[url]}>
+      <Routes><Route path="/analytics" element={<><AnalyticsPage /><LocationProbe /></>} /></Routes>
+    </MemoryRouter>
+  </QueryClientProvider>,
 );
 
 const kpi = (label: string) => screen.getByText(label).closest('.kpi') as HTMLElement;
@@ -90,5 +100,20 @@ describe('Analytics (S-011)', () => {
     expect(screen.getByText('STP rate')).toBeInTheDocument();
     await userEvent.click(within(alert.closest('[role="alert"]') as HTMLElement).getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('API')).toBeInTheDocument();
+  });
+
+  it('opens on Insights with the Live health, Transactions and Errors tabs next to it', async () => {
+    renderPage();
+    expect(screen.getByRole('tab', { name: 'Insights' })).toHaveAttribute('aria-selected', 'true');
+    for (const name of ['Live health', 'Transactions', 'Errors']) expect(screen.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'false');
+    await screen.findByText('STP rate');
+  });
+
+  it('keeps the range in the URL, so it survives a reload or a tab switch', async () => {
+    renderPage('/analytics?range=30d');
+    expect(screen.getByRole('button', { name: 'Last 30 days' })).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => expect(fetchAnalyticsSummary).toHaveBeenLastCalledWith('30d'));
+    await userEvent.click(screen.getByRole('button', { name: 'Last 7 days' }));
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/analytics$/);
   });
 });

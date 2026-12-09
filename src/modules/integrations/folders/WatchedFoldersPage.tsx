@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useHasPermission } from '@/app/access/SectionGuard';
 import { IntegrationsBreadcrumb } from '../IntegrationsBreadcrumb';
+import { IntegrationsTabs } from '../IntegrationsTabs';
+import { IntegrationSourcesTabs } from '../IntegrationSourcesTabs';
 import { EmptyState, ErrorState, LoadingState } from '@/shared/components/StateViews';
 import { WatchedFolderDialog } from './WatchedFolderDialog';
 import { afterImportLabel, pollLabel } from './watchedFolderRules';
@@ -55,8 +57,11 @@ export function WatchedFoldersPage() {
           <h1>Watched folders</h1>
           <p className="sub">PDF, JPG and PNG files dropped into a folder on the Bold IDP server are imported and auto-classified.</p>
         </div>
-        {canManage ? <button type="button" className="button primary" onClick={() => setDialog({ open: true, source: null })}>Add watched folder</button> : null}
       </div>
+
+      <IntegrationsTabs current="sources" />
+      <IntegrationSourcesTabs current="folders" />
+      {canManage ? <div className="bar"><button type="button" className="button primary" onClick={() => setDialog({ open: true, source: null })}>Add watched folder</button></div> : null}
 
       {settings.data && !settings.data.enabled ? (
         <p className="schema-editor__banner schema-editor__banner--warning email-sources__banner" role="note">

@@ -8,6 +8,7 @@ import {
 import { draftFromSource, testEmailSource, type ConnectionTestResult, type EmailSourceDto } from './emailSourcesApi';
 import { useEmailIntakeSettings, useFolders, useSaveEmailSource } from './useEmailSources';
 import { SignInError, signInWithPopup } from './emailSignIn';
+import { useEnvironmentVariables } from '../environment/useEnvironmentVariables';
 
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
@@ -38,6 +39,8 @@ export function EmailSourceDialog({ open, source, onClose }: { open: boolean; so
   const live = settings.data?.connectorMode === 'Live';
   const providerReady = Boolean(settings.data?.providers?.[draft.type]);
   const [showPassword, setShowPassword] = useState(false);
+  const [passwordMode, setPasswordMode] = useState<'manual' | 'env'>('manual');
+  const { data: envVars = [] } = useEnvironmentVariables();
   const readOnlyTypes = settings.data?.readOnlyProviders ?? [];
   const isReadOnly = (type: EmailSourceType) => readOnlyTypes.includes(type);
   const readOnly = isReadOnly(draft.type);
@@ -46,7 +49,9 @@ export function EmailSourceDialog({ open, source, onClose }: { open: boolean; so
 
   useEffect(() => {
     if (!open) return;
-    setDraft(source ? draftFromSource(source) : newDraft());
+    const start = source ? draftFromSource(source) : newDraft();
+    setDraft(start);
+    setPasswordMode(start.password.startsWith('env:') ? 'env' : 'manual');
     setSignInAccount('');
     setErrors({});
     setServerError(null);
@@ -158,7 +163,7 @@ export function EmailSourceDialog({ open, source, onClose }: { open: boolean; so
 
   return createPortal(
     <div className="review-dialog__overlay" onKeyDown={onKeyDown}>
-      <div ref={panel} className="review-dialog email-source-dialog" role="dialog" aria-modal="true" aria-labelledby="es-title" tabIndex={-1}>
+      <div ref={panel} className="review-dialog review-dialog--wide email-source-dialog" role="dialog" aria-modal="true" aria-labelledby="es-title" tabIndex={-1}>
         <header className="review-dialog__header">
           <h2 id="es-title" className="review-dialog__title">{editing ? 'Edit email source' : 'Add email source'}</h2>
           <button type="button" className="review-dialog__close" aria-label="Close" onClick={onClose}>×</button>
@@ -205,12 +210,30 @@ export function EmailSourceDialog({ open, source, onClose }: { open: boolean; so
                   aria-invalid={Boolean(errors.account)} aria-describedby={describedBy('account')} onChange={(e) => update({ account: e.target.value })} />
                 <FieldError id="es-account-error" message={errors.account} />
                 <label htmlFor="es-password">Password *</label>
-                <div className="email-source-form__row">
-                  <input id="es-password" className="email-source-form__input" type={showPassword ? 'text' : 'password'} value={draft.password} autoComplete="new-password"
-                    placeholder={draft.passwordSaved ? 'Leave blank to keep the saved password' : ''}
-                    aria-invalid={Boolean(errors.password)} aria-describedby={describedBy('password')} onChange={(e) => update({ password: e.target.value })} />
-                  <button type="button" className="secondary-button" aria-pressed={showPassword} onClick={() => setShowPassword((v) => !v)}>{showPassword ? 'Hide' : 'Show'}</button>
+                <div style={{ display: 'flex', gap: 12, marginBottom: 6 }}>
+                  <label className="tog">
+                    <input type="radio" name="es-password-mode" checked={passwordMode === 'manual'} onChange={() => { setPasswordMode('manual'); if (draft.password.startsWith('env:')) update({ password: '' }); }} />
+                    Type or paste password
+                  </label>
+                  <label className="tog">
+                    <input type="radio" name="es-password-mode" checked={passwordMode === 'env'} onChange={() => { setPasswordMode('env'); if (!draft.password.startsWith('env:')) update({ password: '' }); }} />
+                    Saved secret
+                  </label>
                 </div>
+                {passwordMode === 'env' ? (
+                  <select id="es-password" className="review-dialog__select" value={draft.password.startsWith('env:') ? draft.password : ''}
+                    aria-invalid={Boolean(errors.password)} aria-describedby={describedBy('password')} onChange={(e) => update({ password: e.target.value })}>
+                    <option value="">Select an environment variable...</option>
+                    {envVars.map((v) => <option key={v.id} value={`env:${v.name}`}>env:{v.name}{v.description ? ` (${v.description})` : ''}</option>)}
+                  </select>
+                ) : (
+                  <div className="email-source-form__row">
+                    <input id="es-password" className="email-source-form__input" type={showPassword ? 'text' : 'password'} value={draft.password} autoComplete="new-password"
+                      placeholder={draft.passwordSaved ? 'Leave blank to keep the saved password' : ''}
+                      aria-invalid={Boolean(errors.password)} aria-describedby={describedBy('password')} onChange={(e) => update({ password: e.target.value })} />
+                    <button type="button" className="secondary-button" aria-pressed={showPassword} onClick={() => setShowPassword((v) => !v)}>{showPassword ? 'Hide' : 'Show'}</button>
+                  </div>
+                )}
                 <FieldError id="es-password-error" message={errors.password} />
                 <p className="muted">Security: SSL/TLS. The password is stored securely and is never shown again.</p>
               </div>
@@ -347,18 +370,18 @@ export function EmailSourceDialog({ open, source, onClose }: { open: boolean; so
               <label className="email-source-form__check"><input type="checkbox" checked={draft.enabled} onChange={(e) => update({ enabled: e.target.checked })} /> Start importing after saving</label>
             )}
           </section>
+        </div>
 
-          <div aria-live="polite">
-            {test ? (
-              <div className={`schema-editor__banner ${test.succeeded ? 'schema-editor__banner--success' : 'schema-editor__banner--error'}`} role="status">
-                <b>{test.succeeded ? (test.mode === 'Fake' ? 'Simulated connection works. No real mailbox was contacted.' : 'Connection works.') : 'Connection test found problems.'}</b>
-                <ul className="email-source-form__checks">
-                  {test.checks.map((c) => <li key={c.name}>{c.passed ? '✓' : '✗'} {c.name}{c.detail ? `: ${c.detail}` : ''}</li>)}
-                </ul>
-              </div>
-            ) : null}
-            {serverError ? <p className="schema-editor__banner schema-editor__banner--error" role="alert">{serverError}</p> : null}
-          </div>
+        <div aria-live="polite" style={{ padding: '0 20px' }}>
+          {test ? (
+            <div className={`schema-editor__banner ${test.succeeded ? 'schema-editor__banner--success' : 'schema-editor__banner--error'}`} role="status">
+              <b>{test.succeeded ? (test.mode === 'Fake' ? 'Simulated connection works. No real mailbox was contacted.' : 'Connection works.') : 'Connection test found problems.'}</b>
+              <ul className="email-source-form__checks">
+                {test.checks.map((c) => <li key={c.name}>{c.passed ? '✓' : '✗'} {c.name}{c.detail ? `: ${c.detail}` : ''}</li>)}
+              </ul>
+            </div>
+          ) : null}
+          {serverError ? <p className="schema-editor__banner schema-editor__banner--error" role="alert">{serverError}</p> : null}
         </div>
 
         <div className="review-dialog__actions">

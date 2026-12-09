@@ -31,13 +31,6 @@ export function ApiSourceForm({ draft, errors, readOnly, isNew, saving, maxPages
           <Help id="as-name-help" error={errors.name} text="3 to 100 characters, unique in your tenant." />
         </div>
 
-        <div>
-          <label htmlFor="as-description">Description</label>
-          <textarea id="as-description" maxLength={500} value={draft.description} disabled={readOnly} placeholder="Which system calls this source, and why"
-            aria-invalid={!!errors.description} aria-describedby="as-description-help" onChange={(e) => onChange({ description: e.target.value })} />
-          <Help id="as-description-help" error={errors.description} text="Up to 500 characters." />
-        </div>
-
         <div className="api-source-section">
           <b>Authentication</b>
           <div className="api-source-fixed"><span><b>API key</b> in the <code>X-Api-Key</code> header</span></div>
@@ -56,14 +49,6 @@ export function ApiSourceForm({ draft, errors, readOnly, isNew, saving, maxPages
           <input id="as-size" type="number" min={1} max={100} step={1} value={draft.maxFileSizeMb} disabled={readOnly}
             aria-invalid={!!errors.maxFileSizeMb} aria-describedby="as-size-help" onChange={(e) => onChange({ maxFileSizeMb: e.target.value })} />
           <Help id="as-size-help" error={errors.maxFileSizeMb} text="1 to 100 MB." />
-        </div>
-
-        <div>
-          <label htmlFor="as-ips">Allowed IP ranges (optional)</label>
-          <textarea id="as-ips" className="api-source-form__ips" value={draft.allowedIpRanges} disabled={readOnly} placeholder={'203.0.113.0/24\n2001:db8::/32'}
-            aria-invalid={!!errors.allowedIpRanges} aria-describedby="as-ips-help" onChange={(e) => onChange({ allowedIpRanges: e.target.value })} />
-          <Help id="as-ips-help" error={errors.allowedIpRanges}
-            text={`One IPv4 or IPv6 address or CIDR range per line, up to 100. Empty means any address. ${ipCount} of 100 used.`} />
         </div>
 
         <div className="api-source-section">

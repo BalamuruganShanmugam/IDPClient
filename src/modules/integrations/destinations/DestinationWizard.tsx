@@ -14,9 +14,9 @@ import { applyFieldMapping, fieldRulesFor, renderPayload, samplePayloadFromTree,
 
 type StepId = 'connection' | 'format' | 'mapping' | 'preview' | 'dbMapping';
 const STEPS: Record<DestinationKind, { id: StepId; label: string }[]> = {
-  'REST API': [{ id: 'connection', label: '1. Connection & Format' }, { id: 'mapping', label: '2. Field Mapping' }, { id: 'preview', label: '3. Payload Preview & Sample' }],
+  'REST API': [{ id: 'connection', label: '1. Connection & Format' }, { id: 'mapping', label: '2. Field Mapping' }, { id: 'preview', label: '3. Payload Preview' }],
   Database: [{ id: 'connection', label: '1. Connection' }, { id: 'dbMapping', label: '2. Field Mapping' }],
-  SFTP: [{ id: 'connection', label: '1. Connection' }, { id: 'format', label: '2. File Format & Naming' }, { id: 'mapping', label: '3. Field Mapping' }, { id: 'preview', label: '4. File Preview & Test Send' }],
+  SFTP: [{ id: 'connection', label: '1. Connection' }, { id: 'format', label: '2. File Format & Naming' }, { id: 'mapping', label: '3. Field Mapping' }, { id: 'preview', label: '4. File Preview' }],
 };
 
 interface Props {
@@ -228,6 +228,32 @@ export function DestinationWizard({ kind, initialName = '', initialConfig, onCan
     </div>
   );
 
+  const [secretMode, setSecretMode] = useState<'manual' | 'env'>(() => (cfg.secret?.startsWith('env:') ? 'env' : 'manual'));
+
+  const secretInput = (id: string, label: string, placeholder: string) => (
+    <div className="f">
+      <label htmlFor={id}>{label}</label>
+      <div style={{ display: 'flex', gap: 12, marginBottom: 6 }}>
+        <label className="tog">
+          <input type="radio" name={`${id}-mode`} checked={secretMode === 'manual'} onChange={() => { setSecretMode('manual'); if (cfg.secret?.startsWith('env:')) set('secret', ''); }} />
+          Type or paste
+        </label>
+        <label className="tog">
+          <input type="radio" name={`${id}-mode`} checked={secretMode === 'env'} onChange={() => { setSecretMode('env'); if (!cfg.secret?.startsWith('env:')) set('secret', ''); }} />
+          Saved secret
+        </label>
+      </div>
+      {secretMode === 'env' ? (
+        <select id={id} value={cfg.secret?.startsWith('env:') ? cfg.secret : ''} onChange={(e) => set('secret', e.target.value)}>
+          <option value="">Choose secret variable...</option>
+          {vars.map((v) => <option key={v.id} value={`env:${v.name}`}>env:{v.name}{v.description ? ` (${v.description})` : ''}</option>)}
+        </select>
+      ) : (
+        <input id={id} type="password" autoComplete="new-password" value={cfg.secret ?? ''} placeholder={placeholder} onChange={(e) => set('secret', e.target.value)} />
+      )}
+    </div>
+  );
+
   const field = (id: string, label: string, key: string, placeholder = '', mono = true, type: 'text' | 'number' = 'text') => (
     <div className="f">
       <label htmlFor={id}>{label}</label>
@@ -281,18 +307,45 @@ export function DestinationWizard({ kind, initialName = '', initialConfig, onCan
             <div style={{ marginBottom: 10 }}>{field('dw-url', 'Endpoint URL *', 'url', 'https://api.domain.com/v1/invoices')}</div>
             <div className="grid c2">
               {select('dw-restauth', 'Authentication Method', 'authType', ['Bearer Token', 'API Key (Header)', 'Basic Auth', 'OAuth 2.0 Client Credentials'])}
-              {secretPicker('dw-secret', 'Credential Secret')}
+              {cfg.authType === 'Bearer Token' && secretInput('dw-token', 'Bearer Token *', 'Paste the access token')}
+              {cfg.authType === 'API Key (Header)' && secretInput('dw-apikey', 'API Key * (sent as X-API-Key)', 'Paste the API key')}
+              {cfg.authType === 'OAuth 2.0 Client Credentials' && secretInput('dw-clientsecret', 'Client Secret *', 'Paste the client secret')}
             </div>
+            {cfg.authType === 'Basic Auth' && (
+              <div className="grid c2" style={{ marginTop: 10 }}>
+                <div className="f">
+                  <label htmlFor="dw-basicuser">Username *</label>
+                  <input id="dw-basicuser" type="text" autoComplete="off" value={cfg.basicUser ?? ''} onChange={(e) => { set('basicUser', e.target.value); set('secret', `${e.target.value}:${cfg.basicPass ?? ''}`); }} />
+                </div>
+                <div className="f">
+                  <label htmlFor="dw-basicpass">Password *</label>
+                  <div style={{ display: 'flex', gap: 12, marginBottom: 6 }}>
+                    <label className="tog">
+                      <input type="radio" name="dw-basicpass-mode" checked={secretMode === 'manual'} onChange={() => { setSecretMode('manual'); set('basicPass', ''); set('secret', `${cfg.basicUser ?? ''}:`); }} />
+                      Type or paste
+                    </label>
+                    <label className="tog">
+                      <input type="radio" name="dw-basicpass-mode" checked={secretMode === 'env'} onChange={() => { setSecretMode('env'); set('basicPass', ''); set('secret', ''); }} />
+                      Saved secret
+                    </label>
+                  </div>
+                  {secretMode === 'env' ? (
+                    <select id="dw-basicpass" value={cfg.secret?.startsWith('env:') ? cfg.secret : ''} onChange={(e) => set('secret', e.target.value)}>
+                      <option value="">Choose secret variable...</option>
+                      {vars.map((v) => <option key={v.id} value={`env:${v.name}`}>env:{v.name}{v.description ? ` (${v.description})` : ''}</option>)}
+                    </select>
+                  ) : (
+                    <input id="dw-basicpass" type="password" autoComplete="new-password" value={cfg.basicPass ?? ''} onChange={(e) => { set('basicPass', e.target.value); set('secret', `${cfg.basicUser ?? ''}:${e.target.value}`); }} />
+                  )}
+                </div>
+              </div>
+            )}
             {cfg.authType === 'OAuth 2.0 Client Credentials' && (
               <div className="grid c2" style={{ marginTop: 10 }}>
                 {field('dw-tokenurl', 'Token URL *', 'tokenUrl', 'https://login.example.com/oauth/token')}
                 {field('dw-clientid', 'Client ID *', 'clientId')}
               </div>
             )}
-            <div className="f" style={{ marginTop: 10 }}>
-              <label htmlFor="dw-headers">Custom Headers (JSON)</label>
-              <textarea id="dw-headers" className="mono" rows={3} value={cfg.headers} onChange={(e) => set('headers', e.target.value)} />
-            </div>
           </div>
         )}
         {kind === 'Database' && (
@@ -343,9 +396,31 @@ export function DestinationWizard({ kind, initialName = '', initialConfig, onCan
             <div className="grid c3" style={{ marginBottom: 10 }}>
               {select('dw-auth', 'Auth Method', 'authType', ['SSH Key', 'Password', 'SSH Key + Passphrase'])}
               {field('dw-sftpuser', 'SSH Username *', 'username', 'bold_transfer')}
-              {secretPicker('dw-secret', 'SSH Key / Password Secret')}
+              {cfg.authType === 'Password' ? (
+                secretInput('dw-sftppass', 'Password *', 'Enter SFTP password')
+              ) : (
+                <div className="f">
+                  <label htmlFor="dw-sftpkey">Private key file *</label>
+                  <input id="dw-sftpkey" type="file" accept=".pem,.key,.ppk,*" onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    void file.text().then((text) => {
+                      set('secret', text);
+                      set('privateKeyFileName', file.name);
+                    });
+                  }} />
+                  {cfg.privateKeyFileName ? <span className="note">Selected: {cfg.privateKeyFileName}</span> : null}
+                </div>
+              )}
             </div>
+            {cfg.authType !== 'Password' && (
+              <div className="f" style={{ marginBottom: 10 }}>
+                <label htmlFor="dw-sftppassphrase">Key passphrase</label>
+                <input id="dw-sftppassphrase" type="password" autoComplete="new-password" value={cfg.passphrase ?? ''} placeholder="Only if the key is encrypted" onChange={(e) => set('passphrase', e.target.value)} />
+              </div>
+            )}
             {field('dw-dir', 'Target Remote Directory *', 'destDir', '/outgoing/processed_invoices')}
+            <span className="note" style={{ display: 'block', marginTop: 8 }}>Files are delivered automatically when a document is approved.</span>
           </div>
         )}
       </>
@@ -368,13 +443,11 @@ export function DestinationWizard({ kind, initialName = '', initialConfig, onCan
       <>
         <div className="bar" style={{ marginBottom: 8 }}>
           <div>
-            <h3 style={{ margin: 0, fontSize: 14 }}>Payload Preview &amp; Live Dispatch</h3>
+            <h3 style={{ margin: 0, fontSize: 14 }}>Payload Preview</h3>
             <span className="note">Generated outbound {cfg.format} payload, after field mapping.</span>
           </div>
-          <span className="sp1" />
-          {sendButton('Send Sample Payload')}
         </div>
-        <div className="grid c2">{schemaPicker}{previewPicker}</div>
+        <div className="grid c2">{schemaPicker}</div>
         <div className="code-preview">{previewText}</div>
       </>
     );
@@ -431,14 +504,13 @@ export function DestinationWizard({ kind, initialName = '', initialConfig, onCan
       <>
         <div className="bar" style={{ marginBottom: 8 }}>
           <div>
-            <h3 style={{ margin: 0, fontSize: 14 }}>SFTP File Preview &amp; Test Dispatch</h3>
+            <h3 style={{ margin: 0, fontSize: 14 }}>SFTP File Preview</h3>
             <span className="note">Target remote file: <b className="mono" style={{ color: 'var(--accent)' }}>{cfg.destDir}/{sampleFileName(cfg.namingPattern, cfg.format, preview.fields)}</b></span>
             {cfg.includeOriginalPdf === 'true' && <><br /><span className="note">Companion file: <span className="mono">{sampleFileName(cfg.namingPattern, 'JSON', preview.fields).replace(/\.json$/, '.pdf')}</span></span></>}
+            <br /><span className="note">Trigger: Files are sent automatically when a document is approved.</span>
           </div>
-          <span className="sp1" />
-          {sendButton('Send Sample File')}
         </div>
-        <div className="grid c2">{schemaPicker}{previewPicker}</div>
+        <div className="grid c2">{schemaPicker}</div>
         <div className="code-preview">{previewText}</div>
       </>
     );
