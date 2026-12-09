@@ -16,11 +16,12 @@ describe('Documents grid column plan', () => {
     expect(columnAlign('name')).toBe('Left');
     expect(columnAlign('status')).toBe('Left');
     expect(columnAlign('confidence')).toBe('Center');
-    expect(columnAlign('pages')).toBe('Center');
+    expect(columnAlign('actions')).toBe('Right');
     expect(columnWidth('name')).toBe('19%');
     expect(columnAlign('source')).toBe('Left');
   });
-  it('has the ten visible columns, each once, ending with the row action, and no schema Version column', () => {
-    expect(REPOSITORY_COLUMNS.map((c) => c.key)).toEqual(['name', 'type', 'schema', 'source', 'status', 'confidence', 'pages', 'created', 'updated', 'actions']);
+  it('has the nine visible columns, each once, ending with the row actions, and no Pages or schema Version column', () => {
+    expect(REPOSITORY_COLUMNS.map((c) => c.key)).toEqual(['name', 'type', 'schema', 'source', 'status', 'confidence', 'created', 'updated', 'actions']);
+    expect(REPOSITORY_COLUMNS_WITH_EXPORT.map((c) => c.key)).not.toContain('pages');
   });
 });

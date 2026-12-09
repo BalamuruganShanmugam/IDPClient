@@ -3898,3 +3898,23 @@ label.approve-dialog__section { display: grid; gap: 6px; }
   #document-repository-grid .e-content .e-row .e-rowcell:empty { display: none !important; }
   #document-repository-grid .e-content .e-row .e-rowcell:last-child { justify-content: flex-end; }
 }
+
+/* Documents table, Dec 9: alignment fixes.
+   1. Syncfusion keeps a helper row in the header table with class e-hide; a general table style showed it as a 20px blank
+      strip between the headings and the first row. Hide it again, only in this table. */
+#document-repository-grid .e-headercontent tbody.e-hide { display: none !important; }
+/* 2. Headings and values share one vertical line; badges, chips and dates never spill into the next column. */
+#document-repository-grid .e-headercell { height: 44px; vertical-align: middle; }
+#document-repository-grid td.e-rowcell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#document-repository-grid td.e-rowcell .pill,
+#document-repository-grid td.e-rowcell .repository-source { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; vertical-align: middle; }
+/* 3. Row actions: the primary action (Reprocess / Retry export) and the More menu sit side by side, right-aligned. */
+#document-repository-grid td.e-rowcell.repository-actions-cell { overflow: visible; padding-left: 8px; padding-right: 12px; }
+.repository-row-actions { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: nowrap; }
+.repository-row-actions .e-btn { white-space: nowrap; }
+@media (max-width: 640px) {
+  #document-repository-grid td.e-rowcell { white-space: normal; }
+  #document-repository-grid .e-content .e-row .e-rowcell.repository-actions-cell { justify-content: flex-end; }
+  .repository-row-actions { width: 100%; justify-content: flex-end; flex-wrap: wrap; }
+  .repository-row-actions .e-btn { min-height: 36px; }
+}

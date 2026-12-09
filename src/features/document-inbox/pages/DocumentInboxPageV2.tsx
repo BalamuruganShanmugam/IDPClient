@@ -11,6 +11,7 @@ import { DocumentNameCell } from '@/shared/components/DocumentNameCell';
 import { ConfidenceText, MetadataText } from '@/shared/metadata';
 import { columnAlign, columnMinWidth, columnWidth } from './repositoryColumns';
 import { sourceLabel } from './documentSources';
+import { DocumentMoreMenu } from './DocumentMoreMenu';
 // HIDDEN (Integration module not complete): export UI is commented out, not removed. Re-enable together with the Integration module.
 import { ExportStatusBadge } from '@/features/review-workspace/fieldReview/ExportStatusBadge';
 import { EXPORT_STATUSES, EXPORT_STATUS_PRESENTATION } from '@/features/review-workspace/fieldReview/exportStatus';
@@ -203,7 +204,6 @@ export function DocumentInboxPageV2() {
   const canClassify = useHasPermission('Documents.Classify');
   const [reprocessNotice, setReprocessNotice] = useState<string | null>(null);
   const [reprocessId, setReprocessId] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
   const queryClient = useQueryClient();
   const location = useLocation();
   const [params, setParams] = useSearchParams();
@@ -287,15 +287,6 @@ export function DocumentInboxPageV2() {
   const visibleItems = exportStatus === 'All' ? itemsWithExport : itemsWithExport.filter((row) => row.exportStatus === toExportStatus(exportStatus));
   const activeFilters = [status !== 'All', searchText.trim().length > 0, documentType !== 'All', schemaName !== 'All', source !== 'All', exportStatus !== 'All'].filter(Boolean).length;
 
-  const handleRefresh = async () => {
-    setRefreshing(true);
-    try {
-      await repositoryQuery.refetch();
-    } finally {
-      setRefreshing(false);
-    }
-  };
-
   const filterOptions = 'filterOptions' in repository ? repository.filterOptions : undefined;
   const typeChoices = filterChoices('All types', filterOptions?.documentTypes, documentType);
   const schemaChoices = filterChoices('All schemas', filterOptions?.schemaNames, schemaName);
@@ -345,15 +336,6 @@ export function DocumentInboxPageV2() {
               <p className="muted">Investigate documents, extraction results and history. Review actions happen in the Review module.</p>
             </div>
             <div className="repository-inbox__header-actions">
-              <ButtonComponent
-                type="button"
-                cssClass="e-secondary repository-inbox__action-button"
-                disabled={refreshing}
-                aria-busy={refreshing}
-                onClick={() => { void handleRefresh(); }}
-              >
-                {refreshing ? 'Refreshing…' : 'Refresh'}
-              </ButtonComponent>
               <ButtonComponent
                 type="button"
                 cssClass="e-secondary repository-inbox__action-button"
@@ -518,32 +500,38 @@ export function DocumentInboxPageV2() {
                   recordClick={handleRecordClick}
                 >
                   <ColumnsDirective>
-                    <ColumnDirective field="displayFileName" headerText="Name" width={columnWidth('name', EXPORTS_ENABLED)} minWidth={columnMinWidth('name')} textAlign={columnAlign('name', EXPORTS_ENABLED)} customAttributes={{ class: 'document-name-cell' }} template={renderDocumentNameCell} />
-                    <ColumnDirective field="documentType" headerText="Type" customAttributes={{ 'data-label': 'Type' }} width={columnWidth('type', EXPORTS_ENABLED)} minWidth={columnMinWidth('type')} textAlign={columnAlign('type', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <MetadataText value={row.documentType} missingLabel="Document type not available" />} />
-                    <ColumnDirective field="schemaName" headerText="Schema" customAttributes={{ 'data-label': 'Schema' }} width={columnWidth('schema', EXPORTS_ENABLED)} minWidth={columnMinWidth('schema')} textAlign={columnAlign('schema', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <MetadataText value={row.schemaName} missingLabel="Schema not available" />} />
-                    <ColumnDirective field="source" headerText="Source" customAttributes={{ 'data-label': 'Source' }} width={columnWidth('source', EXPORTS_ENABLED)} minWidth={columnMinWidth('source')} textAlign={columnAlign('source', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <span className="repository-source" title={row.source || undefined}>{sourceLabel(row.source)}</span>} />
+                    <ColumnDirective field="displayFileName" headerText="Name" width={columnWidth('name', EXPORTS_ENABLED)} minWidth={columnMinWidth('name')} textAlign={columnAlign('name', EXPORTS_ENABLED)} headerTextAlign={columnAlign('name', EXPORTS_ENABLED)} customAttributes={{ class: 'document-name-cell' }} template={renderDocumentNameCell} />
+                    <ColumnDirective field="documentType" headerText="Type" customAttributes={{ 'data-label': 'Type' }} width={columnWidth('type', EXPORTS_ENABLED)} minWidth={columnMinWidth('type')} textAlign={columnAlign('type', EXPORTS_ENABLED)} headerTextAlign={columnAlign('type', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <MetadataText value={row.documentType} missingLabel="Document type not available" />} />
+                    <ColumnDirective field="schemaName" headerText="Schema" customAttributes={{ 'data-label': 'Schema' }} width={columnWidth('schema', EXPORTS_ENABLED)} minWidth={columnMinWidth('schema')} textAlign={columnAlign('schema', EXPORTS_ENABLED)} headerTextAlign={columnAlign('schema', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <MetadataText value={row.schemaName} missingLabel="Schema not available" />} />
+                    <ColumnDirective field="source" headerText="Source" customAttributes={{ 'data-label': 'Source' }} width={columnWidth('source', EXPORTS_ENABLED)} minWidth={columnMinWidth('source')} textAlign={columnAlign('source', EXPORTS_ENABLED)} headerTextAlign={columnAlign('source', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <span className="repository-source" title={row.source || undefined}>{sourceLabel(row.source)}</span>} />
                     <ColumnDirective
                       field="repositoryStatus"
                       headerText="Status"
                       customAttributes={{ 'data-label': 'Status' }}
                       width={columnWidth('status', EXPORTS_ENABLED)} minWidth={columnMinWidth('status')}
-                      textAlign={columnAlign('status', EXPORTS_ENABLED)}
+                      textAlign={columnAlign('status', EXPORTS_ENABLED)} headerTextAlign={columnAlign('status', EXPORTS_ENABLED)}
                       template={(row: RepositoryInboxDocument & { reprocessing?: boolean; reprocessingReason?: string | null }) => (row.reprocessing
                         ? <span className="pill p-warn" title={reprocessingTitle(row.reprocessingReason)}>Reprocessing</span>
                         : <StatusBadge state={row.repositoryStatus === 'Ready' ? 'ReviewRequired' : row.repositoryStatus} />)}
                     />
                     {EXPORTS_ENABLED && (
-                      <ColumnDirective field="exportStatus" headerText="Export" customAttributes={{ 'data-label': 'Export' }} width={columnWidth('export', true)} minWidth={columnMinWidth('export')} textAlign={columnAlign('export', true)} template={(row: RepositoryInboxDocument) => (showsExportStatus(row.repositoryStatus) ? <ExportBadgeButton status={row.exportStatus} exportId={exportIds.get(row.documentId ?? '')} onOpen={setOpenExportId} /> : <span aria-label="No export">—</span>)} />
+                      <ColumnDirective field="exportStatus" headerText="Export" customAttributes={{ 'data-label': 'Export' }} width={columnWidth('export', true)} minWidth={columnMinWidth('export')} textAlign={columnAlign('export', true)} headerTextAlign={columnAlign('export', true)} template={(row: RepositoryInboxDocument) => (showsExportStatus(row.repositoryStatus) ? <ExportBadgeButton status={row.exportStatus} exportId={exportIds.get(row.documentId ?? '')} onOpen={setOpenExportId} /> : <span aria-label="No export">—</span>)} />
                     )}
-                    <ColumnDirective field="confidence" headerText="Classification" customAttributes={{ 'data-label': 'Classification' }} width={columnWidth('confidence', EXPORTS_ENABLED)} minWidth={columnMinWidth('confidence')} textAlign={columnAlign('confidence', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <ConfidenceText value={row.confidence} />} />
-                    <ColumnDirective field="pageCount" headerText="Pages" customAttributes={{ 'data-label': 'Pages' }} width={columnWidth('pages', EXPORTS_ENABLED)} minWidth={columnMinWidth('pages')} textAlign={columnAlign('pages', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <span>{(row as { pageCount?: number }).pageCount ?? '—'}</span>} />
-                    <ColumnDirective field="receivedAt" headerText="Created" customAttributes={{ 'data-label': 'Created' }} width={columnWidth('created', EXPORTS_ENABLED)} minWidth={columnMinWidth('created')} textAlign={columnAlign('created', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <DateCell value={row.receivedAt} />} />
-                    <ColumnDirective field="updatedAt" headerText="Updated" customAttributes={{ 'data-label': 'Updated' }} width={columnWidth('updated', EXPORTS_ENABLED)} minWidth={columnMinWidth('updated')} textAlign={columnAlign('updated', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <DateCell value={row.updatedAt} />} />
-                    <ColumnDirective headerText="Actions" width={columnWidth('actions', EXPORTS_ENABLED)} minWidth={columnMinWidth('actions')} textAlign={columnAlign('actions', EXPORTS_ENABLED)}
-                      template={(row: RepositoryInboxDocument & { exportStatus?: string | null; reprocessing?: boolean }) => (canClassify && row.documentId ? (
-                        <DocumentRowAction documentId={row.documentId} status={row.repositoryStatus} exportStatus={row.exportStatus} reprocessing={row.reprocessing}
-                          onReprocess={setReprocessId}
-                          onNotice={(text, retried) => { setReprocessNotice(text); if (retried) void queryClient.invalidateQueries({ queryKey: ['exports'] }); }} />
+                    <ColumnDirective field="confidence" headerText="Classification" customAttributes={{ 'data-label': 'Classification' }} width={columnWidth('confidence', EXPORTS_ENABLED)} minWidth={columnMinWidth('confidence')} textAlign={columnAlign('confidence', EXPORTS_ENABLED)} headerTextAlign={columnAlign('confidence', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <ConfidenceText value={row.confidence} />} />
+                    <ColumnDirective field="receivedAt" headerText="Created" customAttributes={{ 'data-label': 'Created' }} width={columnWidth('created', EXPORTS_ENABLED)} minWidth={columnMinWidth('created')} textAlign={columnAlign('created', EXPORTS_ENABLED)} headerTextAlign={columnAlign('created', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <DateCell value={row.receivedAt} />} />
+                    <ColumnDirective field="updatedAt" headerText="Updated" customAttributes={{ 'data-label': 'Updated' }} width={columnWidth('updated', EXPORTS_ENABLED)} minWidth={columnMinWidth('updated')} textAlign={columnAlign('updated', EXPORTS_ENABLED)} headerTextAlign={columnAlign('updated', EXPORTS_ENABLED)} template={(row: RepositoryInboxDocument) => <DateCell value={row.updatedAt} />} />
+                    <ColumnDirective headerText="Actions" customAttributes={{ class: 'repository-actions-cell' }} width={columnWidth('actions', EXPORTS_ENABLED)} minWidth={columnMinWidth('actions')} textAlign={columnAlign('actions', EXPORTS_ENABLED)} headerTextAlign={columnAlign('actions', EXPORTS_ENABLED)}
+                      template={(row: RepositoryInboxDocument & { exportStatus?: string | null; reprocessing?: boolean }) => (row.documentId ? (
+                        <div className="repository-row-actions">
+                          {/* Reprocess / Retry Export need Documents.Classify, as before. */}
+                          {canClassify ? (
+                            <DocumentRowAction documentId={row.documentId} status={row.repositoryStatus} exportStatus={row.exportStatus} reprocessing={row.reprocessing}
+                              onReprocess={setReprocessId}
+                              onNotice={(text, retried) => { setReprocessNotice(text); if (retried) void queryClient.invalidateQueries({ queryKey: ['exports'] }); }} />
+                          ) : null}
+                          {/* Downloads: everyone who can open a document, like the viewer's Download and Export Data buttons. */}
+                          <DocumentMoreMenu documentId={row.documentId} fileName={row.displayFileName ?? row.documentId} status={row.repositoryStatus} onNotice={setReprocessNotice} />
+                        </div>
                       ) : null)} />
                   </ColumnsDirective>
                   <Inject services={[Resize]} />

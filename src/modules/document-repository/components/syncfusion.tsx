@@ -6,6 +6,7 @@ export { GridComponent, ColumnsDirective, ColumnDirective, Inject, Page, Sort, F
 export { SkeletonComponent } from '@syncfusion/ej2-react-notifications';
 export { TextBoxComponent } from '@syncfusion/ej2-react-inputs';
 export { ProgressBarComponent } from '@syncfusion/ej2-react-progressbar';
+export { DropDownButtonComponent } from '@syncfusion/ej2-react-splitbuttons';
 
 export function CardComponent({ children }: PropsWithChildren) {
   return <section className="e-card repository-card">{children}</section>;

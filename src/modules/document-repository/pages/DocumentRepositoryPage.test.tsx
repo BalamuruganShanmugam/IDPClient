@@ -63,13 +63,22 @@ vi.mock('@/modules/document-repository/components/syncfusion', async () => {
   ),
   Toolbar: () => null,
   ProgressBarComponent: ({ value }: { value: number }) => <progress max={100} value={value} />,
+  // The row's More menu: a button plus its items, each item a button that fires select like the real menu.
+  DropDownButtonComponent: ({ children, items = [], select, disabled, 'aria-label': label }: { children?: React.ReactNode; items?: Array<{ id: string; text: string; disabled?: boolean; separator?: boolean }>; select?: (args: { item: { id: string; disabled?: boolean } }) => void; disabled?: boolean; 'aria-label'?: string }) => (
+    <div role="group" aria-label={label}>
+      <button type="button" disabled={disabled}>{children}</button>
+      {items.filter((item) => !item.separator).map((item) => (
+        <button key={item.id} type="button" disabled={item.disabled} onClick={() => select?.({ item })}>{item.text}</button>
+      ))}
+    </div>
+  ),
 };
 });
 
 vi.mock('@/services/document.service', async (original) => ({ ...(await original<object>()), reprocessDocuments: vi.fn() }));
 
 import { useDocumentRepositoryInboxQuery } from '@/modules/document-repository/documentRepository.queries';
-import { reprocessDocuments } from '@/services/document.service';
+import { RepositoryApi, reprocessDocuments } from '@/services/document.service';
 import { DocumentRepositoryPage } from './DocumentRepositoryPage';
 
 const mockedQuery = vi.mocked(useDocumentRepositoryInboxQuery);
@@ -188,7 +197,7 @@ describe('DocumentRepositoryPage', () => {
     expect(mockedQuery).toHaveBeenCalledWith(expect.objectContaining({ exportStatus: 'All' }));
   });
 
-  describe('search, filters, Source column and Refresh', () => {
+  describe('search, filters, Source column, row menu and automatic refresh', () => {
     const doc = (documentId: string, displayFileName: string, documentType: string, source: string) => ({
       documentId, displayFileName, documentType, schemaName: `${documentType} Processing`, source, status: 'Completed', repositoryStatus: 'Completed',
       confidence: 0.9, receivedAt: '2026-10-15T08:00:00.000Z', updatedAt: '2026-10-15T08:00:00.000Z',
@@ -254,10 +263,30 @@ describe('DocumentRepositoryPage', () => {
       expect(screen.getAllByTestId('source-cell').map((cell) => cell.textContent)).toEqual(['Web upload', 'Email']);
     });
 
-    it('Refresh reloads the list', async () => {
-      const refetch = renderList();
-      await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-      expect(refetch).toHaveBeenCalledTimes(1);
+    it('has no Refresh button (the list refreshes itself) and no Pages column', () => {
+      renderList();
+      expect(screen.queryByRole('button', { name: /refresh/i })).toBeNull();
+      expect(screen.queryByText('Pages')).toBeNull();
+    });
+
+    it('every row has a More menu that downloads the original file or the extracted data, without opening the document', async () => {
+      const download = vi.spyOn(RepositoryApi, 'downloadDocument').mockResolvedValue();
+      const exportData = vi.spyOn(RepositoryApi, 'exportDocumentData').mockResolvedValue();
+      renderList();
+      const menu = screen.getByRole('group', { name: 'More actions for Invoice-1.pdf' });
+      await userEvent.click(within(menu).getByRole('button', { name: 'Download original file' }));
+      expect(download).toHaveBeenCalledWith('DOC-1', 'Invoice-1.pdf');
+      await userEvent.click(within(menu).getByRole('button', { name: 'Download data (Excel)' }));
+      expect(exportData).toHaveBeenCalledWith('DOC-1', 'xlsx', 'Invoice-1');
+      expect(screen.getByTestId('location')).toHaveTextContent(/^$/);
+    });
+
+    it('shows a download error in the notice line', async () => {
+      vi.spyOn(RepositoryApi, 'exportDocumentData').mockRejectedValue(new Error('This document has no data to export yet.'));
+      renderList();
+      const menu = screen.getByRole('group', { name: 'More actions for Receipt-2.pdf' });
+      await userEvent.click(within(menu).getByRole('button', { name: 'Download data (JSON)' }));
+      expect(await screen.findByText('This document has no data to export yet.')).toBeInTheDocument();
     });
 
     it('keeps the status filters as buttons with their counts', async () => {
