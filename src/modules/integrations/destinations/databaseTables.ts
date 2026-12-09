@@ -259,7 +259,7 @@ export function typeNote(fieldType: string | undefined, column: DatabaseColumnIn
   if (to === 'number' && from === 'integer') return null;
   if (to === 'integer' && from === 'number') return `${column.type} column: decimals are rounded to whole numbers.`;
   const what = { number: 'numbers', integer: 'whole numbers', date: 'dates', boolean: 'yes/no values' }[to];
-  return `${column.type} column: values that are not ${what} are left empty and listed in the export result.`;
+  return `${column.type} column: values that are not ${what} are left empty.`;
 }
 
 /**
@@ -293,4 +293,28 @@ export function columnConflicts(fields: string[], chosen: Record<string, string>
     }
   }
   return problems;
+}
+
+/**
+ * A child table still named after the main table ("Invoice_Processing_LineItems") is renamed with it, so line items follow the main
+ * table when its name changes. A child table the user named differently keeps its name.
+ */
+export function childTablesFollowingMain(childTablesJson: string | undefined, oldMain: string, newMain: string): string | null {
+  let all: Record<string, { table?: string } & Record<string, unknown>>;
+  try { all = JSON.parse(childTablesJson || '{}'); } catch { return null; }
+  const safe = (v: string) => { const n = v.trim().replace(/[^A-Za-z0-9_]+/g, '_').replace(/^_+|_+$/g, '') || 'Documents'; return /^[0-9]/.test(n) ? `F_${n}` : n; };
+  const named = (main: string, source: string) => `${main.trim() || 'Documents'}_${safe(source)}`.slice(0, 64);
+  let changed = false;
+  for (const [source, setting] of Object.entries(all)) {
+    if (!setting?.table || setting.table !== named(oldMain, source)) continue;
+    all[source] = { ...setting, table: named(newMain, source) };
+    changed = true;
+  }
+  return changed ? JSON.stringify(all) : null;
+}
+
+/** Column choices that the table does not have (left from the table chosen before): they are cleared when someone else's table is picked. */
+export function pruneMissingColumns(chosen: Record<string, string>, info: DatabaseTableInfo): Record<string, string> | null {
+  const next = Object.fromEntries(Object.entries(chosen).filter(([, c]) => !c?.trim() || hasColumn(info, c)));
+  return Object.keys(next).length === Object.keys(chosen).length ? null : next;
 }

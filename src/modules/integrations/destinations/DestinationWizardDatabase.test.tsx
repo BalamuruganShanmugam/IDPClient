@@ -73,7 +73,7 @@ describe('database destination wizard', () => {
 
   it('shows the connection test result next to the Test Connection button', async () => {
     vi.spyOn(api, 'testUnsavedDestination').mockResolvedValueOnce({ result: 'Failed', message: 'Login failed for user sa.' })
-      .mockResolvedValueOnce({ result: 'Success', message: 'Connected to d.' });
+      .mockResolvedValue({ result: 'Success', message: 'Connected to d.' });
     renderWizard({}, { main: { table: 'Invoice', exists: false, managed: false, columns: [] }, children: {} });
     const button = screen.getByRole('button', { name: 'Test Connection' });
     await userEvent.click(button);
@@ -83,6 +83,12 @@ describe('database destination wizard', () => {
     expect(result.compareDocumentPosition(screen.getByRole('tablist')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await userEvent.click(button);
     expect(await screen.findByText('Connected to d.')).toBeInTheDocument();
+    // It floats over the content, so nothing below it moves, and it can be dismissed.
+    expect(screen.getByRole('status', { name: 'Connection test result' })).toHaveStyle({ position: 'absolute' });
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss connection test result' }));
+    expect(screen.queryByRole('status', { name: 'Connection test result' })).toBeNull();
+    await userEvent.click(button);
+    await screen.findByRole('status', { name: 'Connection test result' });
     // Changing the connection makes the result stale.
     await userEvent.type(screen.getByLabelText(/Server/), 'x');
     expect(screen.queryByRole('status', { name: 'Connection test result' })).toBeNull();

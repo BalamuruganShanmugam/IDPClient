@@ -7,7 +7,7 @@ import { defaultsFor, effectiveColumnNames, mappingView, readMappings, setMappin
 import {
   addManage, addRenameColumn, addRenameTable, changesToSave, matchColumnsByName, switchChange, normalizeDatabaseConfig, originalTableName, prepareDatabaseConfigForSave,
   resolveLegacyCreate, tableState, tableWarnings, withPending, writtenColumns,
-  columnConflicts, columnKind, typeNote,
+  childTablesFollowingMain, columnConflicts, columnKind, pruneMissingColumns, typeNote,
   type DatabaseColumnInfo, type DatabaseInspection, type DatabaseSchemaChange, type DatabaseTableInfo, type DatabaseTableSummary,
 } from './databaseTables';
 
@@ -17,6 +17,7 @@ const table = (name: string, managed: boolean, columns: DatabaseColumnInfo[], ex
 const inspect = (main: DatabaseTableInfo): DatabaseInspection => ({ main, children: {} });
 
 function Harness({ inspection = null, initial = {}, tables = [] }: { inspection?: DatabaseInspection | null; initial?: Record<string, string>; tables?: DatabaseTableSummary[] }) {
+  // (rerender with another `inspection` to simulate the check of a newly chosen table)
   const [cfg, setCfg] = useState<Record<string, string>>({ ...defaultsFor('Database'), table: 'Invoices', ...initial });
   const [pending, setPending] = useState<DatabaseSchemaChange[]>([]);
   return (
@@ -196,7 +197,8 @@ describe('DatabaseMapping: one section for every table', () => {
     const erp = inspect(table('Invoices', false, [col('inv_no'), col('amount', { type: 'numeric(18,2)' }), col('qty', { type: 'int' })]));
     render(<Harness inspection={erp} />);
     await userEvent.selectOptions(screen.getByLabelText('Column for vendorName'), 'amount');
-    expect(screen.getByLabelText('Column for vendorName').closest('tr')).toHaveTextContent('numeric(18,2) column: values that are not numbers are left empty and listed in the export result.');
+    expect(screen.getByLabelText('Column for vendorName').closest('tr')).toHaveTextContent('numeric(18,2) column: values that are not numbers are left empty.');
+    expect(screen.queryByText(/listed in the export result/)).toBeNull();
   });
 });
 
@@ -218,6 +220,38 @@ describe('the Note column', () => {
   it('has no hint about blank columns above the fields', () => {
     render(<Harness />);
     expect(screen.queryByText(/Leave a column blank/)).toBeNull();
+  });
+});
+
+describe('switching tables', () => {
+  it("clears column choices the newly chosen existing table does not have, but not when the destination is opened", async () => {
+    const first = inspect(table('Invoices', false, [col('inv_no'), col('supplier')]));
+    const initial = { columnMap: '{"invoiceNumber":"inv_no","vendorName":"supplier","currency":"gone"}' };
+    const { rerender } = render(<Harness inspection={first} initial={initial} />);
+    // Opened: a saved choice the table lacks stays (and is shown as not in the table).
+    expect(chosenOf().currency).toBe('gone');
+
+    await userEvent.clear(screen.getByLabelText('Table Name *'));
+    await userEvent.type(screen.getByLabelText('Table Name *'), 'Erp2');
+    rerender(<Harness inspection={inspect(table('Erp2', false, [col('supplier')]))} initial={initial} />);
+    expect(chosenOf()).toEqual({ vendorName: 'supplier' });
+    expect(screen.queryByText(/not in the table/)).toBeNull();
+  });
+
+  it('the table and column boxes offer only the database, not the browser\'s earlier entries', () => {
+    render(<Harness inspection={MANAGED} tables={[{ name: 'Invoices', managed: true }]} />);
+    expect(screen.getByLabelText('Table Name *')).toHaveAttribute('autocomplete', 'off');
+    expect(screen.getByLabelText('Column for invoiceNumber')).toHaveAttribute('autocomplete', 'off');
+  });
+
+  it('helpers: line-item tables named after the main table follow it; stale picks are found', () => {
+    const children = JSON.stringify({ LineItems: { table: 'Invoice_Processing_LineItems' }, 'Accounts.Tx': { table: 'Invoice_Processing_Accounts_Tx' }, Notes: { table: 'MyNotes' } });
+    expect(JSON.parse(childTablesFollowingMain(children, 'Invoice_Processing', 'Invoice_Processing1')!)).toEqual({
+      LineItems: { table: 'Invoice_Processing1_LineItems' }, 'Accounts.Tx': { table: 'Invoice_Processing1_Accounts_Tx' }, Notes: { table: 'MyNotes' },
+    });
+    expect(childTablesFollowingMain(JSON.stringify({ Notes: { table: 'MyNotes' } }), 'A', 'B')).toBeNull();
+    expect(pruneMissingColumns({ a: 'x', b: 'Y', c: '' }, table('T', false, [col('y')]))).toEqual({ b: 'Y', c: '' });
+    expect(pruneMissingColumns({ b: 'y' }, table('T', false, [col('y')]))).toBeNull();
   });
 });
 

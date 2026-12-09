@@ -519,20 +519,23 @@ export function DestinationWizard({ kind, initialName = '', initialConfig, onCan
   return (
     <div className="ov">
       <div className="dlg lg" role="dialog" aria-modal="true" aria-labelledby="dw-title">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+        <div style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
           <h2 id="dw-title" style={{ margin: 0 }}>{initialName ? 'Edit' : 'Add'} {kind} destination</h2>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <button type="button" className="btn sm" disabled={busy} onClick={() => { void testNow(); }}>{busy && !testResult ? 'Testing…' : 'Test Connection'}</button>
             <button type="button" className="ibtn" aria-label="Close" onClick={onCancel} style={{ width: 30, height: 30 }}>✕</button>
           </div>
+          {/* Floats under the button, over the content, so nothing below moves when the result appears. */}
+          {testResult ? (
+            <div role="status" aria-label="Connection test result" className="card"
+              style={{ position: 'absolute', top: '100%', right: 0, zIndex: 5, marginTop: 4, padding: '8px 10px', maxWidth: 520, display: 'flex', alignItems: 'flex-start', gap: 8, boxShadow: '0 6px 18px rgba(0,0,0,.12)' }}>
+              <span className="note" style={{ margin: 0 }}>
+                <span className={`pill ${testResult.ok ? 'p-ok' : 'p-bad'}`}>{testResult.text}</span> {testResult.detail}
+              </span>
+              <button type="button" className="ibtn" aria-label="Dismiss connection test result" onClick={() => setTestResult(null)} style={{ width: 22, height: 22, flex: 'none' }}>✕</button>
+            </div>
+          ) : null}
         </div>
-        {testResult ? (
-          <div role="status" aria-label="Connection test result" style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
-            <span className="note" style={{ maxWidth: 520, textAlign: 'right' }}>
-              <span className={`pill ${testResult.ok ? 'p-ok' : 'p-bad'}`}>{testResult.text}</span> {testResult.detail}
-            </span>
-          </div>
-        ) : null}
         <div className="dest-tabs" role="tablist" aria-label="Destination steps">
           {steps.map((item, i) => <button key={item.id} type="button" role="tab" aria-selected={i === step} onClick={() => goTo(i)}>{item.label}</button>)}
         </div>

@@ -4,7 +4,7 @@ import {
   setChildTable, setExcluded, setJsonMapEntry, type ChildTableSetting,
 } from './destinationConfig';
 import {
-  addManage, addRenameColumn, columnConflicts, columnOf, describeChange, hasColumn, isReservedColumn, manageChange, matchColumnsByName, switchChange, tableState,
+  addManage, addRenameColumn, childTablesFollowingMain, columnConflicts, pruneMissingColumns, columnOf, describeChange, hasColumn, isReservedColumn, manageChange, matchColumnsByName, switchChange, tableState,
   tableWarnings, typeNote, writtenColumns, type DatabaseInspection, type DatabaseSchemaChange, type DatabaseTableInfo,
   type DatabaseTableSummary, type TableState,
 } from './databaseTables';
@@ -83,7 +83,8 @@ function ManageSwitch({ table, shown, pending, onPending }: { table: string; sho
 function TableInput({ id, value, tables, disabled, onChange }: { id: string; value: string; tables: DatabaseTableSummary[]; disabled?: boolean; onChange: (v: string) => void }) {
   return (
     <>
-      <input id={id} type="text" className="mono" list={tables.length > 0 ? `${id}-tables` : undefined} placeholder="Not saved" disabled={disabled} value={value} onChange={(e) => onChange(e.target.value)} />
+      {/* autoComplete off: only the database's tables are offered, not the browser's earlier entries. */}
+      <input id={id} type="text" className="mono" autoComplete="off" list={tables.length > 0 ? `${id}-tables` : undefined} placeholder="Not saved" disabled={disabled} value={value} onChange={(e) => onChange(e.target.value)} />
       {tables.length > 0 ? (
         <datalist id={`${id}-tables`}>
           {tables.map((t) => <option key={t.name} value={t.name} label={t.managed ? `${t.name} (managed by Bold IDP)` : t.name} />)}
@@ -107,7 +108,7 @@ function ColumnInput({ label, state, info, value, placeholder, disabled, suggest
   if (state === 'existing' && info) {
     const known = !value || hasColumn(info, value);
     return (
-      <select aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+      <select aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} style={{ width: '100%', minWidth: 200 }}>
         <option value="">Not mapped</option>
         {!known && <option value={value}>{value} (not in the table)</option>}
         {info.columns.map((c) => (
@@ -120,7 +121,7 @@ function ColumnInput({ label, state, info, value, placeholder, disabled, suggest
   }
   return (
     <>
-      <input type="text" className="mono" aria-label={label} list={suggestions.length > 0 ? listId : undefined} placeholder={placeholder} disabled={disabled} value={value}
+      <input type="text" className="mono" autoComplete="off" aria-label={label} list={suggestions.length > 0 ? listId : undefined} placeholder={placeholder} disabled={disabled} value={value} style={{ width: '100%', minWidth: 200 }}
         onFocus={onEnter} onBlur={onCommit} onChange={(e) => onChange(e.target.value.trim())} />
       {suggestions.length > 0 ? <datalist id={listId}>{suggestions.map((c) => <option key={c} value={c} />)}</datalist> : null}
     </>
@@ -202,6 +203,33 @@ export function DatabaseMapping({ fields: schemaFields, cfg, set, childSources =
   useEffect(() => {
     if (childSources.length > 0 && missingChild) set('childTables', JSON.stringify(initialChildTables(cfg, childSources)));
   }, [childSources, missingChild, cfg, set]);
+  // Switching to someone else's table: column choices made for the table before that it does not have are cleared (not shown as
+  // "not in the table"). Only on a switch: a saved mapping is not changed when the destination is opened.
+  const checkedTables = useRef<Record<string, string>>({});
+  useEffect(() => {
+    const seen = checkedTables.current;
+    if (mainInfo && same(mainInfo.table, table)) {
+      const before = seen.main;
+      seen.main = table;
+      if (before !== undefined && !same(before, table) && tableState(mainInfo) === 'existing') {
+        const pruned = pruneMissingColumns(chosen, mainInfo);
+        if (pruned) set('columnMap', JSON.stringify(pruned));
+      }
+    }
+    for (const source of childSources) {
+      const setting = childTables[source.name];
+      const info = inspection?.children[source.name];
+      const name = (setting?.table ?? '').trim();
+      if (!setting || !info || !name || !same(info.table, name)) continue;
+      const before = seen[source.name];
+      seen[source.name] = name;
+      if (before === undefined || same(before, name) || tableState(info) !== 'existing') continue;
+      const pruned = pruneMissingColumns(setting.columnMap ?? {}, info);
+      const key = setting.keyColumn && !hasColumn(info, setting.keyColumn) ? '' : setting.keyColumn;
+      if (pruned || key !== setting.keyColumn) set('childTables', setChildTable(cfg, source.name, { columnMap: pruned ?? setting.columnMap, keyColumn: key }));
+    }
+  });
+
   // A key value from another schema (invoiceNumber on a bank statement) becomes a field of this schema.
   useEffect(() => {
     if (anyKey && !linkValid && suggestedLink) set('linkField', suggestedLink);
@@ -223,7 +251,12 @@ export function DatabaseMapping({ fields: schemaFields, cfg, set, childSources =
     <>
       <div className="grid c2">
         <div className="f"><label htmlFor="dw-table">Table Name *</label>
-          <TableInput id="dw-table" value={cfg.table ?? ''} tables={tables} onChange={(v) => set('table', v)} />
+          <TableInput id="dw-table" value={cfg.table ?? ''} tables={tables} onChange={(v) => {
+            // Line-item tables still named after the main table follow it.
+            const children = childTablesFollowingMain(cfg.childTables, cfg.table ?? '', v);
+            set('table', v);
+            if (children) set('childTables', children);
+          }} />
           <span className="note">Pick a table of the database, or type a new name to have it created. Changing the name never renames a table: the old one stays as it is.</span></div>
         <div className="f" style={{ alignSelf: 'end' }}>
           <div className="bar">
@@ -243,7 +276,7 @@ export function DatabaseMapping({ fields: schemaFields, cfg, set, childSources =
       {noneWritten ? <p className="note" role="alert">{state === 'existing' ? 'Map at least one field to a column.' : 'Include at least one field; the table needs a column.'}</p> : null}
       <div className="tw" style={{ maxHeight: 280, overflow: 'auto' }}>
         <table aria-label="Table columns">
-          <thead><tr><th style={{ width: 60 }}>Include</th><th>Extracted Field</th><th>Column</th><th>Note</th></tr></thead>
+          <thead><tr><th style={{ width: 60 }}>Include</th><th>Extracted Field</th><th style={{ minWidth: 220 }}>Column</th><th>Note</th></tr></thead>
           <tbody>{docFields.map((f) => {
             const off = excluded.includes(f.name);
             const key = `main:${f.name}`;
@@ -319,7 +352,7 @@ export function DatabaseMapping({ fields: schemaFields, cfg, set, childSources =
                 {!skipped && (
                   <div className="tw" style={{ marginTop: 8 }}>
                     <table aria-label={`Columns of ${source.name}`}>
-                      <thead><tr><th style={{ width: 60 }}>Include</th><th>Field</th><th>Column</th><th>Note</th></tr></thead>
+                      <thead><tr><th style={{ width: 60 }}>Include</th><th>Field</th><th style={{ minWidth: 220 }}>Column</th><th>Note</th></tr></thead>
                       <tbody>{source.columns.map((column) => {
                         const value = setting.columnMap?.[column.name] ?? '';
                         const setTarget = (v: string) => update({ columnMap: { ...listed.columnMap, [column.name]: v.trim() } });

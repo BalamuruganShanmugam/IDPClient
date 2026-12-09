@@ -168,4 +168,21 @@ describe('DatabaseMapping child tables', () => {
     expect(within(select).queryByText(/not in this schema/)).toBeNull();
     expect(JSON.parse(screen.getByTestId('cfg').textContent ?? '{}').linkField).toBe('InvoiceNumber');
   });
+
+  it('line-item tables named after the main table follow it when the main table name changes (issue: Invoice_Processing1)', async () => {
+    render(<Harness />);
+    expect(stored().LineItems.table).toBe('Invoices_LineItems');
+    const main = screen.getByLabelText('Table Name *');
+    await userEvent.clear(main);
+    await userEvent.type(main, 'Bills');
+    expect(stored().LineItems.table).toBe('Bills_LineItems');
+    expect((within(screen.getByRole('group', { name: 'Child table for LineItems' })).getByLabelText('Table') as HTMLInputElement).value).toBe('Bills_LineItems');
+
+    // A name of the user's own is kept.
+    const lines = within(screen.getByRole('group', { name: 'Child table for LineItems' })).getByLabelText('Table');
+    await userEvent.clear(lines);
+    await userEvent.type(lines, 'MyLines');
+    await userEvent.type(main, '2');
+    expect(stored().LineItems.table).toBe('MyLines');
+  });
 });

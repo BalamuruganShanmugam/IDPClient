@@ -36,7 +36,7 @@ export function DestinationsPage() {
     try {
       await updateDestination(d.id, { isEnabled: !d.isEnabled, version: d.version });
       await refetch();
-      setNotice(`${d.name} ${d.isEnabled ? 'paused. New documents are not sent to it.' : 'resumed.'}`);
+      setNotice(`${d.name} ${d.isEnabled ? 'paused. Exports to it wait and are sent when you resume it.' : 'resumed. Exports that waited are sent now.'}`);
     } catch (e) {
       setNotice(e instanceof Error ? e.message : 'The change failed.');
     }
