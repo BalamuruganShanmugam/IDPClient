@@ -39,7 +39,8 @@ export function isContainerType(type: unknown): boolean {
   return CONTAINER_TYPES.includes(normalizeFieldType(type));
 }
 
-export type ChildFormRow = { name: string; type: string; required: boolean };
+/** One column of a new table (or field of a new group) in the Add Field dialog. Aliases and the confidence threshold are optional, as on any field. */
+export type ChildFormRow = { name: string; type: string; required: boolean; keywords?: string[]; confidenceThreshold?: number };
 
 export const EMPTY_FIELD_FORM: {
   name: string;
@@ -47,6 +48,7 @@ export const EMPTY_FIELD_FORM: {
   type: string;
   required: boolean;
   keywords: string[];
+  confidenceThreshold?: number;
   children: ChildFormRow[];
   childrenEdited: boolean;
 } = {
@@ -55,6 +57,7 @@ export const EMPTY_FIELD_FORM: {
   type: 'string',
   required: false,
   keywords: [],
+  confidenceThreshold: undefined,
   children: [],
   childrenEdited: false,
 };
@@ -159,7 +162,8 @@ export function childFieldsFromForm(rows: ChildFormRow[]): SchemaFieldRecord[] {
     name: row.name.trim(),
     type: row.type,
     required: row.required,
-    keywords: [],
+    keywords: row.keywords ?? [],
+    ...(typeof row.confidenceThreshold === 'number' ? { confidenceThreshold: row.confidenceThreshold } : {}),
     displayOrder: index + 1,
   }));
 }
@@ -217,4 +221,15 @@ export function defaultFieldName(existingFields: SchemaFieldRecord[]): string {
   let suffix = 2;
   while (existingFields.some((field) => field.name === `${base}${suffix}`)) suffix += 1;
   return `${base}${suffix}`;
+}
+
+/**
+ * A confidence threshold typed into a field: empty means the review default (undefined); otherwise a whole number from 50 to 100.
+ * Returns null for text that is not a number, so the input keeps its last valid value.
+ */
+export function parseConfidenceThreshold(raw: string): number | undefined | null {
+  const text = raw.trim();
+  if (!text) return undefined;
+  const n = Number(text);
+  return Number.isNaN(n) ? null : Math.min(100, Math.max(50, Math.round(n)));
 }

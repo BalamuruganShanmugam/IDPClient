@@ -1,5 +1,6 @@
 import { ButtonComponent } from '@syncfusion/ej2-react-buttons';
-import type { Dispatch, SetStateAction } from 'react';
+import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react';
+import { THRESHOLD_DEFAULT_LABEL } from '@/shared/metadata';
 import { generateDisplayName, inferFieldType } from '../fieldDefaults';
 import { KeywordsInput } from './KeywordsInput';
 import {
@@ -8,16 +9,23 @@ import {
   defaultChildrenFor,
   fieldTypeOptions,
   isContainerType,
+  parseConfidenceThreshold,
   type ChildFormRow,
   type FieldContext,
   type FieldFormState,
 } from '../schemaFieldModel';
 
+/** Name, type, confidence, aliases, required, remove. */
+const CHILD_COLUMNS = 'minmax(120px, 1.6fr) minmax(100px, 1fr) 84px minmax(160px, 1.6fr) auto auto';
+
 /**
  * The "Add Field" dialog (FR-7D.1, ABBYY Vantage field model). State and handlers stay in the editor; this only renders the form.
  * `context` says where the new field goes: the top level, a group, or a table (where it becomes a column).
+ * <p>
+ * Aliases and a confidence threshold belong to fields that hold a value, so a table or group has neither here; each of its columns has its own.
+ * A problem with the form (`error`) is shown inside the dialog, at its top, not on the page behind it.
  */
-export function AddFieldDialog({ newField, setNewField, typeOverridden, setTypeOverridden, onAdd, onCancel, context = 'top', parentName = '' }: {
+export function AddFieldDialog({ newField, setNewField, typeOverridden, setTypeOverridden, onAdd, onCancel, context = 'top', parentName = '', error = null }: {
   newField: FieldFormState;
   setNewField: Dispatch<SetStateAction<FieldFormState>>;
   typeOverridden: boolean;
@@ -26,7 +34,19 @@ export function AddFieldDialog({ newField, setNewField, typeOverridden, setTypeO
   onCancel: () => void;
   context?: FieldContext;
   parentName?: string;
+  error?: string | null;
 }) {
+  const errorRef = useRef<HTMLDivElement | null>(null);
+  // A new problem is scrolled into view, so it is seen even when the dialog was scrolled down to its Add button.
+  useEffect(() => { if (error) errorRef.current?.scrollIntoView?.({ block: 'nearest' }); }, [error]);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const childCount = newField.children.length;
+  const previousCount = useRef(childCount);
+  // A column just added is scrolled into view at the bottom of the list.
+  useEffect(() => {
+    if (childCount > previousCount.current && listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
+    previousCount.current = childCount;
+  }, [childCount]);
   const title = context === 'column' ? `Add column to ${parentName}` : context === 'group' ? `Add field to ${parentName}` : 'Add Field';
   const isTable = newField.type === 'table';
   const container = isContainerType(newField.type);
@@ -36,6 +56,9 @@ export function AddFieldDialog({ newField, setNewField, typeOverridden, setTypeO
   function withType(current: FieldFormState, type: string): FieldFormState {
     const next = { ...current, type };
     if (!isContainerType(type)) return { ...next, children: [], childrenEdited: false };
+    // A table or group has no aliases or threshold of its own.
+    next.keywords = [];
+    next.confidenceThreshold = undefined;
     if (!current.childrenEdited || current.children.length === 0) next.children = defaultChildrenFor(type, current.name);
     return next;
   }
@@ -64,8 +87,9 @@ export function AddFieldDialog({ newField, setNewField, typeOverridden, setTypeO
   }
 
   return (
-    <section role="dialog" aria-modal="true" aria-label={`${title} dialog`} className="schema-editor__confirm" style={{ maxWidth: 680, width: '100%' }}>
+    <section role="dialog" aria-modal="true" aria-label={`${title} dialog`} className="schema-editor__confirm schema-editor__add-field" style={{ maxWidth: container ? 900 : 680, width: '100%' }}>
       <h2>{title}</h2>
+      {error && <div ref={errorRef} role="alert" className="schema-editor__banner schema-editor__banner--error" style={{ margin: 0 }}>{error}</div>}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
         <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <span>{context === 'column' ? 'Column Name *' : 'Field Name *'}</span>
@@ -102,29 +126,77 @@ export function AddFieldDialog({ newField, setNewField, typeOverridden, setTypeO
             <span>Required</span>
           </label>
         </div>
-        <div style={{ gridColumn: '1 / span 2' }}>
-          <span>Field Aliases</span>
-          <KeywordsInput label="new field" keywords={newField.keywords} onChange={(keywords) => setNewField((current) => ({ ...current, keywords }))} />
-        </div>
+        {!container && (
+          <>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <span>Confidence %</span>
+              <input
+                type="number"
+                aria-label="Confidence threshold"
+                min={50}
+                max={100}
+                step={1}
+                placeholder={THRESHOLD_DEFAULT_LABEL}
+                title="Empty: the review default confidence threshold is used."
+                value={newField.confidenceThreshold ?? ''}
+                onChange={(event) => {
+                  const value = parseConfidenceThreshold(event.target.value);
+                  if (value !== null) setNewField((current) => ({ ...current, confidenceThreshold: value }));
+                }}
+              />
+            </label>
+            <div style={{ gridColumn: '1 / span 2' }}>
+              <span>Field Aliases</span>
+              <KeywordsInput label="new field" keywords={newField.keywords} onChange={(keywords) => setNewField((current) => ({ ...current, keywords }))} />
+            </div>
+          </>
+        )}
       </div>
 
       {container && (
         <fieldset aria-label={isTable ? 'Table columns' : 'Group fields'} style={{ marginTop: 16, border: '1px solid #e5e7eb', borderRadius: 6, padding: 12 }}>
           <legend>{isTable ? 'Columns' : 'Fields'}</legend>
           {newField.children.length === 0 && <p className="note">Add at least one {childNoun}.</p>}
-          {newField.children.map((row, index) => (
-            <div key={index} style={{ display: 'grid', gridTemplateColumns: '2fr 1.4fr auto auto', gap: 8, alignItems: 'center', marginBottom: 6 }}>
-              <input aria-label={`${isTable ? 'Column' : 'Field'} ${index + 1} name`} value={row.name} onChange={(event) => updateChild(index, { name: event.target.value })} />
-              <select aria-label={`${isTable ? 'Column' : 'Field'} ${index + 1} type`} value={row.type} onChange={(event) => updateChild(index, { type: event.target.value })}>
-                {SIMPLE_TYPES.map((type) => <option key={type} value={type}>{FIELD_TYPE_LABELS[type]}</option>)}
-              </select>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                <input type="checkbox" aria-label={`${isTable ? 'Column' : 'Field'} ${index + 1} required`} checked={row.required} onChange={(event) => updateChild(index, { required: event.target.checked })} />
-                <span>Required</span>
-              </label>
-              <ButtonComponent type="button" cssClass="e-flat" onClick={() => removeChild(index)} aria-label={`Remove ${isTable ? 'column' : 'field'} ${index + 1}`}>Remove</ButtonComponent>
+          {newField.children.length > 0 && (
+            // Many columns scroll inside this list, so the dialog stays within the window and its Add button stays in reach.
+            <div ref={listRef} className="schema-editor__child-list" data-testid="add-field-children" style={{ maxHeight: 'min(45vh, 420px)', overflowY: 'auto', overflowX: 'hidden', paddingRight: 4 }}>
+              <div aria-hidden="true" className="note" style={{ display: 'grid', gridTemplateColumns: CHILD_COLUMNS, gap: 8, fontSize: 12, marginBottom: 4, position: 'sticky', top: 0, background: '#fff', zIndex: 1 }}>
+                <span>Name</span><span>Type</span><span>Confidence %</span><span>Aliases</span><span>Required</span><span />
+              </div>
+              {newField.children.map((row, index) => {
+                const noun = isTable ? 'Column' : 'Field';
+                return (
+                  <div key={index} style={{ display: 'grid', gridTemplateColumns: CHILD_COLUMNS, gap: 8, alignItems: 'start', marginBottom: 6 }}>
+                    <input aria-label={`${noun} ${index + 1} name`} value={row.name} onChange={(event) => updateChild(index, { name: event.target.value })} />
+                    <select aria-label={`${noun} ${index + 1} type`} value={row.type} onChange={(event) => updateChild(index, { type: event.target.value })}>
+                      {SIMPLE_TYPES.map((type) => <option key={type} value={type}>{FIELD_TYPE_LABELS[type]}</option>)}
+                    </select>
+                    <input
+                      type="number"
+                      aria-label={`${noun} ${index + 1} confidence threshold`}
+                      min={50}
+                      max={100}
+                      step={1}
+                      placeholder={THRESHOLD_DEFAULT_LABEL}
+                      title="Empty: the review default confidence threshold is used."
+                      style={{ width: '100%' }}
+                      value={row.confidenceThreshold ?? ''}
+                      onChange={(event) => {
+                        const value = parseConfidenceThreshold(event.target.value);
+                        if (value !== null) updateChild(index, { confidenceThreshold: value });
+                      }}
+                    />
+                    <KeywordsInput label={`${noun.toLowerCase()} ${index + 1}`} keywords={row.keywords ?? []} onChange={(keywords) => updateChild(index, { keywords })} />
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 4, paddingTop: 4 }}>
+                      <input type="checkbox" aria-label={`${noun} ${index + 1} required`} checked={row.required} onChange={(event) => updateChild(index, { required: event.target.checked })} />
+                      <span>Required</span>
+                    </label>
+                    <ButtonComponent type="button" cssClass="e-flat" onClick={() => removeChild(index)} aria-label={`Remove ${isTable ? 'column' : 'field'} ${index + 1}`}>Remove</ButtonComponent>
+                  </div>
+                );
+              })}
             </div>
-          ))}
+          )}
           <ButtonComponent type="button" cssClass="e-outline" onClick={addChild}>{isTable ? 'Add column' : 'Add field'}</ButtonComponent>
           {!isTable && <p className="note" style={{ fontSize: 12 }}>Tables and groups can be added inside this group after it is created.</p>}
         </fieldset>

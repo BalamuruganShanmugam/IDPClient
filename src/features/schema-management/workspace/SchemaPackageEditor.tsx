@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ButtonComponent, CheckBoxComponent } from '@syncfusion/ej2-react-buttons';
 import { useHasPermission } from '@/app/access/SectionGuard';
 import { DropDownListComponent } from '@syncfusion/ej2-react-dropdowns';
@@ -79,6 +79,9 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
   const [mode, setMode] = useState<Mode>('visual');
   const [saving, setSaving] = useState(false);
   const [banner, setBanner] = useState<Banner>(null);
+  /** A problem with the Add Field form: shown inside that dialog, which covers the page banner. */
+  const [addFieldError, setAddFieldError] = useState<string | null>(null);
+  const bannerRef = useRef<HTMLDivElement | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [breakingChanges, setBreakingChanges] = useState<string[] | null>(null);
   const [resetDialog, setResetDialog] = useState<{ changes: string[] } | null>(null);
@@ -147,6 +150,8 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
   // Reloading after a save keeps the "saved" banner; opening another file clears it.
   useEffect(() => { if (pkg) void loadArtifact(kind); }, [pkg, kind, loadArtifact]);
   useEffect(() => { setBanner(null); }, [kind]);
+  // A long schema scrolls the page banner out of sight; a problem is brought into view so it is never missed.
+  useEffect(() => { if (banner && banner.tone !== 'success') bannerRef.current?.scrollIntoView?.({ block: 'nearest' }); }, [banner]);
   // A success message closes by itself; errors and warnings stay until the user fixes them.
   useEffect(() => {
     if (banner?.tone !== 'success') return undefined;
@@ -212,11 +217,13 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
     setAddTarget(target);
     setTypeOverridden(target.context === 'column');
     setNewField({ ...EMPTY_FIELD_FORM, name: target.context === 'column' ? `Column${siblings.length + 1}` : defaultFieldName(siblings) });
+    setAddFieldError(null);
     setShowAddField(true);
   }
 
   function closeAddField() {
     setShowAddField(false);
+    setAddFieldError(null);
     setTypeOverridden(false);
     setAddTarget(TOP_TARGET);
     setNewField(EMPTY_FIELD_FORM);
@@ -228,19 +235,19 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
     const displayName = newField.displayName.trim() || generateDisplayName(fieldName);
     const siblings = addTarget.parentPath ? (getField(fields, addTarget.parentPath)?.children ?? []) : fields;
     if (!fieldName) {
-      setBanner({ tone: 'error', text: 'Field Name is required.' });
+      setAddFieldError('Field Name is required.');
       return;
     }
     if (displayName.length > 100) {
-      setBanner({ tone: 'error', text: 'Display Name must be 100 characters or fewer.' });
+      setAddFieldError('Display Name must be 100 characters or fewer.');
       return;
     }
     if (!isValidFieldName(fieldName)) {
-      setBanner({ tone: 'error', text: 'Field Name must start with a letter or underscore and use only letters, numbers, and underscores.' });
+      setAddFieldError('Field Name must start with a letter or underscore and use only letters, numbers, and underscores.');
       return;
     }
     if (siblings.some((field) => String(field.name ?? '').toLowerCase() === fieldName.toLowerCase())) {
-      setBanner({ tone: 'error', text: addTarget.parentPath ? `${addTarget.parentName} already has a field named ${fieldName}.` : 'Field names must be unique.' });
+      setAddFieldError(addTarget.parentPath ? `${addTarget.parentName} already has a field named ${fieldName}.` : 'Field names must be unique.');
       return;
     }
     const type = normalizeFieldType(newField.type);
@@ -248,16 +255,18 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
     if (container) {
       const noun = type === 'table' ? 'column' : 'field';
       const names = newField.children.map((row) => row.name.trim());
-      if (names.length === 0) { setBanner({ tone: 'error', text: `Add at least one ${noun} to ${fieldName}.` }); return; }
-      if (names.some((name) => !isValidFieldName(name))) { setBanner({ tone: 'error', text: `Every ${noun} of ${fieldName} needs a name that starts with a letter or underscore and uses only letters, numbers, and underscores.` }); return; }
-      if (new Set(names.map((name) => name.toLowerCase())).size !== names.length) { setBanner({ tone: 'error', text: `${fieldName} has two ${noun}s with the same name.` }); return; }
+      if (names.length === 0) { setAddFieldError(`Add at least one ${noun} to ${fieldName}.`); return; }
+      if (names.some((name) => !isValidFieldName(name))) { setAddFieldError(`Every ${noun} of ${fieldName} needs a name that starts with a letter or underscore and uses only letters, numbers, and underscores.`); return; }
+      if (new Set(names.map((name) => name.toLowerCase())).size !== names.length) { setAddFieldError(`${fieldName} has two ${noun}s with the same name.`); return; }
     }
     const nextField = normalizeField({
       name: fieldName,
       displayName,
       type,
       required: newField.required,
-      keywords: newField.keywords,
+      // A table or group has no aliases or threshold of its own (its columns do).
+      keywords: container ? [] : newField.keywords,
+      ...(!container && typeof newField.confidenceThreshold === 'number' ? { confidenceThreshold: newField.confidenceThreshold } : {}),
       ...(container ? { children: childFieldsFromForm(newField.children) } : {}),
     });
     if (siblings.some((field) => String(field.displayName ?? '').trim().toLowerCase() === displayName.toLowerCase())) {
@@ -362,7 +371,11 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
       setImpact(null);
     } catch (error) {
       if (error instanceof SchemaApiError && error.status === 409 && error.title === 'BreakingChange') setBreakingChanges(error.problems);
-      else setBanner({ tone: 'error', text: describeError(error, savedLabel(kind)) });
+      else {
+        // The confirm dialog would cover the banner: close it so the error is seen.
+        setBreakingChanges(null);
+        setBanner({ tone: 'error', text: describeError(error, savedLabel(kind)) });
+      }
       setImpact(null);
     } finally {
       setSaving(false);
@@ -495,7 +508,10 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
               />
             </td>
             <td className="e-rowcell">
-              <KeywordsInput label={label} keywords={toKeywords(field)} onChange={(keywords) => updateField(path, { keywords })} />
+              {/* Aliases match a label on the document to a field that holds a value; a table or group is matched through its columns. */}
+              {container
+                ? <span className="note" title={`Aliases are set on each ${childNoun} of ${label}.`} aria-label={`No aliases for ${label}`}>—</span>
+                : <KeywordsInput label={label} keywords={toKeywords(field)} onChange={(keywords) => updateField(path, { keywords })} />}
             </td>
             <td className="e-rowcell" style={{ whiteSpace: 'nowrap' }}>
               <span style={{ display: 'inline-flex', gap: 4, flexWrap: 'wrap', justifyContent: 'center' }}>
@@ -540,7 +556,7 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
         </div>
       </header>
 
-      {banner && <div role={banner.tone === 'error' ? 'alert' : 'status'} className={`schema-editor__banner schema-editor__banner--${banner.tone}`}>{banner.text}</div>}
+      {banner && <div ref={bannerRef} role={banner.tone === 'error' ? 'alert' : 'status'} className={`schema-editor__banner schema-editor__banner--${banner.tone}`}>{banner.text}</div>}
       {reprocessing ? <ReprocessingStatus schemaName={reprocessing.schemaName} startedWith={reprocessing.count} /> : null}
       {/* Disabled read-only banner to allow editing for all schemas */}
       {/* {!canSave && <div role="status" className="schema-editor__banner schema-editor__banner--warning">This package is read only for your account. {pkg.status === 'Archived' ? 'Restore it to edit.' : ''}</div>} */}
@@ -621,7 +637,7 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
       </div>
 
       {showAddField && (
-        <AddFieldDialog newField={newField} setNewField={setNewField} typeOverridden={typeOverridden} setTypeOverridden={setTypeOverridden} onAdd={addField} onCancel={closeAddField} context={addTarget.context} parentName={addTarget.parentName} />
+        <AddFieldDialog newField={newField} setNewField={setNewField} typeOverridden={typeOverridden} setTypeOverridden={setTypeOverridden} onAdd={addField} onCancel={closeAddField} context={addTarget.context} parentName={addTarget.parentName} error={addFieldError} />
       )}
 
       {confirmDiscard && (
