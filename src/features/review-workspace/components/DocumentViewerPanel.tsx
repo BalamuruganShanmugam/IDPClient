@@ -6,7 +6,7 @@ import type { SelectedFieldState } from '../store/reviewWorkspaceSelectionSlice'
 import { buildHighlightDescriptor } from '../services/HighlightService';
 import { loadDocument } from '../services/DocumentViewerService';
 import { focusViewer, navigateToPage } from '../services/DocumentNavigationService';
-import { getFieldAccentColor, getFieldAnnotationColor, getPageSize, tableOutlines, toAnnotationBounds, type AnnotatableField, type CoordinateUnit } from '../services/AnnotationMappingService';
+import { getFieldAnnotationColor, getPageSize, toAnnotationBounds, type AnnotatableField, type CoordinateUnit } from '../services/AnnotationMappingService';
 import { HighlightOverlayLayer } from './HighlightOverlayLayer';
 import { useViewerSynchronization } from '../services/ViewerSynchronizationService';
 
@@ -26,11 +26,48 @@ type DocumentViewerPanelProps = {
    * legacy `/content` availability flow. Absent → legacy behavior, unchanged.
    */
   documentUrl?: string;
-  /** When provided, each field with a location is drawn as a selectable annotation on the PDF. */
+  /**
+   * When provided, each field with a location becomes a selectable annotation on the PDF. Only the selected field's box is visible; the
+   * others are invisible, so clicking a spot on the page still selects its field without boxes covering the document.
+   */
   fields?: AnnotatableField[];
   coordinateUnit?: CoordinateUnit;
   onFieldSelect?: (fieldId: string) => void;
 };
+
+type OutlineAnnotation = { annotationId?: string; customData?: { selectedOutline?: string }; annotationSettings?: { isLock?: boolean }; opacity?: number };
+
+/**
+ * Removes every selected-field box from the viewer (normally one; a sweep also catches any left behind). The boxes are drawn locked so they
+ * cannot be dragged, and the viewer refuses to delete a locked annotation, so each is unlocked first. If the viewer still keeps one, it is
+ * made invisible, so an old box never stays on the page.
+ */
+function removeSelectedOutlines(viewer: any, knownId: string | null) {
+  const collection: OutlineAnnotation[] = viewer?.annotationCollection ?? [];
+  const outlines = collection.filter((a) => a?.customData?.selectedOutline || (knownId && a?.annotationId === knownId));
+  outlines.forEach((annotation) => {
+    try {
+      if (annotation.annotationSettings) {
+        annotation.annotationSettings.isLock = false;
+        if (typeof viewer.annotation?.editAnnotation === 'function') viewer.annotation.editAnnotation(annotation);
+      }
+      if (annotation.annotationId && typeof viewer.annotation?.deleteAnnotationById === 'function') {
+        viewer.annotation.deleteAnnotationById(annotation.annotationId);
+      }
+    } catch {
+      // Fall through to hiding it.
+    }
+    const stillThere = (viewer?.annotationCollection ?? []).some((a: OutlineAnnotation) => a?.annotationId === annotation.annotationId);
+    if (stillThere) {
+      try {
+        annotation.opacity = 0;
+        if (typeof viewer.annotation?.editAnnotation === 'function') viewer.annotation.editAnnotation(annotation);
+      } catch {
+        // Nothing more can be done without blocking the viewer.
+      }
+    }
+  });
+}
 
 export function DocumentViewerPanel({
   documentId,
@@ -49,6 +86,9 @@ export function DocumentViewerPanel({
   const [viewerResourceLoaded, setViewerResourceLoaded] = useState(false);
   const [documentLoadError, setDocumentLoadError] = useState<string | null>(null);
   const annotationIdByFieldIdRef = useRef<Map<string, string>>(new Map());
+  // The page sizes from the last document load (needed to place boxes) and the visible box of the selected field.
+  const pageDataRef = useRef<unknown>(null);
+  const selectedOutlineIdRef = useRef<string | null>(null);
   const useAnnotations = Boolean(fields);
   const highlight = useMemo(() => buildHighlightDescriptor(selectedField), [selectedField]);
 
@@ -57,6 +97,8 @@ export function DocumentViewerPanel({
   useEffect(() => {
     loadedDocumentIdRef.current = null;
     annotationIdByFieldIdRef.current = new Map();
+    pageDataRef.current = null;
+    selectedOutlineIdRef.current = null;
     setViewerResourceLoaded(false);
     setDocumentLoadError(null);
   }, [documentId]);
@@ -84,30 +126,47 @@ export function DocumentViewerPanel({
     }
   }, []);
 
+  // The one visible box: the selected field's, in its review colour (red when it needs review). Replaces the previous one.
+  const showSelectedOutline = useCallback((fieldId: string | null | undefined) => {
+    const viewer = viewerRef.current;
+    if (!viewer?.annotation || !fields) return;
+    removeSelectedOutlines(viewer, selectedOutlineIdRef.current);
+    selectedOutlineIdRef.current = null;
+
+    const field = fieldId ? fields.find((f) => f.fieldId === fieldId) : undefined;
+    const loc = field?.locationMetadata;
+    if (!field || !loc || typeof viewer.annotation.addAnnotation !== 'function') return;
+    const bounds = toAnnotationBounds(loc, coordinateUnit, getPageSize(pageDataRef.current, loc.pageNumber));
+    if (!bounds || bounds.width <= 0 || bounds.height <= 0) return;
+    try {
+      viewer.annotation.addAnnotation('Rectangle', {
+        offset: { x: bounds.left, y: bounds.top },
+        pageNumber: loc.pageNumber,
+        width: bounds.width,
+        height: bounds.height,
+        strokeColor: getFieldAnnotationColor(field),
+        thickness: 2,
+        opacity: 1,
+        isLock: true,
+        allowedInteractions: [],
+        subject: `${field.fieldName} (selected)`,
+        customData: { selectedOutline: field.fieldId },
+      });
+      const added = viewer.annotationCollection?.[viewer.annotationCollection.length - 1];
+      selectedOutlineIdRef.current = added?.annotationId ?? null;
+    } catch {
+      // Drawing the box must never block document viewing.
+    }
+  }, [fields, coordinateUnit]);
+
   const handleDocumentLoad = useCallback((args: { pageData?: unknown }) => {
     const viewer = viewerRef.current;
     if (!viewer || !fields) return;
+    pageDataRef.current = args?.pageData ?? null;
+    selectedOutlineIdRef.current = null;
     const map = new Map<string, string>();
     try {
-      // Table boxes first (under the cells): one around the table, a thin band per row.
-      tableOutlines(fields).forEach((outline) => {
-        if (typeof viewer.annotation?.addAnnotation !== 'function') return;
-        const bounds = toAnnotationBounds(outline.loc, coordinateUnit, getPageSize(args?.pageData, outline.pageNumber));
-        if (!bounds || bounds.width <= 0 || bounds.height <= 0) return;
-        viewer.annotation.addAnnotation('Rectangle', {
-          offset: { x: bounds.left - 2, y: bounds.top - 2 },
-          pageNumber: outline.pageNumber,
-          width: bounds.width + 4,
-          height: bounds.height + 4,
-          strokeColor: getFieldAccentColor(outline.tablePath),
-          thickness: outline.rowIndex == null ? 2 : 1,
-          opacity: outline.rowIndex == null ? 1 : 0.5,
-          isLock: true,
-          allowedInteractions: [],
-          subject: outline.rowIndex == null ? `${outline.tablePath} table` : `${outline.tablePath} row ${outline.rowIndex}`,
-          customData: { tableOutline: outline.tablePath },
-        });
-      });
+      // Every field gets an invisible, selectable box (clicking it selects the field); only the selected field's box is shown.
       fields.forEach((field) => {
         const loc = field.locationMetadata;
         if (!loc || typeof viewer.annotation?.addAnnotation !== 'function') return;
@@ -120,6 +179,7 @@ export function DocumentViewerPanel({
           height: bounds.height,
           strokeColor: getFieldAnnotationColor(field),
           thickness: 1,
+          opacity: 0,
           isLock: true,
           allowedInteractions: ['Select'],
           subject: field.fieldName,
@@ -133,8 +193,11 @@ export function DocumentViewerPanel({
     }
     annotationIdByFieldIdRef.current = map;
     loadedDocumentIdRef.current = documentId;
-    if (selectedField) selectFieldAnnotation(selectedField.fieldId, selectedField.pageNumber);
-  }, [documentId, fields, coordinateUnit, selectedField, selectFieldAnnotation]);
+    if (selectedField) {
+      showSelectedOutline(selectedField.fieldId);
+      selectFieldAnnotation(selectedField.fieldId, selectedField.pageNumber);
+    }
+  }, [documentId, fields, coordinateUnit, selectedField, selectFieldAnnotation, showSelectedOutline]);
 
   const handleAnnotationSelect = useCallback((args: { annotation?: { customData?: { fieldId?: string } }; annotationId?: string }) => {
     let fieldId = args.annotation?.customData?.fieldId;
@@ -148,10 +211,11 @@ export function DocumentViewerPanel({
   useEffect(() => {
     if (!useAnnotations || !selectedField || !viewerResourceLoaded || loadedDocumentIdRef.current !== documentId) return undefined;
     const { fieldId, pageNumber } = selectedField;
+    showSelectedOutline(fieldId);
     selectFieldAnnotation(fieldId, pageNumber);
     const timer = window.setTimeout(() => selectFieldAnnotation(fieldId, pageNumber), 250);
     return () => window.clearTimeout(timer);
-  }, [useAnnotations, selectedField, selectFieldAnnotation, viewerResourceLoaded, documentId]);
+  }, [useAnnotations, selectedField, selectFieldAnnotation, showSelectedOutline, viewerResourceLoaded, documentId]);
 
   useEffect(() => {
     if (!viewerResourceLoaded) {
