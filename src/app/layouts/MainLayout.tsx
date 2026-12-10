@@ -19,15 +19,6 @@ export function MainLayout() {
       <Navigation />
       <div className="col">
         <header className="top top--compact">
-          <label className="search" aria-label="Global search">
-            <svg className="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></svg>
-            <input
-              type="search"
-              placeholder="Search documents"
-              aria-label="Search documents"
-            />
-          </label>
-
           <div className="top__actions">
             <button type="button" className="ibtn top__theme-toggle" onClick={toggleTheme} aria-label="Toggle theme" title="Toggle theme">
               <svg className="i" viewBox="0 0 24 24" aria-hidden="true">

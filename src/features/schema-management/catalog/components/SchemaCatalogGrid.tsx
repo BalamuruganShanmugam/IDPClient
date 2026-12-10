@@ -35,10 +35,9 @@ function statusLabel(status: SchemaPackageDto['status']) {
 
 export function SchemaCatalogGrid({ mode = 'ready' }: { mode?: 'loading' | 'error' | 'ready' }) {
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [showArchived, setShowArchived] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
-  const response = useSchemaCatalogQuery({ search: '', source: 'All', status: 'All', page, pageSize, includeArchived: showArchived }, mode);
+  const response = useSchemaCatalogQuery({ search: '', source: 'All', status: 'All', page, pageSize, includeArchived: false }, mode);
   const [switchEpoch, setSwitchEpoch] = useState(0);
   const [rowDialog, setRowDialog] = useState<RowDialog>(null);
   const [createOpen, setCreateOpen] = useState(false);
@@ -227,10 +226,6 @@ export function SchemaCatalogGrid({ mode = 'ready' }: { mode?: 'loading' | 'erro
         onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
       />
 
-      <div className="bar" style={{ gap: 12, marginTop: 16 }}>
-        <SwitchComponent checked={showArchived} change={(args: { checked?: boolean }) => { setShowArchived(Boolean(args.checked)); setPage(1); }} htmlAttributes={{ 'aria-label': 'Show archived' }} />
-        <span>Show archived packages</span>
-      </div>
       <p className="note" style={{ marginTop: 16 }}>
         Disabled types are not offered in the classifier or in Review. Documents of a disabled type go to review as Unknown.
       </p>

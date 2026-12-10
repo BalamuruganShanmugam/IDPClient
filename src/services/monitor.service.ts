@@ -4,7 +4,7 @@ import { API_ENDPOINTS, buildApiUrl } from './apiRoutes';
 import { buildQuery } from './analytics.service';
 import { authorizationHeader, reportUnauthorized } from './httpBase';
 
-export const PIPELINE_STAGES = ['Ingest', 'Classify', 'Extract', 'Validate', 'Review', 'Export'] as const;
+export const PIPELINE_STAGES = ['Ingest', 'Extract', 'Classify', 'Validate', 'Review', 'Export'] as const;
 export type PipelineStageName = (typeof PIPELINE_STAGES)[number];
 
 export type PipelineStageCount = { stage: PipelineStageName; count: number };

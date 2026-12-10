@@ -5,8 +5,8 @@ export type PipelineStageKey = 'Queued' | 'Classification' | 'Extraction' | 'Rev
 /** `filter` is the Document Repository status filter that lists the same documents. */
 export const PIPELINE_STAGES: Array<{ key: PipelineStageKey; label: string; filter: string; tone?: 'danger' }> = [
   { key: 'Queued', label: 'Queued', filter: 'Processing' },
-  { key: 'Classification', label: 'Classification', filter: 'Processing' },
   { key: 'Extraction', label: 'Extraction', filter: 'Processing' },
+  { key: 'Classification', label: 'Classification', filter: 'Processing' },
   { key: 'ReviewRequired', label: 'Review Required', filter: 'ReviewRequired' },
   { key: 'InReview', label: 'In Review', filter: 'InReview' },
   { key: 'Completed', label: 'Completed', filter: 'Completed' },

@@ -43,7 +43,7 @@ export function useSources(range: AnalyticsRange) {
 }
 
 export function usePipeline(enabled = true) {
-  return useQuery({ queryKey: monitoringKeys.pipeline, queryFn: fetchPipeline, enabled, retry: false });
+  return useQuery({ queryKey: monitoringKeys.pipeline, queryFn: fetchPipeline, enabled, refetchInterval: MONITOR_REFRESH_MS, retry: false });
 }
 
 export function useMonitorOverview() {
@@ -55,5 +55,5 @@ export function useErrorLog(filter: ErrorLogFilter) {
 }
 
 export function useTransactions(filter: TransactionFilter) {
-  return useQuery({ queryKey: ['monitoring', 'transactions', filter] as const, queryFn: () => fetchTransactions(filter), placeholderData: keepPreviousData, retry: false });
+  return useQuery({ queryKey: ['monitoring', 'transactions', filter] as const, queryFn: () => fetchTransactions(filter), refetchInterval: 5_000, placeholderData: keepPreviousData, retry: false });
 }
