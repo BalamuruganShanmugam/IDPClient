@@ -135,8 +135,9 @@ describe('SchemaCatalogGrid', () => {
     expect(await screen.findByRole('button', { name: 'Download Package' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[0]);
-    expect(screen.getByRole('button', { name: 'Confirm Delete' })).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Replaced by v2' } });
+    // No reason is asked for: the dialog confirms straight away.
+    expect(screen.queryByLabelText('Reason')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Confirm Delete' })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Delete' }));
     await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(4));
     await waitFor(() => expect(screen.getByTestId('toast')).toHaveTextContent('Schema package was removed successfully.'));
@@ -230,7 +231,6 @@ describe('SchemaCatalogGrid', () => {
     const rows = screen.getAllByRole('row');
     const purchase = rows.find((r) => r.textContent?.includes('Purchase'))!;
     fireEvent.click(within(purchase).getByRole('button', { name: 'Delete' }));
-    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'cleanup' } });
     server.failNext('DELETE', /\/purchase-orders$/, 409, 'The package changed. Reload and try again.');
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Delete' }));
     await waitFor(() => expect(screen.getByTestId('toast')).toHaveTextContent('Unable to delete schema. The package changed. Reload and try again.'));
@@ -262,16 +262,14 @@ describe('SchemaCatalogGrid', () => {
     fireEvent.click(screen.getByLabelText('Enable Invoice Processing'));
     await waitFor(() => expect(server.callsTo('POST', /\/invoice-processing\/disable$/)).toHaveLength(1));
     fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[0]);
-    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Replaced by v2' } });
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Delete' }));
     await waitFor(() => expect(server.callsTo('DELETE', /\/purchase-orders$/)).toHaveLength(1));
-    expect(server.callsTo('DELETE', /\/purchase-orders$/)[0].query.get('reason')).toBe('Replaced by v2');
+    expect(server.callsTo('DELETE', /\/purchase-orders$/)[0].query.get('reason')).toBeNull();
   });
 
   it('hides deleted packages by default and lists them when Show archived is enabled', async () => {
     await renderReady();
     fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[0]);
-    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Retired' } });
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Delete' }));
     await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(4));
     expect(server.callsTo('GET', /schema-packages$/).at(-1)?.query.get('includeArchived')).toBeNull();
@@ -299,7 +297,6 @@ describe('SchemaCatalogGrid', () => {
 
     server.failNext('DELETE', /\/purchase-orders$/, 500, 'boom');
     fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[0]);
-    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'x' } });
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Delete' }));
     await waitFor(() => expect(screen.getByTestId('toast')).toHaveTextContent('Unable to delete schema.'));
     expect(screen.getByTestId('toast')).not.toHaveTextContent('boom');

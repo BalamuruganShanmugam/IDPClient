@@ -46,7 +46,6 @@ export function SchemaCatalogGrid({ mode = 'ready' }: { mode?: 'loading' | 'erro
   const toast = useRef<SchemaToastHandle>(null);
   const gridRef = useRef<GridComponent | null>(null);
   const [, redrawCell] = useState(0);
-  const [archiveReason, setArchiveReason] = useState('');
   // Documents still on a schema are shown before it is deactivated or deleted; they finish with its current definition.
   const [disableDialog, setDisableDialog] = useState<{ row: SchemaPackageDto; usage: PackageUsage } | null>(null);
   const [deleteUsage, setDeleteUsage] = useState<PackageUsage | null>(null);
@@ -123,14 +122,12 @@ export function SchemaCatalogGrid({ mode = 'ready' }: { mode?: 'loading' | 'erro
   }
 
   async function confirmDelete(row: SchemaPackageDto) {
-    const reason = archiveReason.trim();
-    if (!reason || deleting) return;
+    if (deleting) return;
     setDeleting(true);
     try {
-      await archiveSchemaPackage(row.packageId, reason);
+      await archiveSchemaPackage(row.packageId);
       toast.current?.show('Success', 'Schema Deleted', 'Schema package was removed successfully.');
       setRowDialog(null);
-      setArchiveReason('');
       await response.refetch();
     } catch (error) {
       // Only validation and conflict reasons are shown; server failures keep the generic message.
@@ -236,16 +233,14 @@ export function SchemaCatalogGrid({ mode = 'ready' }: { mode?: 'loading' | 'erro
       {rowDialog?.kind === 'duplicate' && <DuplicatePackageDialog open packageItem={rowDialog.row} onClose={() => setRowDialog(null)} onOpenPackage={(route) => { setRowDialog(null); void response.refetch(); go(route); }} />}
       {rowDialog?.kind === 'export' && <PackageExportDialog packageItem={rowDialog.row} onClose={() => setRowDialog(null)} onDownloaded={() => toast.current?.show('Success', 'Export Ready', 'Package download started.')} onFailed={() => toast.current?.show('Error', 'Operation Failed', 'Package export failed.')} />}
       {rowDialog?.kind === 'delete' && (
-        <ModalShell label="Delete Package Dialog" width="460px" role="alertdialog" onClose={() => { if (!deleting) { setRowDialog(null); setArchiveReason(''); } }}>
+        <ModalShell label="Delete Package Dialog" width="460px" role="alertdialog" onClose={() => { if (!deleting) setRowDialog(null); }}>
           <h2>Delete Schema</h2>
           <p>Are you sure you want to delete "{getSchemaDisplayName(rowDialog.row)}"?</p>
           <p className="note">This removes the package from the catalog. Package Type: {getSourceLabel(rowDialog.row.source)}</p>
           {hasUsage(deleteUsage) && <PackageUsageNotice usage={deleteUsage} action="delete" />}
-          <label htmlFor="archive-reason" style={{ display: 'block', marginBottom: 6, fontWeight: 500 }}>Reason</label>
-          <input id="archive-reason" aria-label="Reason" style={{ width: '100%' }} value={archiveReason} onChange={(event) => setArchiveReason(event.target.value)} />
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 16 }}>
-            <button type="button" disabled={deleting} onClick={() => { setRowDialog(null); setArchiveReason(''); }}>Cancel</button>
-            <button type="button" className="e-btn e-danger" disabled={!archiveReason.trim() || deleting} onClick={() => { void confirmDelete(rowDialog.row); }}>{deleting ? 'Deleting…' : 'Confirm Delete'}</button>
+            <button type="button" disabled={deleting} onClick={() => setRowDialog(null)}>Cancel</button>
+            <button type="button" className="e-btn e-danger" disabled={deleting} onClick={() => { void confirmDelete(rowDialog.row); }}>{deleting ? 'Deleting…' : 'Confirm Delete'}</button>
           </div>
         </ModalShell>
       )}

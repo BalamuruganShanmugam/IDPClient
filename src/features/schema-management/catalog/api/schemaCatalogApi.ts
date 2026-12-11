@@ -33,8 +33,10 @@ export function setSchemaPackageEnabled(packageId: string, enabled: boolean): Pr
 }
 
 // The server never removes a package. DELETE archives it and records who, when and why.
-export function archiveSchemaPackage(packageId: string, reason: string): Promise<{ packageId: string; status: SchemaPackageStatus }> {
-  return schemaRequest(schemaPackageEndpoints.detail(packageId), { method: 'DELETE', query: { reason } });
+/** Deletes (archives) a package. The delete dialog asks for no reason; the server keeps it optional for other callers. */
+export function archiveSchemaPackage(packageId: string, reason?: string): Promise<{ packageId: string; status: SchemaPackageStatus }> {
+  const trimmed = reason?.trim();
+  return schemaRequest(schemaPackageEndpoints.detail(packageId), { method: 'DELETE', ...(trimmed ? { query: { reason: trimmed } } : {}) });
 }
 
 export function restoreSchemaPackage(packageId: string): Promise<{ packageId: string; status: SchemaPackageStatus }> {
