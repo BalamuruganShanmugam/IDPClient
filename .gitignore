@@ -226,6 +226,8 @@ public/
 src/**/*.js
 spec/**/*.js
 src/**/*.d.ts
+# Vite's import.meta.env types: hand-written and needed by tsc on every machine, so it is committed.
+!src/vite-env.d.ts
 .vscode/
 cireports/
 

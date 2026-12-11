@@ -114,8 +114,9 @@ export function SftpSourceDialog({ open, source, onClose }: { open: boolean; sou
     const testedSignature = signature;
     try {
       const result = await testSftpSource(draft, source?.id);
-      if (result.succeeded && result.presentedHostKey?.fingerprint && !draft.hostKeyFingerprint) {
-        const fingerprint = result.presentedHostKey.fingerprint;
+      // The server sends the key it was shown as `hostKey` (SftpTestResultDto); a first successful test fills in the fingerprint to trust.
+      if (result.succeeded && result.hostKey?.fingerprint && !draft.hostKeyFingerprint) {
+        const fingerprint = result.hostKey.fingerprint;
         const nextDraft = { ...draft, hostKeyFingerprint: fingerprint };
         setDraft(nextDraft);
         setPassedSignature(connectionSignature(nextDraft));

@@ -202,12 +202,13 @@ describe('SFTP sources page (S-009F)', () => {
     expect(start).toBeDisabled();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Test connection' }));
     expect(await within(dialog).findByText('Connection test passed.')).toBeInTheDocument();
-    expect(within(dialog).getByText(/Host key: Not verified/)).toBeInTheDocument();
+    // A first passing test trusts the key the server presented (`hostKey` in the test result): it is filled in and saved.
+    expect(within(dialog).getByText((text) => text.includes(`Host key: Verified (${FP})`))).toBeInTheDocument();
     expect(start).toBeEnabled();
     await userEvent.click(start);
     await screen.findByRole('table', { name: 'SFTP sources' });
     expect(calls.find((c) => c.path === 'create')?.body).toMatchObject({
-      name: 'Supplier feed', host: 'sftp.supplier.example', port: 22, username: 'feed', authMethod: 'Password', password: 'pw-123', hostKeyFingerprint: null,
+      name: 'Supplier feed', host: 'sftp.supplier.example', port: 22, username: 'feed', authMethod: 'Password', password: 'pw-123', hostKeyFingerprint: FP,
       sourceFolder: '/incoming', afterImport: 'Move', processedFolder: '/processed', failedFolder: '/failed', pollIntervalMinutes: 5, enabled: true,
     });
   });
