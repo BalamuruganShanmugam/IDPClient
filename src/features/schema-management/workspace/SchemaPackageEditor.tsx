@@ -267,6 +267,7 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
       // A table or group has no aliases or threshold of its own (its columns do).
       keywords: container ? [] : newField.keywords,
       ...(!container && typeof newField.confidenceThreshold === 'number' ? { confidenceThreshold: newField.confidenceThreshold } : {}),
+      ...(!container && newField.sensitive ? { sensitive: true } : {}),
       ...(container ? { children: childFieldsFromForm(newField.children) } : {}),
     });
     if (siblings.some((field) => String(field.displayName ?? '').trim().toLowerCase() === displayName.toLowerCase())) {
@@ -486,6 +487,19 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
                 change={(args: { checked?: boolean }) => updateField(path, { required: Boolean(args.checked) })}
               />
             </td>
+            <td className="e-rowcell" style={{ textAlign: 'center' }}>
+              {/* Masked before text is sent to AI when masking is on. A table or group is marked through its columns. */}
+              {container
+                ? <span className="note" title={`Mark each ${childNoun} of ${label} instead.`} aria-label={`No Sensitive flag for ${label}`}>—</span>
+                : (
+                  <CheckBoxComponent
+                    checked={field.sensitive === true}
+                    disabled={false}
+                    aria-label={`${label} sensitive`}
+                    change={(args: { checked?: boolean }) => updateField(path, { sensitive: args.checked ? true : undefined })}
+                  />
+                )}
+            </td>
             <td className="e-rowcell">
               <input
                 type="number"
@@ -609,7 +623,7 @@ export function SchemaPackageEditor({ packageId, onClose }: { packageId: string;
                 <table role="grid" className="schema-editor__grid e-grid" style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <thead>
                     <tr>
-                      {['Field Name', 'Display Name', 'Field Type', 'Required', 'Confidence %', 'Field Aliases', 'Actions'].map((header) => (
+                      {['Field Name', 'Display Name', 'Field Type', 'Required', 'Sensitive', 'Confidence %', 'Field Aliases', 'Actions'].map((header) => (
                         <th key={header} scope="col" style={{ textAlign: 'left', padding: '8px 16px', borderBottom: '1px solid #e5e7eb' }}>{header}</th>
                       ))}
                     </tr>

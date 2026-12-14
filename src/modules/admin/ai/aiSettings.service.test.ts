@@ -16,7 +16,8 @@ const provider = (id: string, patch: Partial<AiProviderOption> = {}): AiProvider
   requiresDeployment: id === 'AzureOpenAI', requiresApiKey: id !== 'Custom', recommendedModel: '', available: id !== 'AzureOpenAI', ...patch,
 });
 const draft = (patch: Partial<AiDraft> = {}): AiDraft => ({
-  enabled: true, provider: 'OpenRouter', baseUrl: 'https://openrouter.example/v1', deploymentName: '', model: 'vendor/model', apiKey: '', clearApiKey: false, ...patch,
+  enabled: true, provider: 'OpenRouter', baseUrl: 'https://openrouter.example/v1', deploymentName: '', model: 'vendor/model', apiKey: '', clearApiKey: false,
+  masking: 'Off', maskingCategories: [], keepLastFourDigits: false, ...patch,
 });
 
 describe('AI settings rules', () => {
@@ -55,6 +56,13 @@ describe('AI settings rules', () => {
     for (const bad of ['env:lower', 'ENV:UPPER', 'env:']) {
       expect(validateDraft(draft({ apiKey: bad }), provider('OpenRouter'), false, true).apiKey).toBe(AI_MESSAGES.invalidKeyReference);
     }
+  });
+
+  it('selected masking needs a kind; masking never changes the connection signature', () => {
+    expect(validateDraft(draft({ masking: 'Selected' }), provider('OpenRouter'), true, false)).toEqual({ maskingCategories: AI_MESSAGES.chooseMaskingCategory });
+    expect(validateDraft(draft({ masking: 'Selected', maskingCategories: ['Pan'] }), provider('OpenRouter'), true, false)).toEqual({});
+    expect(connectionSignature(draft({ masking: 'All', keepLastFourDigits: true }), provider('OpenRouter'))).toBe(connectionSignature(draft(), provider('OpenRouter')));
+    expect(toInput(draft({ masking: 'All', maskingCategories: ['Pan'] })).maskingCategories).toEqual([]);
   });
 
   it('switching provider fills its server URL and clears the old values', () => {

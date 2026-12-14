@@ -71,7 +71,7 @@ describe('SchemaPackageEditor', () => {
     // Export mapping, tests and README are not edited in Administration; destinations carry their own field mapping.
     for (const name of ['mappings/destination.json', 'README.md', /^tests\//]) expect(files.queryByRole('button', { name })).toBeNull();
     expect(screen.getByRole('region', { name: 'Schema editor' }).textContent).not.toMatch(/manifest\.json|validation\.json|mapping\.json|packages\//);
-    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Field Name', 'Display Name', 'Field Type', 'Required', 'Confidence %', 'Field Aliases', 'Actions']);
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Field Name', 'Display Name', 'Field Type', 'Required', 'Sensitive', 'Confidence %', 'Field Aliases', 'Actions']);
   });
 
   it('resets a built-in schema after confirmation and keeps Reset off for custom schemas', async () => {
@@ -333,6 +333,29 @@ describe('SchemaPackageEditor', () => {
     });
   });
 
+  it('saves the Sensitive flag only on fields marked Sensitive', async () => {
+    await open();
+    expect(screen.getByLabelText('invoiceNumber sensitive')).not.toBeChecked();
+    fireEvent.click(screen.getByLabelText('invoiceNumber sensitive'));
+    fireEvent.click(screen.getByRole('button', { name: 'Add Field' }));
+    fireEvent.change(screen.getByLabelText('Field Name'), { target: { value: 'accountNumber' } });
+    fireEvent.click(screen.getByLabelText('Sensitive'));
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(server.callsTo('PUT', /\/invoice-processing\/schema$/)).toHaveLength(1));
+    const saved = server.callsTo('PUT', /\/schema$/)[0].body as { fields: Array<{ name: string; sensitive?: boolean }> };
+    expect(saved.fields.filter((f) => f.sensitive === true).map((f) => f.name)).toEqual(['invoiceNumber', 'accountNumber']);
+    // Unmarked fields carry no flag at all, so nothing else shows as changed.
+    expect(saved.fields.filter((f) => 'sensitive' in f).map((f) => f.name)).toEqual(['invoiceNumber', 'accountNumber']);
+  });
+
+  it('offers no Sensitive flag for a table; its columns are marked instead', async () => {
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Add Field' }));
+    fireEvent.change(screen.getByLabelText('Field Type'), { target: { value: 'table' } });
+    expect(screen.queryByLabelText('Sensitive')).toBeNull();
+  });
+
   it('saves a per-field confidence threshold (50–100%)', async () => {
     await open();
     fireEvent.change(screen.getByLabelText('invoiceNumber confidence threshold'), { target: { value: '80' } });
@@ -363,6 +386,16 @@ describe('SchemaPackageEditor', () => {
       await screen.findByRole('region', { name: 'Minimum Match Score' });
       return onClose;
     }
+
+    it('saves Never send documents of this type to AI, off by default', async () => {
+      await openClassifier();
+      const box = screen.getByRole('checkbox', { name: 'Never send documents of this type to AI' });
+      expect(box).not.toBeChecked();
+      fireEvent.click(box);
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+      await waitFor(() => expect(server.callsTo('PUT', /\/invoice-processing\/classifier$/)).toHaveLength(1));
+      expect(server.callsTo('PUT', /\/classifier$/)[0].body).toMatchObject({ neverSendToAi: true });
+    });
 
     it('defaults to the required schema fields and 70% minimum score', async () => {
       await openClassifier();

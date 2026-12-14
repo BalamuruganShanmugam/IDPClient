@@ -49,6 +49,8 @@ export const EMPTY_FIELD_FORM: {
   required: boolean;
   keywords: string[];
   confidenceThreshold?: number;
+  /** Personal or bank data: masked before text is sent to AI when masking is on. */
+  sensitive: boolean;
   children: ChildFormRow[];
   childrenEdited: boolean;
 } = {
@@ -58,6 +60,7 @@ export const EMPTY_FIELD_FORM: {
   required: false,
   keywords: [],
   confidenceThreshold: undefined,
+  sensitive: false,
   children: [],
   childrenEdited: false,
 };
@@ -111,6 +114,9 @@ export function normalizeField(field: SchemaFieldRecord): SchemaFieldRecord {
   // the field's threshold, and so what goes to review, although the user did not touch it.
   if (typeof field.confidenceThreshold === 'number') normalized.confidenceThreshold = field.confidenceThreshold;
   else delete normalized.confidenceThreshold;
+  // Saved only when true, like the server, so a schema that never used it stays the same.
+  if (field.sensitive === true && !isContainerType(normalizedType)) normalized.sensitive = true;
+  else delete normalized.sensitive;
   const existingDisplayName = typeof field.displayName === 'string' ? field.displayName.trim() : '';
   if (!existingDisplayName && typeof field.name === 'string' && field.name.trim()) normalized.displayName = generateDisplayName(field.name);
   if (isContainerType(normalizedType)) {

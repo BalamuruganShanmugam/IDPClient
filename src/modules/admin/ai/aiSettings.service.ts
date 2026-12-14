@@ -29,6 +29,28 @@ export type AiSettings = {
   apiKeyReference: string | null;
   lastTest: AiTestStatus | null;
   providers: AiProviderOption[];
+  /** Off, All or Selected. */
+  masking: AiMaskingMode;
+  maskingCategories: string[];
+  keepLastFourDigits: boolean;
+  availableMaskingCategories: string[];
+};
+
+export type AiMaskingMode = 'Off' | 'All' | 'Selected';
+
+/** Labels for the server's masking categories (AiMaskingCategories); an unknown one shows its own name. */
+export const MASKING_LABELS: Record<string, string> = {
+  CardNumber: 'Card numbers',
+  Iban: 'IBAN',
+  AccountNumber: 'Bank account numbers',
+  Ifsc: 'IFSC codes',
+  SwiftBic: 'SWIFT/BIC codes',
+  Aadhaar: 'Aadhaar numbers',
+  Pan: 'PAN',
+  Ssn: 'SSN',
+  Email: 'Email addresses',
+  Phone: 'Phone numbers',
+  SensitiveFields: 'Values of fields marked Sensitive',
 };
 
 /** Body of save and test. apiKey: null keeps the saved key; `env:NAME` points at an Environment Variable; other text is the key. */
@@ -40,6 +62,9 @@ export type AiSettingsInput = {
   model: string;
   apiKey: string | null;
   clearApiKey: boolean;
+  masking: AiMaskingMode;
+  maskingCategories: string[];
+  keepLastFourDigits: boolean;
 };
 
 export type AiTestResult = { success: boolean; message: string };
@@ -81,6 +106,7 @@ export const AI_MESSAGES = {
   enterApiKey: 'Enter an API key.',
   invalidKeyReference: 'Use env:NAME, where NAME is upper-case letters, digits and underscores.',
   testBeforeTurningOn: 'Test the connection before turning AI on.',
+  chooseMaskingCategory: 'Choose at least one kind of value to mask.',
 } as const;
 
 /** What the form edits. apiKey is only what the admin typed now (empty = keep the saved key). */
@@ -92,9 +118,12 @@ export type AiDraft = {
   model: string;
   apiKey: string;
   clearApiKey: boolean;
+  masking: AiMaskingMode;
+  maskingCategories: string[];
+  keepLastFourDigits: boolean;
 };
 
-export type AiField = 'enabled' | 'provider' | 'baseUrl' | 'deploymentName' | 'model' | 'apiKey';
+export type AiField = 'enabled' | 'provider' | 'baseUrl' | 'deploymentName' | 'model' | 'apiKey' | 'masking' | 'maskingCategories';
 
 export function draftFromSettings(settings: AiSettings): AiDraft {
   return {
@@ -105,6 +134,9 @@ export function draftFromSettings(settings: AiSettings): AiDraft {
     model: settings.model,
     apiKey: '',
     clearApiKey: false,
+    masking: settings.masking ?? 'Off',
+    maskingCategories: settings.maskingCategories ?? [],
+    keepLastFourDigits: settings.keepLastFourDigits ?? false,
   };
 }
 
@@ -133,6 +165,9 @@ export function toInput(draft: AiDraft): AiSettingsInput {
     model: draft.model.trim(),
     apiKey: draft.clearApiKey || key === '' ? null : key,
     clearApiKey: draft.clearApiKey,
+    masking: draft.masking,
+    maskingCategories: draft.masking === 'Selected' ? draft.maskingCategories : [],
+    keepLastFourDigits: draft.keepLastFourDigits,
   };
 }
 
@@ -192,6 +227,8 @@ export function validateDraft(draft: AiDraft, option: AiProviderOption | undefin
   } else if (option?.requiresApiKey && complete && key === '' && (!hasSavedKey || draft.clearApiKey)) {
     errors.apiKey = AI_MESSAGES.enterApiKey;
   }
+
+  if (draft.masking === 'Selected' && draft.maskingCategories.length === 0) errors.maskingCategories = AI_MESSAGES.chooseMaskingCategory;
 
   return errors;
 }

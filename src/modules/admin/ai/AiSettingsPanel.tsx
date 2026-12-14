@@ -4,6 +4,7 @@ import { ApiError, errorText } from '@/services/apiClient';
 import { formatWhen } from '../users/UsersPanel';
 import {
   AI_MESSAGES,
+  MASKING_LABELS,
   aiKeys,
   connectionSignature,
   draftFromSettings,
@@ -19,6 +20,7 @@ import {
   withProvider,
   type AiDraft,
   type AiField,
+  type AiMaskingMode,
   type AiSettings,
   type AiSettingsInput,
   type AiTestResult,
@@ -26,7 +28,13 @@ import {
 
 type Errors = Partial<Record<AiField | 'general', string>>;
 
-const FIELDS: AiField[] = ['enabled', 'provider', 'baseUrl', 'deploymentName', 'model', 'apiKey'];
+const FIELDS: AiField[] = ['enabled', 'provider', 'baseUrl', 'deploymentName', 'model', 'apiKey', 'masking', 'maskingCategories'];
+
+const MASKING_MODES: Array<{ value: AiMaskingMode; label: string }> = [
+  { value: 'Off', label: 'Off' },
+  { value: 'All', label: 'Mask every kind' },
+  { value: 'Selected', label: 'Mask selected kinds' },
+];
 
 /** Field messages from a 400 answer; anything without a known field becomes the general message. */
 function serverErrors(error: unknown, fallback: string): Errors {
@@ -130,7 +138,8 @@ export function AiSettingsPanel() {
   const busy = testMutation.isPending || saveMutation.isPending;
 
   const runTest = () => {
-    const found = validateDraft(draft, option, saved.hasApiKey, true);
+    // Masking does not change the connection, so it is not checked here.
+    const { masking: _m, maskingCategories: _c, ...found } = validateDraft(draft, option, saved.hasApiKey, true);
     if (Object.keys(found).length > 0) { setErrors(found); return; }
     testMutation.mutate({ input: toInput(draft), signature });
   };
@@ -230,6 +239,47 @@ export function AiSettingsPanel() {
               ) : null}
             </Field>
           </div>
+
+          <fieldset className="card" style={{ padding: 12, marginTop: 16 }} aria-describedby="ai-masking-help">
+            <legend style={{ fontWeight: 600 }}>Masking</legend>
+            <p id="ai-masking-help" className="note" style={{ marginTop: 0 }}>
+              Sensitive values are replaced by placeholders before any text is sent to AI, and put back here. The real values never leave the server.
+            </p>
+            <div role="radiogroup" aria-label="Masking">
+              {MASKING_MODES.map((mode) => (
+                <label key={mode.value} className="tog" style={{ marginRight: 16 }}>
+                  <input type="radio" name="ai-masking" value={mode.value} checked={draft.masking === mode.value} onChange={() => update({ masking: mode.value })} />
+                  {' '}{mode.label}
+                </label>
+              ))}
+            </div>
+            {draft.masking === 'Selected' ? (
+              <div role="group" aria-label="Kinds of values to mask" style={{ marginTop: 8 }}>
+                {(saved.availableMaskingCategories ?? Object.keys(MASKING_LABELS)).map((category) => (
+                  <label key={category} className="tog" style={{ display: 'block' }}>
+                    <input
+                      type="checkbox"
+                      checked={draft.maskingCategories.includes(category)}
+                      onChange={(e) => update({
+                        maskingCategories: e.target.checked
+                          ? [...draft.maskingCategories, category]
+                          : draft.maskingCategories.filter((c) => c !== category),
+                      })}
+                    />
+                    {' '}{MASKING_LABELS[category] ?? category}
+                  </label>
+                ))}
+              </div>
+            ) : null}
+            {draft.masking !== 'Off' ? (
+              <label className="tog" style={{ display: 'block', marginTop: 8 }}>
+                <input type="checkbox" checked={draft.keepLastFourDigits} onChange={(e) => update({ keepLastFourDigits: e.target.checked })} />
+                {' '}Show the last four digits of masked numbers to AI
+              </label>
+            ) : null}
+            {errors.maskingCategories ? <span className="error-text" style={{ display: 'block' }}>{errors.maskingCategories}</span> : null}
+            {errors.masking ? <span className="error-text" style={{ display: 'block' }}>{errors.masking}</span> : null}
+          </fieldset>
 
           <div aria-live="polite" style={{ marginTop: 12 }}>
             {test ? (

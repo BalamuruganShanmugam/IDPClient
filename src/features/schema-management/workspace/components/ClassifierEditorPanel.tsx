@@ -28,6 +28,11 @@ export function readMinimumMatchScore(content: unknown): number {
   return typeof value === 'number' ? value : DEFAULT_MIN_SCORE;
 }
 
+/** "Never send to AI": documents of this type are never sent to AI, for extraction or classification. Off unless saved as true. */
+export function readNeverSendToAi(content: unknown): boolean {
+  return (content as ClassifierContent | null)?.neverSendToAi === true;
+}
+
 export function readAutoAssign(content: unknown): boolean {
   const value = (content as ClassifierContent | null)?.autoAssignSchema;
   return typeof value === 'boolean' ? value : true;
@@ -111,6 +116,16 @@ export function ClassifierEditorPanel({ content, schemaFields, editable, onChang
           onChange={(event) => update({ minimumMatchScore: Number(event.target.value) })} style={{ width: 320, maxWidth: '100%' }} />
         <strong style={{ marginLeft: 12 }}>{score}%</strong>
         <p className="note">A document must achieve at least this score before the schema can be automatically selected.</p>
+      </section>
+
+      <section aria-label="AI" style={sectionStyle}>
+        <h3>AI</h3>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <input type="checkbox" checked={readNeverSendToAi(content)} disabled={!editable}
+            onChange={(event) => update({ neverSendToAi: event.target.checked })} />
+          <span>Never send documents of this type to AI</span>
+        </label>
+        <p className="note">When AI is on, it is not used to extract fields of this type, and this type is left out of AI classification.</p>
       </section>
       {summary.length > 0 && <ul aria-label="Classifier validation summary" className="note" style={{ color: '#b91c1c' }}>{summary.map((m) => <li key={m}>{m}</li>)}</ul>}
     </div>

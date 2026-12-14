@@ -56,8 +56,9 @@ export function AddFieldDialog({ newField, setNewField, typeOverridden, setTypeO
   function withType(current: FieldFormState, type: string): FieldFormState {
     const next = { ...current, type };
     if (!isContainerType(type)) return { ...next, children: [], childrenEdited: false };
-    // A table or group has no aliases or threshold of its own.
+    // A table or group has no aliases, threshold or Sensitive flag of its own.
     next.keywords = [];
+    next.sensitive = false;
     next.confidenceThreshold = undefined;
     if (!current.childrenEdited || current.children.length === 0) next.children = defaultChildrenFor(type, current.name);
     return next;
@@ -125,6 +126,17 @@ export function AddFieldDialog({ newField, setNewField, typeOverridden, setTypeO
             />
             <span>Required</span>
           </label>
+          {!container && (
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8 }} title="Personal or bank data. Masked before text is sent to AI when masking is on.">
+              <input
+                type="checkbox"
+                aria-label="Sensitive"
+                checked={newField.sensitive}
+                onChange={(event) => setNewField((current) => ({ ...current, sensitive: event.target.checked }))}
+              />
+              <span>Sensitive</span>
+            </label>
+          )}
         </div>
         {!container && (
           <>
