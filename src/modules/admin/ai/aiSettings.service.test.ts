@@ -58,6 +58,13 @@ describe('AI settings rules', () => {
     }
   });
 
+  it('Azure needs a deployment but not a model name', () => {
+    const azure = provider('AzureOpenAI', { available: true });
+    const d = draft({ provider: 'AzureOpenAI', baseUrl: 'https://contoso.openai.azure.com', model: '', apiKey: 'k' });
+    expect(validateDraft(d, azure, false, true)).toEqual({ deploymentName: AI_MESSAGES.enterDeployment });
+    expect(validateDraft({ ...d, deploymentName: 'gpt-dep' }, azure, false, true)).toEqual({});
+  });
+
   it('selected masking needs a kind; masking never changes the connection signature', () => {
     expect(validateDraft(draft({ masking: 'Selected' }), provider('OpenRouter'), true, false)).toEqual({ maskingCategories: AI_MESSAGES.chooseMaskingCategory });
     expect(validateDraft(draft({ masking: 'Selected', maskingCategories: ['Pan'] }), provider('OpenRouter'), true, false)).toEqual({});

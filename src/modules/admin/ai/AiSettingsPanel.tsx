@@ -222,9 +222,10 @@ export function AiSettingsPanel() {
               </Field>
             ) : null}
 
-            <Field id="ai-model" label="Model" error={errors.model}>
+            <Field id="ai-model" label={option?.requiresDeployment ? 'Model (optional)' : 'Model'} error={errors.model}>
               <input id="ai-model" value={draft.model} onChange={(e) => update({ model: e.target.value })} maxLength={100}
-                placeholder={option?.recommendedModel || 'Model name, for example vendor/model'} aria-invalid={Boolean(errors.model)} />
+                placeholder={option?.requiresDeployment ? 'Shown in usage; the deployment name is used if empty' : option?.recommendedModel || 'Model name, for example vendor/model'}
+                aria-invalid={Boolean(errors.model)} />
             </Field>
 
             <Field id="ai-key" label={`API key${option && !option.requiresApiKey ? ' (optional)' : ''}`} error={errors.apiKey}>

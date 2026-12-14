@@ -205,7 +205,8 @@ export function validateDraft(draft: AiDraft, option: AiProviderOption | undefin
 
   const model = draft.model.trim();
   if (model === '') {
-    if (complete) errors.model = AI_MESSAGES.enterModel;
+    // Azure: the deployment decides the model, so the model name is optional.
+    if (complete && !option?.requiresDeployment) errors.model = AI_MESSAGES.enterModel;
   } else if (model.length > 100 || /\s/.test(model)) {
     errors.model = AI_MESSAGES.invalidModel;
   }
