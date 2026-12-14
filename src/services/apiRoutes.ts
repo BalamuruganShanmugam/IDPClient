@@ -136,6 +136,11 @@ export const API_ENDPOINTS = {
     userSchemaOptions: `${API_VERSION_PREFIX}/admin/users/schema-options`,
     auditLogs: `${API_VERSION_PREFIX}/admin/audit-logs`,
   },
+  ai: {
+    settings: `${API_VERSION_PREFIX}/ai/settings`,
+    test: `${API_VERSION_PREFIX}/ai/settings/test`,
+    usage: `${API_VERSION_PREFIX}/ai/usage`,
+  },
 } as const;
 
 /** True when data comes from the Bold IDP server (the normal case); false only in explicit mock mode. */

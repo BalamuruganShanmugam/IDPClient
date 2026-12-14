@@ -3,14 +3,14 @@ import { canAccess, highestRole, roleLabel, rolesOf, type AccessUser, type AppSe
 
 // Mirrors the server RolePermissionMap.
 const PERMS: Record<string, string[]> = {
-  TenantAdmin: ['Admin.Audit.Read', 'Admin.Users.Manage', 'Analytics.Read', 'Documents.Classify', 'Documents.Upload', 'Integrations.Manage', 'Integrations.Read', 'Review.Assign', 'Review.Audit.Read', 'Review.ForceUnlock', 'Review.Manage', 'Review.Read', 'Review.Work', 'Schema.Manage', 'Schema.Read'],
+  TenantAdmin: ['Admin.Ai.Manage', 'Admin.Audit.Read', 'Admin.Users.Manage', 'Analytics.Read', 'Documents.Classify', 'Documents.Upload', 'Integrations.Manage', 'Integrations.Read', 'Review.Assign', 'Review.Audit.Read', 'Review.ForceUnlock', 'Review.Manage', 'Review.Read', 'Review.Work', 'Schema.Manage', 'Schema.Read'],
   SchemaDesigner: ['Analytics.Read', 'Integrations.Manage', 'Integrations.Read', 'Schema.Manage', 'Schema.Read'],
   DocumentProcessor: ['Documents.Classify', 'Documents.Upload'],
   ManualReviewOperator: ['Review.Read', 'Review.Work'],
   ProcessingSupervisor: ['Analytics.Read', 'Documents.Classify', 'Review.Assign', 'Review.Audit.Read', 'Review.Read', 'Review.Work'],
 };
 const user = (...roles: string[]): AccessUser => ({ role: roles[0], roles, permissions: Array.from(new Set(roles.flatMap((r) => PERMS[r]))) });
-const sections: AppSection[] = ['documents', 'review', 'integrations', 'monitor', 'analytics', 'admin', 'adminUsers', 'adminAudit', 'adminSchemas', 'upload', 'classification', 'processing'];
+const sections: AppSection[] = ['documents', 'review', 'integrations', 'monitor', 'analytics', 'admin', 'adminUsers', 'adminAudit', 'adminAi', 'adminSchemas', 'upload', 'classification', 'processing'];
 const visible = (u: AccessUser) => sections.filter((s) => canAccess(u, s));
 
 describe('role access', () => {

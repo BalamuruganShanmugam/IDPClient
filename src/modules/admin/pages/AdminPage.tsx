@@ -5,9 +5,10 @@ import { SchemaCatalogPage } from '@/features/schema-management';
 import { UsersPanel } from '../users/UsersPanel';
 import { RolesPanel } from '../users/RolesPanel';
 import { AuditPanel } from '../users/AuditPanel';
+import { AiSettingsPanel } from '../ai/AiSettingsPanel';
 
-type Tab = 'Users' | 'Roles' | 'Audit' | 'Schemas';
-const TABS: Tab[] = ['Users', 'Roles', 'Audit', 'Schemas'];
+type Tab = 'Users' | 'Roles' | 'Audit' | 'AI' | 'Schemas';
+const TABS: Tab[] = ['Users', 'Roles', 'Audit', 'AI', 'Schemas'];
 
 export function AdminPage() {
   const user = useAppSelector((state) => state.auth.user);
@@ -16,6 +17,7 @@ export function AdminPage() {
     Users: canAccess(user, 'adminUsers'),
     Roles: canAccess(user, 'adminUsers'),
     Audit: canAccess(user, 'adminAudit'),
+    AI: canAccess(user, 'adminAi'),
     Schemas: canAccess(user, 'adminSchemas'),
   };
   const usable = TABS.filter((item) => allowed[item]);
@@ -27,7 +29,7 @@ export function AdminPage() {
       <div className="ph">
         <div>
           <h1>Admin</h1>
-          <p className="sub">People, access and schemas for this tenant.</p>
+          <p className="sub">People, access, AI and schemas for this tenant.</p>
         </div>
       </div>
 
@@ -43,6 +45,7 @@ export function AdminPage() {
       {tab === 'Users' ? <UsersPanel /> : null}
       {tab === 'Roles' ? <RolesPanel /> : null}
       {tab === 'Audit' ? <AuditPanel /> : null}
+      {tab === 'AI' ? <AiSettingsPanel /> : null}
       {tab === 'Schemas' ? <SchemaCatalogPage /> : null}
     </>
   );

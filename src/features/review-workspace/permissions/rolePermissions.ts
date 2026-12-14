@@ -16,7 +16,7 @@ const INTEGRATIONS = ['Integrations.Read', 'Integrations.Manage'];
 const DOCUMENTS = ['Documents.Upload', 'Documents.Classify'];
 
 /** Tenant Administrator: everything (mirrors the server RolePermissionMap). */
-const TENANT_ADMIN = [...MANAGER, ...SCHEMA, ...INTEGRATIONS, ...DOCUMENTS, 'Admin.Users.Manage', 'Admin.Audit.Read', 'Analytics.Read'];
+const TENANT_ADMIN = [...MANAGER, ...SCHEMA, ...INTEGRATIONS, ...DOCUMENTS, 'Admin.Users.Manage', 'Admin.Audit.Read', 'Admin.Ai.Manage', 'Analytics.Read'];
 
 /**
  * Mock-only mapping (offline demo users without a permissions list). The five server roles mirror the server

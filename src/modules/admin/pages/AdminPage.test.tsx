@@ -12,6 +12,7 @@ vi.mock('@/features/schema-management', () => ({
 }));
 vi.mock('../users/UsersPanel', () => ({ UsersPanel: () => <p>users panel</p>, formatWhen: (v: string) => v }));
 vi.mock('../users/AuditPanel', () => ({ AuditPanel: () => <p>audit panel</p> }));
+vi.mock('../ai/AiSettingsPanel', () => ({ AiSettingsPanel: () => <p>ai panel</p> }));
 
 function renderAdmin(roles: string[], permissions: string[]) {
   const store = configureStore({ reducer: { auth: authSlice } });
@@ -53,6 +54,13 @@ describe('AdminPage', () => {
   it('several roles add up: Schema Designer plus Tenant Administrator shows every tab', () => {
     renderAdmin(['SchemaDesigner', 'TenantAdmin'], ['Admin.Users.Manage', 'Admin.Audit.Read', 'Schema.Manage', 'Schema.Read']);
     expect(tabs()).toEqual(['Users', 'Roles', 'Audit', 'Schemas']);
+  });
+
+  it('Admin.Ai.Manage adds the AI tab after Audit', () => {
+    renderAdmin(['TenantAdmin'], ['Admin.Users.Manage', 'Admin.Audit.Read', 'Admin.Ai.Manage', 'Schema.Manage', 'Schema.Read']);
+    expect(tabs()).toEqual(['Users', 'Roles', 'Audit', 'AI', 'Schemas']);
+    fireEvent.click(screen.getByRole('tab', { name: 'AI' }));
+    expect(screen.getByText('ai panel')).toBeInTheDocument();
   });
 
   it('a user without administration access sees no tabs and a message', () => {

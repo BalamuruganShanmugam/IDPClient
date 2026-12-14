@@ -14,6 +14,7 @@ export type AppSection =
   | 'admin'
   | 'adminUsers'
   | 'adminAudit'
+  | 'adminAi'
   | 'adminSchemas'
   | 'upload'
   | 'classification'
@@ -81,10 +82,12 @@ export function canAccess(user: AccessUser | null | undefined, section: AppSecti
       return hasPermission(user, 'Admin.Users.Manage');
     case 'adminAudit':
       return hasPermission(user, 'Admin.Audit.Read');
+    case 'adminAi':
+      return hasPermission(user, 'Admin.Ai.Manage');
     case 'adminSchemas':
       return hasPermission(user, 'Schema.Read');
     case 'admin':
-      return canAccess(user, 'adminUsers') || canAccess(user, 'adminAudit') || canAccess(user, 'adminSchemas');
+      return canAccess(user, 'adminUsers') || canAccess(user, 'adminAudit') || canAccess(user, 'adminAi') || canAccess(user, 'adminSchemas');
     case 'upload':
     case 'processing':
       return hasPermission(user, 'Documents.Upload');
