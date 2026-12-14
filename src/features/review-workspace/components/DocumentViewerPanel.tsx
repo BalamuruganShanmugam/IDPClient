@@ -126,7 +126,7 @@ export function DocumentViewerPanel({
     }
   }, []);
 
-  // The one visible box: the selected field's, in its review colour (red when it needs review). Replaces the previous one.
+  // The selected field's box: thicker, drawn over its normal outline, in its review colour. Replaces the previous selected box.
   const showSelectedOutline = useCallback((fieldId: string | null | undefined) => {
     const viewer = viewerRef.current;
     if (!viewer?.annotation || !fields) return;
@@ -166,8 +166,10 @@ export function DocumentViewerPanel({
     selectedOutlineIdRef.current = null;
     const map = new Map<string, string>();
     try {
-      // Every field gets an invisible, selectable box (clicking it selects the field); only the selected field's box is shown.
+      // Every extracted field is outlined in its status colour and can be clicked to select it. The selected field also gets
+      // a thicker box on top (see showSelectedOutline), which moves when another field is selected.
       fields.forEach((field) => {
+        if (field.isTable) return;
         const loc = field.locationMetadata;
         if (!loc || typeof viewer.annotation?.addAnnotation !== 'function') return;
         const bounds = toAnnotationBounds(loc, coordinateUnit, getPageSize(args?.pageData, loc.pageNumber));
@@ -179,7 +181,6 @@ export function DocumentViewerPanel({
           height: bounds.height,
           strokeColor: getFieldAnnotationColor(field),
           thickness: 1,
-          opacity: 0,
           isLock: true,
           allowedInteractions: ['Select'],
           subject: field.fieldName,

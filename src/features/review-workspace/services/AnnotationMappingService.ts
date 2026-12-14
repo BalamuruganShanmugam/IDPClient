@@ -4,6 +4,8 @@ export type AnnotatableField = {
   fieldId: string;
   fieldName: string;
   locationMetadata: { pageNumber: number; x: number; y: number; width: number; height: number } | null;
+  /** Table container fields should not draw a single outer rectangle over the whole table. */
+  isTable?: boolean;
   /** V1: lets the viewer colour the box by review state. Optional; absent keeps the per-field accent colour. */
   reviewStatus?: 'AutoAccepted' | 'NeedsReview' | 'Validated' | 'Corrected';
   schemaPath?: string | null;

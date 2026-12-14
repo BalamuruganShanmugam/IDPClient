@@ -3,7 +3,7 @@
 // this is a NEW page composing the protected child components additively.
 // Viewer: DocumentViewerPanel (A1 documentUrl exception). Fields: ExtractionFieldsGrid (read-only).
 
-import type { ReviewValidationIssue } from '../types/review';
+import type { ReviewSchemaNode, ReviewValidationIssue } from '../types/review';
 import { useUnsavedChangesWarning } from '../hooks/useUnsavedChangesWarning';
 import { approveAfterSave } from '../hooks/approveAfterSave';
 import { ConfidenceText, MetadataText, formatDocumentType, resolveDocumentConfidence, formatLifecycleStatus, formatSchemaName } from '@/shared/metadata';
@@ -283,7 +283,15 @@ export function EnterpriseReviewWorkspacePage() {
               documentName={data.review.documentName}
               selectedField={selectedField}
               documentUrl={data.viewer.documentUrl}
-              fields={fieldCards.map((card) => ({ ...card, reviewStatus: resolveFieldStatus(card) }))}
+              fields={fieldCards.map((card) => {
+                const isTableNode = (nodes: ReviewSchemaNode[], path?: string | null): boolean =>
+                  Boolean(path) && nodes.some((n) => (n.kind === 'table' && n.path === path) || isTableNode(n.children, path));
+                return {
+                  ...card,
+                  isTable: Boolean(card.rowIndex == null && isTableNode(data.structure, card.schemaPath)),
+                  reviewStatus: resolveFieldStatus(card),
+                };
+              })}
               coordinateUnit={coordinateUnit}
               onFieldSelect={(id) => {
                 const f = fieldCards.find((c) => c.fieldId === id);
