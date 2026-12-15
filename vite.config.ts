@@ -24,6 +24,8 @@ export default defineConfig(({ mode }) => {
       environment: 'jsdom',
       setupFiles: ['./src/test/setup.ts'],
       globals: true,
+      // Only this application's tests. The reference harness and prototype folders have their own specs.
+      include: ['src/**/*.{test,spec}.{ts,tsx}'],
     },
   };
 });

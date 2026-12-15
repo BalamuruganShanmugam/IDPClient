@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "nextId": 5,
+  "nextId": 6,
   "doneLedger": [
     "T-001",
     "T-002"
@@ -46,6 +46,14 @@
       "status": "todo",
       "needs": [],
       "createdAt": "2026-11-30T19:22:24+00:00",
+      "type": "feature"
+    },
+    {
+      "id": "T-005",
+      "title": "273473: Bold IDP client harness - executable gates, bold-documents Docker model",
+      "status": "todo",
+      "needs": [],
+      "createdAt": "2026-12-11T13:10:12+00:00",
       "type": "feature"
     }
   ]

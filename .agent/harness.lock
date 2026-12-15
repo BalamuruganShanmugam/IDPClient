@@ -1,0 +1,87 @@
+{
+  "lockVersion": 1,
+  "harnessVersion": "1.0",
+  "contractVersion": "1.0",
+  "generatedAt": "2026-12-11T14:01:17+00:00",
+  "profile": "react-vite",
+  "overlays": [
+    "syncfusion"
+  ],
+  "tier": "L0",
+  "fingerprint": "606a5db1c546c8a2ac222b04eebc6d77",
+  "manifests": [
+    "HarnessReferance/HarnessReferance/package.json",
+    "package.json"
+  ],
+  "configSha256": "9844cf46b84d9e084718906e480a87824713c90b11be32f3f1abacd25bba95a4",
+  "gateIds": [
+    "00-install",
+    "01-typecheck",
+    "02-lint",
+    "03-build",
+    "04-tests",
+    "05-syncfusion-license",
+    "06-syncfusion-banner",
+    "07-harness-verify",
+    "08-docker-build",
+    "09-image-smoke"
+  ],
+  "tools": {
+    "npm": {
+      "status": "ok",
+      "version": "11.21.3"
+    },
+    "typescript": {
+      "status": "ok",
+      "version": "Version 5.9.3"
+    },
+    "eslint": {
+      "status": "ok",
+      "version": "v9.39.5"
+    },
+    "vite": {
+      "status": "ok",
+      "version": "vite/5.4.21 linux-x64 node-v22.23.5"
+    },
+    "vitest": {
+      "status": "ok",
+      "version": "vitest/2.1.9 linux-x64 node-v22.23.5"
+    },
+    "docker": {
+      "status": "error",
+      "detail": "/bin/sh: 1: docker: not found"
+    }
+  },
+  "ratchetFloors": {},
+  "knowledge": {
+    "knowledge/business-requirements.md": {
+      "sha256": "4446d2b471ce43c2f18af2c91cf81bcce10c198806681a968ab490953bd28434",
+      "sources": [
+        {
+          "url": "docs/brd/Business-Requirements.md",
+          "retrieved": null
+        }
+      ]
+    },
+    "knowledge/phase0-hlr.md": {
+      "sha256": "e2e8bb51dabead1c7e58c38ebce3e22433778e6f6fde88b8cbb38f17971ff655",
+      "sources": [
+        {
+          "url": "docs/hlr/Phase0-Platform-Foundation-HLR.md",
+          "retrieved": null
+        }
+      ]
+    },
+    "knowledge/phase1-hlr.md": {
+      "sha256": "85ca5dbd273365b7bb23eed47b1255a766559bf44e220ff4cd77a6170086a58c",
+      "sources": [
+        {
+          "url": "docs/hlr/Phase1-Core-IDP-HLR.md",
+          "retrieved": null
+        }
+      ]
+    }
+  },
+  "python": "3.10.12",
+  "git": "296b6ad559d7b5a754ca9908025a8b5218c3337e"
+}

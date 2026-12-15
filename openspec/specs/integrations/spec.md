@@ -69,3 +69,4 @@ Acceptance criteria are the checklists in REQ-INTEGRATIONS-001 §12 plus the per
 | T-002 | 2026-11-23 | S-009-IMPL email sources (S-009C) and watched folders (S-009D) client screens, routing, api clients, and tests. |
 | IDP-1002 | 2026-12-01 | Database destination child tables per schema table, group and multiple-items field (ABBYY database export model), legacy line-items carry-over, validation, tests. |
 | IDP-1006 | 2026-12-01 | Child tables follow the structured export payload; Item Number Column links nested rows to their parent repeating-group item; legacy Line Items Table section, defaults and validation removed. |
+| BUG-0008 | 2026-04-20 | Simplified delete confirmation dialogs for API and SFTP sources by removing the typed resource name confirmation textbox and enabling Delete immediately. |

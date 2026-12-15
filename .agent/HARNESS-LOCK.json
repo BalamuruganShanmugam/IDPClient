@@ -1,0 +1,389 @@
+{
+  "lockVersion": 1,
+  "generatedAt": "2026-12-14T17:56:54+00:00",
+  "contractVersion": "1.0",
+  "counts": {
+    "workflows": 18,
+    "agents": 12,
+    "policies": 12,
+    "checklists": 3,
+    "templates": 5,
+    "skills": 3,
+    "pr-templates": 2,
+    "tools": 7
+  },
+  "files": {
+    "workflows/api-change.md": {
+      "sha256": "c17c9039b0a5c375bd32e0648282e9e8c2706e9727e52d1e5c2dce4140b6ad24",
+      "kind": "workflow",
+      "id": "api-change",
+      "version": 1
+    },
+    "workflows/autonomous-program-execution-workflow.md": {
+      "sha256": "416c979275aaa7fe0f28375a5c0f7c33cb6de78bdef6e79bf14c8cbcf79a48e6",
+      "kind": null,
+      "id": null,
+      "version": null
+    },
+    "workflows/backlog-workflow.md": {
+      "sha256": "4e12607a3a2eeabf24a259dccc4f9057623159ead0d74c6dda449009f1bd5ca6",
+      "kind": null,
+      "id": null,
+      "version": null
+    },
+    "workflows/bugfix-workflow.md": {
+      "sha256": "d1f325c2c5dbe96c42146add2cf15550e8bbdac2a2b82a0f536158cc59162fd4",
+      "kind": "workflow",
+      "id": "bugfix",
+      "version": 1
+    },
+    "workflows/dependency-upgrade.md": {
+      "sha256": "d64a0e53817ebda7bd94c1afc294acbf112af50a8157e9417a8af47b1af472c8",
+      "kind": "workflow",
+      "id": "dependency-upgrade",
+      "version": 1
+    },
+    "workflows/escalation.md": {
+      "sha256": "18df9c07c8a858dabe871e056ab46c75e4592b0515fdfc84b93affb4f3ed6e1d",
+      "kind": "workflow",
+      "id": "escalation",
+      "version": 1
+    },
+    "workflows/execute-work-package.md": {
+      "sha256": "ab9a59fefcfeb70f627c5c7c38fccdc19c8c15d11c914bb3bc249c94ef596f37",
+      "kind": null,
+      "id": null,
+      "version": null
+    },
+    "workflows/feature-workflow.md": {
+      "sha256": "f2ccbaae0575c6a7b0af6d30ba006636ba1d79e91d4bbfd8c3d6cb6db6437549",
+      "kind": "workflow",
+      "id": "feature",
+      "version": 1
+    },
+    "workflows/hotfix-workflow.md": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "kind": null,
+      "id": null,
+      "version": null
+    },
+    "workflows/incident.md": {
+      "sha256": "35aee6557aa9d8ed0e3f205f5ea63e15135aa2725072459719c03f225933ba1d",
+      "kind": "workflow",
+      "id": "incident",
+      "version": 1
+    },
+    "workflows/performance.md": {
+      "sha256": "4c22d062ae2fb7cb031298bcfd6dc6a0aefddea71d65792d2baa45d5d87aa057",
+      "kind": "workflow",
+      "id": "performance",
+      "version": 1
+    },
+    "workflows/product-bootstrap.md": {
+      "sha256": "6b18d7bc5ddbbfb3be4d790a7e9d6b6bf0fdec5c0bfc92dda42bf7f59a05358c",
+      "kind": "workflow",
+      "id": "product-bootstrap",
+      "version": 1
+    },
+    "workflows/refactor.md": {
+      "sha256": "2984c7d036d70a2dd26f0c1c52f61503d9161876ebc995a237984850d4cb08a6",
+      "kind": "workflow",
+      "id": "refactor",
+      "version": 1
+    },
+    "workflows/security-workflow.md": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "kind": null,
+      "id": null,
+      "version": null
+    },
+    "workflows/specification-workflow.md": {
+      "sha256": "c2ed4b15c50234f9c554d1c75cf4c9d0f2ad46876d1f5cf48da2a8adcd6b5486",
+      "kind": null,
+      "id": null,
+      "version": null
+    },
+    "workflows/task-loop.md": {
+      "sha256": "93851d2723b90c27f36db4836b7ad5cbeaca4aca358a6a44724388166612f867",
+      "kind": "workflow",
+      "id": "task-loop",
+      "version": 1
+    },
+    "workflows/test-backfill.md": {
+      "sha256": "d6b743fe1bcb4b387d73466278ea941df35c76449af6d53032c8a41f666b4484",
+      "kind": "workflow",
+      "id": "test-backfill",
+      "version": 1
+    },
+    "workflows/validation-workflow.md": {
+      "sha256": "95791a0e995910bbbf3bbd60ba2bf08a98923447c1c961ebf8b511a7d14838d8",
+      "kind": null,
+      "id": null,
+      "version": null
+    },
+    "agents/AGENT-MANIFEST.md": {
+      "sha256": "1808ca9d60c0634a02d4ec63433c32625abb22f5d95f1667a2a47d5a2ea083cc",
+      "kind": null,
+      "id": null,
+      "version": null
+    },
+    "agents/HARNESS-AGENT-RULES.md": {
+      "sha256": "ef06103f7834672f663b1d799a7e143554bbf3da007b212286effd3ade20f1a5",
+      "kind": null,
+      "id": null,
+      "version": null
+    },
+    "agents/README.md": {
+      "sha256": "79c35e31d3c36a468301ee3a5591b9cf62e9bfbf38950085a01d1d0ef35c5be5",
+      "kind": null,
+      "id": null,
+      "version": null
+    },
+    "agents/frontend-implementer.md": {
+      "sha256": "da7fad67b0e954842a2308d12c478b2547e9def03db4b693381a9a40c8590eaf",
+      "kind": null,
+      "id": null,
+      "version": null
+    },
+    "agents/implementer.md": {
+      "sha256": "29b59240a1dc4d5ca035ea0339dbdee21bafc27f130d605a99f1934aed996cac",
+      "kind": null,
+      "id": null,
+      "version": null
+    },
+    "agents/requirements-analyst.md": {
+      "sha256": "cf6dbbe708cf7dd58611cc2d8d596c47766faae1070cd3f55f7d2cf58f4c98cf",
+      "kind": null,
+      "id": null,
+      "version": null
+    },
+    "agents/reviewer.md": {
+      "sha256": "5671bc7ca45fb971d0528e4b26e879e715ab5066216bd865be00f6a0830485f7",
+      "kind": null,
+      "id": null,
+      "version": null
+    },
+    "agents/security-auditor.md": {
+      "sha256": "652efe37aebaacf5b8340cbd609bafa3507506e2a31e8d028cc5ab2c9f265820",
+      "kind": null,
+      "id": null,
+      "version": null
+    },
+    "agents/spec-writer.md": {
+      "sha256": "88c9d2f906131503e4d623ac71c67931b37ba152a8b8f545f616248e853dc7b1",
+      "kind": null,
+      "id": null,
+      "version": null
+    },
+    "agents/task-planner.md": {
+      "sha256": "4e01e0c9e03ab47dd1f6aae8929a43e8e92a98afee5612ed29365b799ed9930a",
+      "kind": null,
+      "id": null,
+      "version": null
+    },
+    "agents/test-engineer.md": {
+      "sha256": "232416bf3f7037651868127c6d97ecaebcfcc4021b2804221b95bdcbc515cb56",
+      "kind": null,
+      "id": null,
+      "version": null
+    },
+    "agents/workflow-orchestrator.md": {
+      "sha256": "119bb7600deaf9b5e8c56c6f04bde36f716779e823ba7fa75b8e58b90f1f5575",
+      "kind": null,
+      "id": null,
+      "version": null
+    },
+    "policies/autonomy-boundary.md": {
+      "sha256": "d0e14f2c32084e020fbb5de218ed210edc0070b93d2199573b256a7daf0633f5",
+      "kind": "policy",
+      "id": "autonomy-boundary",
+      "version": 1
+    },
+    "policies/branch-and-pr.md": {
+      "sha256": "1e0c6ccfa0375283629612cf09b43ddf6163840c7fdb15582734f6cd42a54067",
+      "kind": "policy",
+      "id": "branch-and-pr",
+      "version": 1
+    },
+    "policies/change-scope.md": {
+      "sha256": "96b20cb4e8eb1d24ab2ae830c447673fb031eeb5a3e3da440391d1e3471835d4",
+      "kind": "policy",
+      "id": "change-scope",
+      "version": 1
+    },
+    "policies/context-before-source.md": {
+      "sha256": "be5af5016e8c9ded8b7821ff49018e75a62828ab831f32cf49a7471c8fc22cc0",
+      "kind": "policy",
+      "id": "context-before-source",
+      "version": 1
+    },
+    "policies/gate-failure-ask-user.md": {
+      "sha256": "cfaf8fd341657cac3a6ccc420814e3205e7cdf0cc3d79c06642fd18d989ff075",
+      "kind": "policy",
+      "id": "gate-failure-ask-user",
+      "version": 1
+    },
+    "policies/no-weakening.md": {
+      "sha256": "3ff75c11bc7992ac5abd9439cecc3ccd52282893d595be83b4a846c6d8a8d89b",
+      "kind": "policy",
+      "id": "no-weakening",
+      "version": 1
+    },
+    "policies/preview-deploy.md": {
+      "sha256": "01bd359a716b4c3251b446cf654c05359560bbc4f029614e022b2f95b6527471",
+      "kind": "policy",
+      "id": "preview-deploy",
+      "version": 1
+    },
+    "policies/public-api-stability.md": {
+      "sha256": "315b7cef1addaea29c443f1e99b8a6a7ab106ebeae727b4d29d726e2695bd807",
+      "kind": "policy",
+      "id": "public-api-stability",
+      "version": 1
+    },
+    "policies/sandbox-branch-disposal.md": {
+      "sha256": "a4ccab86096e25f37ead541b6ff5a3cc09704be041fed21704f04210f09e42e1",
+      "kind": "policy",
+      "id": "sandbox-branch-disposal",
+      "version": 1
+    },
+    "policies/spec-before-code.md": {
+      "sha256": "df6d1e8ded6fadad531ba9754d9fd510b48a34cbeee29d967debfecf9412aceb",
+      "kind": "policy",
+      "id": "spec-before-code",
+      "version": 1
+    },
+    "policies/spec-sync.md": {
+      "sha256": "bd8f439a87f5eae9f4a93feff7772623fe0e7ced70f943feed0d2b39effe1040",
+      "kind": "policy",
+      "id": "spec-sync",
+      "version": 1
+    },
+    "policies/test-first.md": {
+      "sha256": "52d0aac177cee5e26b8a1793765a994bf3a25a789e3e1b47984b4933530335ad",
+      "kind": "policy",
+      "id": "test-first",
+      "version": 1
+    },
+    "checklists/definition-of-done.md": {
+      "sha256": "a3ecd18fd96e6e29a479fd1444e477912a6debe0d87da2735b3ae24c0a8cf47f",
+      "kind": "checklist",
+      "id": "definition-of-done",
+      "version": 1
+    },
+    "checklists/release-readiness.md": {
+      "sha256": "af5176ba149d9402e5d0a84e63ef6819863e86202a3c5f103276e7a660e04b4c",
+      "kind": "checklist",
+      "id": "release-readiness",
+      "version": 1
+    },
+    "checklists/security-review.md": {
+      "sha256": "a80b0306006357afae29d584cfb2f4ec0cf186c28b2c7b7034b88f259d0f0f62",
+      "kind": "checklist",
+      "id": "security-review",
+      "version": 1
+    },
+    "templates/RUNTIME-ENFORCEMENT-REFERENCE.md": {
+      "sha256": "d17958d95a97beac9d99525ba9f1d4d3c9630b03f5b4b14fb2c879cc748ea4e3",
+      "kind": null,
+      "id": null,
+      "version": null
+    },
+    "templates/adr.md": {
+      "sha256": "a32286c32d955f6cbe6bedb5a4d888e3b236733ecedd8968ed580441c2432b28",
+      "kind": "template",
+      "id": "adr",
+      "version": 1
+    },
+    "templates/decision-required.md": {
+      "sha256": "102a7058c8512bda4ff57a3f3be3e8bfd4a8fad4fa688062d9dca73a3c7f3223",
+      "kind": "template",
+      "id": "decision-required",
+      "version": 1
+    },
+    "templates/requirement.md": {
+      "sha256": "58a8b4c1db59940124b7c436df14889f7c0657f982aea7c5e4dcde8af626ec71",
+      "kind": "template",
+      "id": "requirement",
+      "version": 1
+    },
+    "templates/spec.md": {
+      "sha256": "d477d284ed1ac19346c333675cc1668aadba5e6ef9503ad8aa49bfeafdf90db4",
+      "kind": "template",
+      "id": "spec",
+      "version": 1
+    },
+    "skills/INDEX.md": {
+      "sha256": "a3fd0516341af126a8f5e4a0176da08640fa978c3e101996c456ce60de8ba38d",
+      "kind": null,
+      "id": null,
+      "version": null
+    },
+    "skills/_catalog.md": {
+      "sha256": "9b83e36c0043d7af3d35ae8057f1e9b209d3921f7cbf7049c19bbc5457a76989",
+      "kind": null,
+      "id": null,
+      "version": null
+    },
+    "skills/bug-isolation/SKILL.md": {
+      "sha256": "2fd481f09ea69377b2845fa8c1ef29d6702d1679cc30f18d7b7fc3a6ca6032fa",
+      "kind": null,
+      "id": null,
+      "version": null
+    },
+    "pr-templates/bug.md": {
+      "sha256": "6d56233d946cfe3b5af00a36c0740202167f66171bbd7cfdc4b501addcf4e9c6",
+      "kind": null,
+      "id": null,
+      "version": null
+    },
+    "pr-templates/feature.md": {
+      "sha256": "fbe07c333f220bffdef4e9f14420ac361f4d24b448c043e6e4bed3ffb20301b8",
+      "kind": null,
+      "id": null,
+      "version": null
+    },
+    "tools/__init__.py": {
+      "sha256": "3da42fb5a068ee5dc64d7ca7b03ab22bc15769fd89dffc81658b229c7435124a",
+      "kind": null,
+      "id": null,
+      "version": null
+    },
+    "tools/context_gate.py": {
+      "sha256": "7d2fbd61517ad9e24495de2cf706420b22e508e4f9f9b7dae079dfb865d2520e",
+      "kind": null,
+      "id": null,
+      "version": null
+    },
+    "tools/ctx.py": {
+      "sha256": "f81438e975f87ae6deff288b529480c0cbbdadcb59b4543297297357e9454943",
+      "kind": null,
+      "id": null,
+      "version": null
+    },
+    "tools/harness.py": {
+      "sha256": "52876b3870e099bc276fd34415d022569475a1f9b9f9c2bf3c6106cfb9eb379c",
+      "kind": null,
+      "id": null,
+      "version": null
+    },
+    "tools/hyaml.py": {
+      "sha256": "ae01cdb7072154cddd56fb879b406137f2a62bee36052954d4c1eae433ca4ecc",
+      "kind": null,
+      "id": null,
+      "version": null
+    },
+    "tools/parsers.py": {
+      "sha256": "9633021c8004c719297a1ea4c32e7082f47cf0eec2ff6ff0423fbf7b229c33e0",
+      "kind": null,
+      "id": null,
+      "version": null
+    },
+    "tools/task.py": {
+      "sha256": "2935a9612ca80a8c968d364976a13a12c8b7c16cf62a7930bca4e68f8119fc3f",
+      "kind": null,
+      "id": null,
+      "version": null
+    }
+  }
+}

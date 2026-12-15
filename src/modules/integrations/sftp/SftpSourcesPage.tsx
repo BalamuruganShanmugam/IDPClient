@@ -37,7 +37,6 @@ export function SftpSourcesPage() {
   const remove = useDeleteSftpSource();
   const [dialog, setDialog] = useState<{ open: boolean; source: SftpSourceDto | null }>({ open: false, source: null });
   const [confirmDelete, setConfirmDelete] = useState<SftpSourceDto | null>(null);
-  const [typedName, setTypedName] = useState('');
   const [message, setMessage] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
 
   const items = sources.data ?? [];
@@ -124,7 +123,7 @@ export function SftpSourcesPage() {
                         <button type="button" className="button primary" aria-label={`Start ${s.name}`} disabled={toggle.isPending}
                           onClick={() => { void run(() => toggle.mutateAsync({ id: s.id, enabled: true }), `${s.name} started.`); }}>Start</button>
                       )}
-                      {canManage ? <button type="button" className="secondary-button" aria-label={`Delete ${s.name}`} onClick={() => { setTypedName(''); setConfirmDelete(s); }}>Delete</button> : null}
+                      {canManage ? <button type="button" className="secondary-button" aria-label={`Delete ${s.name}`} onClick={() => setConfirmDelete(s)}>Delete</button> : null}
                       {polling(s) ? (
                         <button type="button" className="secondary-button" aria-label={`Sync ${s.name}`} disabled={pollNow.isPending}
                           onClick={() => { void run(() => pollNow.mutateAsync(s.id), `${s.name} will be checked within a minute.`); }}>Sync</button>
@@ -173,12 +172,10 @@ export function SftpSourcesPage() {
             <header className="review-dialog__header"><h2 id="sftp-delete-title" className="review-dialog__title">Delete {confirmDelete.name}?</h2></header>
             <div className="review-dialog__body email-source-form">
               <p>Bold IDP stops polling this server and deletes the saved credentials. Files on the SFTP server are not changed, and documents already imported are kept.</p>
-              <label htmlFor="sftp-delete-confirm">Type <b>{confirmDelete.name}</b> to confirm</label>
-              <input id="sftp-delete-confirm" className="email-source-form__input" value={typedName} autoFocus onChange={(e) => setTypedName(e.target.value)} />
             </div>
             <div className="review-dialog__actions">
-              <button type="button" className="secondary-button" onClick={() => setConfirmDelete(null)}>Cancel</button>
-              <button type="button" className="button primary" disabled={remove.isPending || typedName.trim() !== confirmDelete.name}
+              <button type="button" className="secondary-button" autoFocus onClick={() => setConfirmDelete(null)}>Cancel</button>
+              <button type="button" className="button primary" disabled={remove.isPending}
                 onClick={() => { const target = confirmDelete; setConfirmDelete(null); void run(() => remove.mutateAsync(target.id), `${target.name} deleted.`); }}>Delete</button>
             </div>
           </div>

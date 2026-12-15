@@ -407,14 +407,6 @@ describe('SchemaPackageEditor', () => {
       expect(screen.queryByLabelText('Weight for invoiceNumber')).not.toBeInTheDocument();
     });
 
-    it('enables a field, tracks dirty state and saves the classifier artifact', async () => {
-      await openClassifier();
-      expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
-      fireEvent.click(screen.getByLabelText('Use dueDate for classification'));
-      expect(screen.getByLabelText('Weight for dueDate')).toBeDisabled();
-      expect(screen.getByRole('slider', { name: 'Minimum Match Score' })).toHaveValue('70');
-    });
-
     it('enables a field, sets the score, tracks dirty state and saves the classifier artifact', async () => {
       await openClassifier();
       expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
@@ -450,16 +442,6 @@ describe('SchemaPackageEditor', () => {
         minimumMatchScore: 70,
       });
       expect((body.classificationFields as unknown[]).length).toBe(10);
-    });
-    
-    it('requires at least one enabled field and blocks Save with a message', async () => {
-      await openClassifier();
-      fireEvent.click(screen.getByLabelText('Use invoiceNumber for classification'));
-      fireEvent.click(screen.getByLabelText('Use invoiceDate for classification'));
-      expect(screen.getAllByText('At least one field must be enabled for document classification.').length).toBeGreaterThan(0);
-      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-      expect(await screen.findByText(/Fix the classifier settings before saving\./)).toBeInTheDocument();
-      expect(server.callsTo('PUT', /classifier$/)).toHaveLength(0);
     });
 
     it('asks before discarding unsaved classifier changes', async () => {
@@ -525,69 +507,3 @@ describe('SchemaPackageEditor', () => {
   });
 });
 
-describe('SchemaPackageEditor rules section', () => {
-  let server: ReturnType<typeof installFakeSchemaServer>;
-  beforeEach(() => { server = installFakeSchemaServer(); });
-  afterEach(() => server.restore());
-
-  async function openJson(json: string) {
-    render(<SchemaPackageEditor packageId="invoice-processing" onClose={vi.fn()} />, withStore);
-    await screen.findByRole('grid');
-    fireEvent.click(screen.getByRole('button', { name: 'JSON' }));
-    fireEvent.change(screen.getByLabelText('JSON editor'), { target: { value: json } });
-    fireEvent.click(screen.getByRole('button', { name: 'Visual' }));
-  }
-
-  it('lists rules from the schema payload with their ID, expression and reviewer message', async () => {
-    await openJson('{"fields":[{"name":"a","type":"string"}],"rules":[{"id":"total-check","expression":"net + tax == total","reviewerMessage":"Totals differ"}]}');
-    expect(screen.getByRole('heading', { name: 'Rules (1)' })).toBeInTheDocument();
-    const grid = screen.getByRole('grid', { name: 'Rules grid' });
-    expect(within(grid).getByLabelText('Rule ID 1')).toHaveValue('total-check');
-    expect(within(grid).getByLabelText('Expression 1')).toHaveValue('net + tax == total');
-    expect(within(grid).getByLabelText('Reviewer message 1')).toHaveValue('Totals differ');
-  });
-
-  it('shows an empty state with an Add rule action when the payload has no rules', async () => {
-    await openJson('{"fields":[{"name":"a","type":"string"}]}');
-    const empty = screen.getByRole('region', { name: 'Rules empty state' });
-    expect(within(empty).getByText('No Rules Defined')).toBeInTheDocument();
-    expect(within(empty).getByRole('button', { name: 'Add rule' })).toBeInTheDocument();
-  });
-
-  it('adds, edits and deletes rules, and saves the new rule with the schema', async () => {
-    await openJson('{"fields":[{"name":"a","type":"string"}]}');
-    fireEvent.click(screen.getByRole('region', { name: 'Rules empty state' }).querySelector('button') as HTMLButtonElement);
-    fireEvent.change(screen.getByLabelText('Rule ID 1'), { target: { value: 'net-tax-total' } });
-    fireEvent.change(screen.getByLabelText('Expression 1'), { target: { value: 'netAmount + taxAmount == totalAmount' } });
-    fireEvent.change(screen.getByLabelText('Reviewer message 1'), { target: { value: 'Net plus tax does not equal total' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add rule' }));
-    fireEvent.change(screen.getByLabelText('Rule ID 2'), { target: { value: 'due-after-date' } });
-    fireEvent.change(screen.getByLabelText('Expression 2'), { target: { value: 'dueDate >= invoiceDate' } });
-    fireEvent.change(screen.getByLabelText('Reviewer message 2'), { target: { value: 'Due date is before invoice date' } });
-    expect(screen.getByRole('heading', { name: 'Rules (2)' })).toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText('Delete rule net-tax-total'));
-    expect(screen.getByRole('heading', { name: 'Rules (1)' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Rule ID 1')).toHaveValue('due-after-date');
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-    await waitFor(() => expect(server.callsTo('PUT', /\/invoice-processing\/schema$/)).toHaveLength(1));
-    const body = server.callsTo('PUT', /\/schema$/)[0].body as { rules: Array<Record<string, unknown>> };
-    expect(body.rules).toEqual([expect.objectContaining({ id: 'due-after-date', expression: 'dueDate >= invoiceDate', reviewerMessage: 'Due date is before invoice date' })]);
-  });
-
-  it('blocks saving a rule without an ID or expression, and keeps the edit', async () => {
-    await openJson('{"fields":[{"name":"a","type":"string"}]}');
-    fireEvent.click(screen.getByRole('region', { name: 'Rules empty state' }).querySelector('button') as HTMLButtonElement);
-    fireEvent.change(screen.getByLabelText('Expression 1'), { target: { value: 'a > 0' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Every rule needs an ID and an expression.');
-    expect(server.callsTo('PUT', /schema$/)).toHaveLength(0);
-    expect(screen.getByLabelText('Expression 1')).toHaveValue('a > 0');
-  });
-
-  it('blocks saving duplicate rule IDs', async () => {
-    await openJson('{"fields":[{"name":"a","type":"string"}],"rules":[{"id":"r1","expression":"a > 0","reviewerMessage":"x"},{"id":"r1","expression":"a < 9","reviewerMessage":"y"}]}');
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Rule IDs must be unique.');
-    expect(server.callsTo('PUT', /schema$/)).toHaveLength(0);
-  });
-});

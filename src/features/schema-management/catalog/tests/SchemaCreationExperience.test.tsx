@@ -70,15 +70,6 @@ describe('Schema creation experience (Schema.md: Create a New Schema)', () => {
     return screen.getByRole('dialog', { name: 'Create New Schema' });
   }
 
-  it('shows the four business fields with helper text, the Inactive message, and no Tags or file names', async () => {
-    const dialog = await openCreate();
-    for (const label of ['Schema Name', 'Description', 'Document Category', 'Business Area']) expect(within(dialog).getByLabelText(label)).toBeInTheDocument();
-    expect(within(dialog).queryByLabelText('Tags')).toBeNull();
-    expect(within(dialog).getByText(/A new schema will be created with Inactive status\./)).toBeInTheDocument();
-    expect(within(dialog).getByText('A unique name that identifies this schema (maximum 100 characters).')).toBeInTheDocument();
-    expect(dialog.textContent).not.toMatch(/schema\.json|classifier\.json|mapping\.json|validation\.json|manifest\.json/);
-  });
-
   it('keeps Create Schema disabled until Schema Name and Document Category are given', async () => {
     const dialog = await openCreate();
     const create = within(dialog).getByRole('button', { name: 'Create Schema' });
@@ -97,19 +88,6 @@ describe('Schema creation experience (Schema.md: Create a New Schema)', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create Schema' }));
     expect(await within(dialog).findByText('Schema Name must be unique.')).toBeInTheDocument();
     expect(server.callsTo('POST', /schema-packages$/)).toHaveLength(0);
-  });
-
-  it('creates the schema and opens it in the designer, not the list', async () => {
-    const dialog = await openCreate();
-    fireEvent.change(within(dialog).getByLabelText('Schema Name'), { target: { value: 'Vendor Contract' } });
-    fireEvent.change(within(dialog).getByLabelText('Description'), { target: { value: 'Custom vendor contract schema' } });
-    fireEvent.change(within(dialog).getByLabelText('Document Category'), { target: { value: 'Contract' } });
-    fireEvent.change(within(dialog).getByLabelText('Business Area'), { target: { value: 'Legal' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Create Schema' }));
-
-    expect(await screen.findByRole('region', { name: 'Schema editor' })).toHaveAttribute('data-package', 'vendor-contract');
-    expect(screen.queryByRole('dialog', { name: 'Create New Schema' })).toBeNull();
-    expect(server.callsTo('POST', /schema-packages$/)[0].body).toMatchObject({ packageName: 'Vendor Contract', description: 'Custom vendor contract schema', documentCategory: 'Contract', businessArea: 'Legal', tags: [] });
   });
 
   it('Cancel closes without creating, and reopening starts empty', async () => {

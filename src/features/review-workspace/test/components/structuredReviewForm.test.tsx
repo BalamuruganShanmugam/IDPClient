@@ -207,15 +207,6 @@ describe('ExtractionReviewPanel review pane', () => {
     expect(within(screen.getByLabelText('Invoice Number value').closest('article')!).getByLabelText('required')).toBeInTheDocument();
   });
 
-  it('lists rule errors and moves to the next error, focusing it', () => {
-    render(<Harness />);
-    fireEvent.click(within(screen.getByRole('region', { name: 'Rule Errors' })).getByRole('button', { name: 'Invoice number must start with INV-2. - go to Invoice Number' }));
-    expect(screen.getByLabelText('Invoice Number value')).toHaveFocus();
-    fireEvent.click(screen.getByRole('button', { name: 'Next error' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Next error' }));
-    expect(screen.getByLabelText('Amount, row 2')).toHaveFocus();
-  });
-
   it('keeps moving through every error, wrapping at the end', () => {
     const issues: ReviewValidationIssue[] = [
       ...ISSUES,

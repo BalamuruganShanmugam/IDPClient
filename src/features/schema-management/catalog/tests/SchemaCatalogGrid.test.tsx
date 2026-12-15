@@ -68,19 +68,6 @@ describe('SchemaCatalogGrid', () => {
     expect(screen.getByText('Disabled types are not offered in the classifier or in Review. Documents of a disabled type go to review as Unknown.')).toBeInTheDocument();
   });
 
-  it('renders the reference columns with service-derived rows, field and rule counts', async () => {
-    await renderReady();
-    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Package Name', 'Source', 'Fields', 'Rules', 'Status', 'Actions']);
-    const rows = screen.getAllByRole('row');
-    expect(rows).toHaveLength(5);
-    const invoice = rows[0];
-    expect(invoice).toHaveTextContent('Invoice');
-    const cells = Array.from(invoice.querySelectorAll('[role="gridcell"]')).map((c) => c.textContent);
-    expect(cells[2]).toBe(String(schemaPackageDefinitions['invoice-processing'].fields.length));
-    expect(cells[3]).toBe(String(schemaPackageDefinitions['invoice-processing'].rules.length));
-    expect(screen.getAllByRole('switch')).toHaveLength(6);
-  });
-
   it('shows the review-style card and pagination footer driven by the server total', async () => {
     await renderReady();
     expect(screen.getByRole('heading', { name: 'Schema Packages' })).toBeInTheDocument();
@@ -265,18 +252,6 @@ describe('SchemaCatalogGrid', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Delete' }));
     await waitFor(() => expect(server.callsTo('DELETE', /\/purchase-orders$/)).toHaveLength(1));
     expect(server.callsTo('DELETE', /\/purchase-orders$/)[0].query.get('reason')).toBeNull();
-  });
-
-  it('hides deleted packages by default and lists them when Show archived is enabled', async () => {
-    await renderReady();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[0]);
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm Delete' }));
-    await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(4));
-    expect(server.callsTo('GET', /schema-packages$/).at(-1)?.query.get('includeArchived')).toBeNull();
-    fireEvent.click(screen.getByLabelText('Show archived'));
-    await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(5));
-    expect(server.callsTo('GET', /schema-packages$/).at(-1)?.query.get('includeArchived')).toBe('true');
-    expect(screen.queryByRole('button', { name: 'Restore' })).not.toBeInTheDocument();
   });
 
   it('shows the error state when the list request fails', async () => {

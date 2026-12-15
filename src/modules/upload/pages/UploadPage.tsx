@@ -35,8 +35,6 @@ export function UploadPage() {
   const navigate = useNavigate();
   const [items, setItems] = useState<UploadItem[]>([]);
   const [isDragging, setIsDragging] = useState(false);
-  const [notes, setNotes] = useState('');
-  const [documentTypeHint, setDocumentTypeHint] = useState('');
   const [busy, setBusy] = useState(false);
   const [finished, setFinished] = useState(false);
   const [limitMessage, setLimitMessage] = useState<string | null>(null);
@@ -64,8 +62,6 @@ export function UploadPage() {
 
   const startOver = () => {
     setItems([]);
-    setNotes('');
-    setDocumentTypeHint('');
     setFinished(false);
     setLimitMessage(null);
   };
@@ -73,7 +69,7 @@ export function UploadPage() {
   const uploadOne = async (item: UploadItem) => {
     patch(item.key, { status: 'Uploading', message: undefined });
     try {
-      const result = await uploadDocument({ file: item.file, notes, documentTypeHint: documentTypeHint.trim() || undefined, sourceChannel: 'web' });
+      const result = await uploadDocument({ file: item.file, sourceChannel: 'web' });
       patch(item.key, { status: 'Processing', documentId: result.document.documentId, message: 'Uploaded. Processing in the background; it moves to review when ready.' });
     } catch (error) {
       patch(item.key, { status: 'Failed', message: error instanceof Error ? error.message : 'Upload failed.' });
@@ -176,17 +172,6 @@ export function UploadPage() {
           </ul>
         ) : null}
 
-        <section className="upload-info" aria-label="Document information">
-          <h2>Document Information</h2>
-          <div className="upload-fields">
-            <label>Document Type
-              <input type="text" value={documentTypeHint} placeholder="e.g. Invoice (applies to all files)" disabled={busy} onChange={(e) => setDocumentTypeHint(e.target.value)} />
-            </label>
-            <label>Notes
-              <input type="text" value={notes} placeholder="Optional notes (applies to all files)" disabled={busy} onChange={(e) => setNotes(e.target.value)} />
-            </label>
-          </div>
-        </section>
         <footer className="upload-footer">
           <ButtonComponent cssClass="e-primary e-large" disabled={busy || pending === 0} onClick={handleSubmit}>
             {busy ? 'Uploading…' : failed > 0 && pending === failed ? `Retry ${failed} Failed` : `Upload ${pending || ''} Document${pending === 1 ? '' : 's'}`.replace('  ', ' ')}

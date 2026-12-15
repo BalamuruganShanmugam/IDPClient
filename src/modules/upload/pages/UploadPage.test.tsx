@@ -169,4 +169,16 @@ describe('UploadPage multi-file upload', () => {
     expect(await screen.findByText('Processing')).toBeInTheDocument();
     expect(screen.getByText('1 of 1 file(s) uploaded.')).toBeInTheDocument();
   });
+
+  it('does not render the Document Information section (Document Type or Notes)', () => {
+    render(
+      <MemoryRouter>
+        <UploadPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByRole('heading', { name: 'Document Information' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Document Type/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Notes/i)).not.toBeInTheDocument();
+  });
 });

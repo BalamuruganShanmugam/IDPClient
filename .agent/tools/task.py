@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 """Task state manager for the agent harness.
 
 Owns all task state in .agent/tasks/index.json so agents never edit JSON directly.
@@ -475,8 +475,8 @@ def _tests_refusal(task, verdict, detail, args):
         return
     result = None
     if isinstance(detail, dict):
-        result = next((r for r in detail.get("results", []) if r.get("id") == "tests"), None)
-    if result and result.get("status") == "PASS":
+        result = next((r for r in detail.get("gates", []) if r.get("id") == TEST_GATE_ID), None)
+    if result and result.get("verdict") == "pass":
         return
     if args.approved_by:
         print(f"WARNING: unit tests not passing for {task['id']} - "
@@ -484,9 +484,7 @@ def _tests_refusal(task, verdict, detail, args):
         return
     print(f"REFUSED: {task['id']} cannot be done - the unit tests have not passed.")
     if result:
-        print(f"  tests gate: {result.get('status')}  {result.get('metrics') or result.get('error', '')}")
-        for line in result.get("failures") or []:
-            print(f"    - {line}")
+        print(f"  {TEST_GATE_ID}: {result.get('verdict')}  {result.get('measured', '')}")
     else:
         print(f"  {detail if isinstance(detail, str) else 'no tests result in gate evidence'}")
     print("\n--override does not skip failing tests (policy: gate-failure-ask-user).")
@@ -496,11 +494,14 @@ def _tests_refusal(task, verdict, detail, args):
     sys.exit(2)
 
 
+TEST_GATE_ID = "04-tests"  # same id as harness.py TEST_GATE_ID
+
+
 def cfg_requires_tests():
-    """True when harness.yaml declares the 'tests' gate."""
+    """True when harness.yaml declares the unit test gate."""
     try:
-        return re.search(r"^\s*-\s*name:\s*tests\s*$", open(CONFIG_FILE, encoding="utf-8").read(),
-                         re.M) is not None
+        return re.search(rf"^\s*-\s*id:\s*{re.escape(TEST_GATE_ID)}\s*$",
+                         open(CONFIG_FILE, encoding="utf-8").read(), re.M) is not None
     except OSError:
         return False
 
@@ -510,10 +511,34 @@ LOG_HEADING = re.compile(r"^#{1,3}\s*Implementation Log\s*$", re.M)
 
 
 def _is_test_path(p):
-    p = p.replace("\\", "/")
-    name = p.rsplit("/", 1)[-1]
-    return (re.search(r"\.(test|spec)\.[cm]?[jt]sx?$", name) is not None
-            or "/__tests__/" in p or p.startswith("src/test/") or "/test-utils/" in p)
+    import context_gate
+    return context_gate.is_test_path(p)
+
+
+def _product_changes(task):
+    """(type, changed files, product files under src/) for a spec-sync typed task."""
+    ctx_type, _ = _linked_spec(task)
+    ttype = ctx_type or _task_type(task)
+    changed = _changed_since(task.get("baseSha"))
+    return ttype, changed, [p for p in changed if p.startswith("src/") and not _is_test_path(p)]
+
+
+def _tests_added_refusal(task, args, exceptions):
+    """A feature/bug fix that changed product code must add or change a test. Not bypassable
+    with --override; only a named human may accept it."""
+    ttype, changed, product = _product_changes(task)
+    if ttype not in SPEC_SYNC_TYPES or not product or any(_is_test_path(p) for p in changed):
+        return
+    if args.approved_by:
+        print(f"WARNING: no test change for {task['id']} - human exception approved by {args.approved_by}")
+        exceptions.append(f"R9.2 no test change ({len(product)} product file(s) under src/)")
+        return
+    print(f"REFUSED: {task['id']} cannot be done - no test was added or changed for this {ttype} "
+          f"({len(product)} product file(s) under src/ changed).")
+    print("\nWrite the test from the requirement and the spec (policy: test-first), then re-run")
+    print("the gates and task.py done. --override does not skip this.")
+    print('Only a human may accept a change without a test: --approved-by "<name>" (journalled).')
+    sys.exit(2)
 
 
 def _changed_since(base):
@@ -545,17 +570,13 @@ def _linked_spec(task):
 
 def spec_sync_problems(task):
     """Return (spec_path, problems). Empty problems = spec is in sync with the code."""
-    ctx_type, spec = _linked_spec(task)
-    ttype = ctx_type or _task_type(task)
-    if ttype not in SPEC_SYNC_TYPES:
-        return spec, []
-    changed = _changed_since(task.get("baseSha"))
-    product = [p for p in changed if p.startswith("src/") and not _is_test_path(p)]
-    if not product:
+    _, spec = _linked_spec(task)
+    ttype, changed, product = _product_changes(task)
+    if ttype not in SPEC_SYNC_TYPES or not product:
         return spec, []
     if not spec:
         return spec, ["no spec is linked to this task (Context Gate SPEC step not recorded)"]
-    problems = []
+    problems = _spec_scope_problems(task, spec, changed)
     if spec not in changed:
         problems.append(f"{spec} was not updated, but {len(product)} product file(s) under src/ changed")
     path = os.path.join(REPO_ROOT, spec)
@@ -573,16 +594,53 @@ def spec_sync_problems(task):
     return spec, problems
 
 
-def _spec_refusal(task, args):
-    """Feature/bug work that changed src/** must update its openspec spec. Not bypassable
-    with --override; only a named human may accept an out-of-date spec."""
+SPEC_SCOPE = ("spec changes outside the linked spec", "new spec ")
+
+
+def _spec_scope_problems(task, spec, changed):
+    """R10.2 / R10.3: only the linked spec may change; a new spec must be the linked, indexed one."""
+    import context_gate
+    specs = [p for p in changed if p.startswith("openspec/specs/") and p.endswith("/spec.md")]
+    problems = []
+    others = [p for p in specs if p != spec]
+    if others:
+        problems.append(f"spec changes outside the linked spec {spec}: {', '.join(others)}")
+    base = task.get("baseSha")
+    idx = context_gate.load_spec_index(REPO_ROOT) or {"citable": []}
+    citable = {r["path"] for r in idx["citable"]}
+    for p in specs:
+        is_new = os.path.exists(os.path.join(REPO_ROOT, p)) and not (
+            base and subprocess.run(["git", "-C", REPO_ROOT, "cat-file", "-e", f"{base}:{p}"],
+                                    capture_output=True).returncode == 0)
+        if is_new and (p != spec or p not in citable):
+            problems.append(f'new spec {p} is not the linked spec or has no "Citable specs" row '
+                            f"in {context_gate.SPEC_INDEX}")
+    return problems
+
+
+def _spec_refusal(task, args, exceptions):
+    """Feature/bug work that changed src/** must update its openspec spec, and only that spec.
+    Not bypassable with --override; only a named human may accept it."""
     spec, problems = spec_sync_problems(task)
     if not problems:
         return spec
     if args.approved_by:
         print(f"WARNING: spec not in sync for {task['id']} - human exception approved by "
               f"{args.approved_by}: {'; '.join(problems)}")
+        for pr in problems:
+            rule = "R10.2" if pr.startswith(SPEC_SCOPE[0]) else "R10.3" if pr.startswith(SPEC_SCOPE[1]) \
+                else "R10.1"
+            exceptions.append(f"{rule} {pr}")
         return spec
+    scope = [pr for pr in problems if pr.startswith(SPEC_SCOPE)]
+    if scope:
+        for pr in scope:
+            print(f"REFUSED: {task['id']} cannot be done - {pr}")
+        print("\nRevert the edits to other specs: a product task updates only the spec linked at the")
+        print(f"SPEC step ({spec}). A new leaf needs its \"Citable specs\" row in openspec/specs/INDEX.md")
+        print("and must be the linked spec. --override does not skip this.")
+        print('Only a human may accept it: --approved-by "<name>" (journalled).')
+        sys.exit(2)
     print(f"REFUSED: {task['id']} cannot be done - the spec does not reflect the implementation.")
     for pr in problems:
         print(f"  - {pr}")
@@ -600,7 +658,9 @@ def _finish(idx, cfg, task, args, from_status):
     _context_refusal(task, args)
     verdict, detail = gate_verdict(task["id"])
     _tests_refusal(task, verdict, detail, args)
-    spec = _spec_refusal(task, args)
+    exceptions = []
+    _tests_added_refusal(task, args, exceptions)
+    spec = _spec_refusal(task, args, exceptions)
     if cfg["requireEvidenceForDone"] and verdict != "pass" and not args.override:
         print(f"REFUSED: cannot mark {task['id']} done without passing gate evidence.")
         print(f"  {detail if isinstance(detail, str) else detail.get('summary', verdict)}")
@@ -629,7 +689,8 @@ def _finish(idx, cfg, task, args, from_status):
         idx["doneLedger"].append(task["id"])
     save_index(idx)
     journal("done", task["id"], from_status=from_status, override=args.override or None,
-            approvedBy=args.approved_by or None, evidence=verdict, spec=spec)
+            approvedBy=args.approved_by or None, evidence=verdict, spec=spec,
+            reason="; ".join(exceptions) or None)
     print(f"DONE: {task['id']} - {task['title']}")
     if args.override:
         print(f"WARNING: completed without passing gates - reason: {args.override}")

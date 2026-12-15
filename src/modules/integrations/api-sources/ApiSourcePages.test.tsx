@@ -96,8 +96,10 @@ describe('ApiSourcesPage (list)', () => {
     expect(calls).toContainEqual({ path: 's1/disable' });
     await userEvent.click(screen.getByRole('button', { name: 'Delete AP Invoice API' }));
     const dialog = await screen.findByRole('dialog');
-    await userEvent.type(within(dialog).getByLabelText(/to confirm/), 'AP Invoice API');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete source' }));
+    expect(within(dialog).queryByRole('textbox')).toBeNull();
+    const deleteButton = within(dialog).getByRole('button', { name: 'Delete source' });
+    expect(deleteButton).toBeEnabled();
+    await userEvent.click(deleteButton);
     expect(await screen.findByText('AP Invoice API deleted.')).toBeInTheDocument();
     expect(calls).toContainEqual({ path: 'delete s1' });
   });

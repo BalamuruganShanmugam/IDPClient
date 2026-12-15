@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ModalShell } from '@/features/schema-management/catalog/components/ModalShell';
 import { notifyReprocessingChanged } from '@/features/schema-management/workspace/components/ReprocessingStatus';
-import { reprocessDocuments, type ReprocessResult } from '@/services/document.service';
+import { reprocessDocuments, type ReprocessResult, type ReprocessScope } from '@/services/document.service';
 
 /** Document states a manual reprocess applies to: in review, or processing failed. Never approved, completed, exported, rejected or processing. */
 const REPROCESSABLE = new Set(['reviewrequired', 'needsreview', 'inreview', 'failed']);
@@ -21,8 +21,13 @@ export function describeReprocessResult(result: ReprocessResult): string {
   return parts.join(' ');
 }
 
+/** A whole group chosen from the Reprocess menu, with the number of documents it holds now. */
+export type ReprocessGroup = { scope: ReprocessScope; label: string; count: number };
+
 type Props = {
-  documentIds: string[];
+  /** Chosen documents. Ignored when `group` is set. */
+  documentIds?: string[];
+  group?: ReprocessGroup;
   onClose: () => void;
   onDone: (result: ReprocessResult) => void;
 };
@@ -33,22 +38,22 @@ type Props = {
  * that text, so a new run cannot change the result (the server still runs them when no saved extraction can be reused).
  * An open review is replaced.
  */
-export function ReprocessDialog({ documentIds, onClose, onDone }: Props) {
+export function ReprocessDialog({ documentIds = [], group, onClose, onDone }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const key = documentIds.join(',');
+  const key = group ? group.scope : documentIds.join(',');
   useEffect(() => { setError(null); }, [key]);
 
-  const count = documentIds.length;
+  const count = group ? group.count : documentIds.length;
   const single = count === 1;
-  const title = single ? 'Reprocess Document' : `Reprocess ${count} Documents`;
+  const title = group ? `Reprocess ${group.label}` : single ? 'Reprocess Document' : `Reprocess ${count} Documents`;
 
   async function submit() {
     if (busy || count === 0) return;
     setBusy(true);
     setError(null);
     try {
-      const result = await reprocessDocuments({ documentIds }, false);
+      const result = await reprocessDocuments(group ? { scope: group.scope } : { documentIds }, false);
       notifyReprocessingChanged();
       onDone(result);
     } catch (err) {
@@ -61,6 +66,7 @@ export function ReprocessDialog({ documentIds, onClose, onDone }: Props) {
   return (
     <ModalShell label="Reprocess Documents Dialog" width="500px" role="alertdialog" onClose={() => { if (!busy) onClose(); }}>
       <h2>{title}</h2>
+      {group ? <p>{count} document{single ? '' : 's'}</p> : null}
       <p>
         {single ? 'The document is' : 'The documents are'} classified again against the current schemas, matched to {single ? 'its' : 'their'} schema
         and sent to review.

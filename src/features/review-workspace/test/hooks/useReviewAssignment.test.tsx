@@ -102,7 +102,7 @@ describe('useReviewAssignment (WP-CS004R-10)', () => {
   });
 
   it('Phase 1 limitation notice shows and reassign-to-other returns not-available (§9.3)', async () => {
-    const { } = await renderAssignment(['Review.Read', 'Review.Assign']);
+    await renderAssignment(['Review.Read', 'Review.Assign']);
     expect(screen.getByRole('note')).toHaveTextContent('Reviewer directory is not available');
     const user = userEvent.setup();
     await user.click(screen.getByText('do-reassign-other'));

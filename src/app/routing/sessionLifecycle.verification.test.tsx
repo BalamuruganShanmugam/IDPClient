@@ -75,9 +75,7 @@ describe('session lifecycle, end to end', () => {
     // 4. Back to the workspace by refresh; the server now answers 401 (token expired).
     window.sessionStorage.setItem(KEY, JSON.stringify(session));
     window.localStorage.setItem('bold-idp-auth-token', 'test-token');
-    cleanupAndReboot: {
-      document.body.innerHTML = '';
-    }
+    document.body.innerHTML = '';
     const store2 = await boot('/reviews/r1/workspace');
     await act(async () => { screen.getByText('load workspace').click(); });
 

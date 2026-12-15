@@ -47,7 +47,7 @@ python .agent/tools/harness.py gate run --lane inner
 ## The rules everything else rests on
 
 1. **Measure, do not assert.** Any claim a tool can measure is decided by that tool. Narration is not proof.
-2. **Never weaken a gate** to fit a change (policy: gate-integrity).
+2. **Never weaken a gate** to fit a change (policy: no-weakening).
 3. **`NOT RUN` is never `PASS`.** Missing `node_modules`, missing tool, or skipped suite → record `NOT RUN`.
 4. **One task in flight.** Adjacent work is emitted as a new task, not folded (policy: change-scope).
 5. **Test first** from requirement + openspec, not from reading the code (policy: test-first).
@@ -61,6 +61,7 @@ python .agent/tools/harness.py gate run --lane inner
 13. **Context before source.** Understand the complete goal: ORIENT → ROUTE → requirement → one spec → isolation/scope → Context Pack. No `src/**` read, `npm install`, or build before `GATE CONTEXT: LOCKED` (policy: context-before-source).
 14. **Live preview / publish is a separate workflow.** Only when user *explicitly* asks. Never start a tunnel on your own (policy: preview-deploy).
 15. **Spec sync.** Every feature or bug fix that changes `src/**` updates its `openspec` spec automatically, with an `# Implementation Log` row for the task; `task.py done` refuses otherwise (policy: spec-sync).
+16. **Mandatory inner-lane harness before PR / completion.** Before opening a pull request or marking any feature or bugfix task complete, run `python3 .agent/tools/harness.py gate run --lane inner` in `bold-idp` (and in `bold-idp-server` if server code changed). If any required gate fails, fix the issue and rerun before proceeding; if a gate cannot execute due to environment limitations, report it as `BLOCKED`, never `PASS`. Do not open a pull request until all required inner-lane gates pass.
 
 ## This file is an adapter
 

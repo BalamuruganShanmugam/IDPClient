@@ -11,7 +11,7 @@ function json(status: number, body: unknown, extraHeaders: Record<string, string
 
 /** Test-only stand-in for the schema package Web API. It stubs fetch and keeps its own state. */
 export function installFakeSchemaServer() {
-  let packages: SchemaPackageDto[] = schemaCatalogMockPackages.map((item) => ({ ...item }));
+  const packages: SchemaPackageDto[] = schemaCatalogMockPackages.map((item) => ({ ...item }));
   const calls: RecordedCall[] = [];
   let validateResponse: unknown = null;
   let forced: { match: RegExp; method: string; status: number; message: string } | null = null;

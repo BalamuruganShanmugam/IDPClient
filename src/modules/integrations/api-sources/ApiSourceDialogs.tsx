@@ -54,19 +54,15 @@ export function ConfirmDialog({ title, body, confirmLabel, busy, onConfirm, onCa
   );
 }
 
-/** FR-06: delete needs the source name typed. */
 export function DeleteSourceDialog({ name, signing, busy, onConfirm, onCancel }: { name: string; signing: boolean; busy: boolean; onConfirm: () => void; onCancel: () => void }) {
-  const [typed, setTyped] = useState('');
   return (
     <Shell id="as-delete-title" title={`Delete ${name}?`} onCancel={onCancel} actions={(
       <>
         <button type="button" className="secondary-button" autoFocus onClick={onCancel}>Cancel</button>
-        <button type="button" className="button primary" disabled={busy || typed !== name} onClick={onConfirm}>Delete source</button>
+        <button type="button" className="button primary" disabled={busy} onClick={onConfirm}>Delete source</button>
       </>
     )}>
       <p>The API key{signing ? ' and HMAC secret are' : ' is'} revoked at once and the endpoint stops working. Documents already received are kept.</p>
-      <label htmlFor="as-delete-name">Type <b>{name}</b> to confirm</label>
-      <input id="as-delete-name" type="text" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
     </Shell>
   );
 }

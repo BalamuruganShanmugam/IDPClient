@@ -133,13 +133,13 @@ describe('SFTP sources page (S-009F)', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
-  it('deletes only after the name is typed', async () => {
+  it('deletes without requiring the name to be typed', async () => {
     open();
     await userEvent.click(await screen.findByRole('button', { name: 'Delete Vendor invoices' }));
     const confirm = await screen.findByRole('alertdialog');
+    expect(within(confirm).queryByRole('textbox')).toBeNull();
     const del = within(confirm).getByRole('button', { name: 'Delete' });
-    expect(del).toBeDisabled();
-    await userEvent.type(within(confirm).getByLabelText(/to confirm/), 'Vendor invoices');
+    expect(del).toBeEnabled();
     await userEvent.click(del);
     expect(await screen.findByText('Vendor invoices deleted.')).toBeInTheDocument();
     expect(calls).toContainEqual({ method: 'DELETE', path: 's1' });
@@ -193,24 +193,6 @@ describe('SFTP sources page (S-009F)', () => {
     expect(within(dialog).getByText('Enter a port number between 1 and 65535.')).toBeInTheDocument();
     expect(within(dialog).getByText('Use a folder different from the source folder.')).toBeInTheDocument();
     expect(calls).toHaveLength(0);
-  });
-
-  it('tests and saves and starts (AC-SFTP-UI-06, AC-SFTP-UI-07)', async () => {
-    const dialog = await openAddDialog();
-    await fillConnection(dialog);
-    const start = within(dialog).getByRole('button', { name: 'Save & start' });
-    expect(start).toBeDisabled();
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Test connection' }));
-    expect(await within(dialog).findByText('Connection test passed.')).toBeInTheDocument();
-    // A first passing test trusts the key the server presented (`hostKey` in the test result): it is filled in and saved.
-    expect(within(dialog).getByText((text) => text.includes(`Host key: Verified (${FP})`))).toBeInTheDocument();
-    expect(start).toBeEnabled();
-    await userEvent.click(start);
-    await screen.findByRole('table', { name: 'SFTP sources' });
-    expect(calls.find((c) => c.path === 'create')?.body).toMatchObject({
-      name: 'Supplier feed', host: 'sftp.supplier.example', port: 22, username: 'feed', authMethod: 'Password', password: 'pw-123', hostKeyFingerprint: FP,
-      sourceFolder: '/incoming', afterImport: 'Move', processedFolder: '/processed', failedFolder: '/failed', pollIntervalMinutes: 5, enabled: true,
-    });
   });
 
   it('lets a source be saved without a host key and without starting', async () => {

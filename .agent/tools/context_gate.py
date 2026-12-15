@@ -31,7 +31,122 @@ LOAD_NOW = {
     "bugfix": ["skills/bug-isolation/SKILL.md"],
     "incident": ["skills/bug-isolation/SKILL.md"],
 }
+EXISTING_TESTS_TYPES = ("refactor", "dependency-upgrade", "escalation")
 MIN_LEN = {"REQUIREMENT": 20, "ISOLATION": 40, "SCOPE": 40, "LOCKED": 80}
+
+
+SPEC_INDEX = "openspec/specs/INDEX.md"
+INDEX_TABLES = {
+    "citable": ("Citable specs", ["Domain", "Spec id", "Path", "Scope", "Repository"],
+                ["domain", "id", "path", "scope", "repository"]),
+    "not_citable": ("Not citable", ["Path", "Reason", "Use instead"], ["path", "reason", "use_instead"]),
+    "not_specs": ("Not specs", ["Path", "What it is"], ["path", "what"]),
+}
+TASK_FOLDER = re.compile(r"^(FEAT|BUG|TASK)-\d+$")
+LEAF_V3 = re.compile(r"Spec format:\*{0,2}\s*`?leaf-v3")
+
+
+def _cells(line):
+    return [c.strip() for c in line.strip().strip("|").split("|")]
+
+
+def load_spec_index(repo_root):
+    """Parse openspec/specs/INDEX.md into its three tables. None when the file is missing, has
+    no "## Citable specs" table, or a table has wrong columns or a row without a backticked Path."""
+    try:
+        with open(os.path.join(repo_root, SPEC_INDEX), encoding="utf-8-sig") as f:
+            text = f.read()
+    except OSError:
+        return None
+    sections = {}
+    for m in re.finditer(r"^##\s+(.+?)\s*$(.*?)(?=^##\s|\Z)", text, re.M | re.S):
+        sections[m.group(1)] = [ln for ln in m.group(2).splitlines() if ln.strip().startswith("|")]
+    out = {}
+    for key, (heading, header, fields) in INDEX_TABLES.items():
+        lines = sections.get(heading)
+        if lines is None:
+            if key == "citable":
+                return None
+            out[key] = []
+            continue
+        if len(lines) < 2 or _cells(lines[0]) != header:
+            return None
+        rows = []
+        for ln in lines[2:]:
+            cells = _cells(ln)
+            if len(cells) != len(header):
+                return None
+            row = dict(zip(fields, cells))
+            m = re.search(r"`([^`]+)`", row["path"])
+            if not m:
+                return None
+            p = m.group(1).strip()
+            row["path"] = p[2:] if p.startswith("./") else p
+            rows.append(row)
+        out[key] = rows
+    return out
+
+
+def not_specs_covers(rows, path):
+    """True when a "Not specs" row names the path, or a folder (ending in /) that contains it."""
+    return any(path == r["path"] or (r["path"].endswith("/") and path.startswith(r["path"]))
+               for r in rows)
+
+
+def is_test_path(p):
+    """A test file: client test patterns, server tests/**/*.cs, harness self-tests."""
+    p = p.replace("\\", "/")
+    name = p.rsplit("/", 1)[-1]
+    return (re.search(r"\.(test|spec)\.[cm]?[jt]sx?$", name) is not None
+            or "/__tests__/" in p or p.startswith("src/test/") or "/test-utils/" in p
+            or (p.startswith("tests/") and name.endswith(".cs"))
+            or (p.startswith(".agent/tools/tests/") and re.match(r"test_\w+\.py$", name) is not None))
+
+
+def _tracked(rel):
+    try:
+        return subprocess.run(["git", "-C", REPO_ROOT, "ls-files", "--error-unmatch", "--", rel],
+                              capture_output=True, text=True).returncode == 0
+    except OSError:
+        return False
+
+
+def check_spec(ev, user_confirmed=""):
+    """SPEC gate rules R6.1-R6.8 in order. Returns (refusal or None, repo-relative path)."""
+    p = ev if os.path.isabs(ev) else os.path.join(REPO_ROOT, ev)
+    rel = os.path.relpath(os.path.normpath(p), REPO_ROOT).replace("\\", "/")
+    if not (rel.endswith("spec.md") and rel.startswith("openspec/specs/") and os.path.isfile(p)):
+        return "REFUSED: --evidence must be an existing openspec/specs/**/spec.md path", rel
+    idx = load_spec_index(REPO_ROOT)
+    if idx is None:
+        return f'REFUSED: {SPEC_INDEX} is missing or has no "## Citable specs" table', rel
+    parts = rel.split("/")
+    domain = parts[2] if len(parts) > 3 else ""
+    in_domain = [r["path"] for r in idx["citable"]
+                 if r["path"].split("/")[2:3] == [domain]] if domain else []
+    citable = {r["path"] for r in idx["citable"]}
+    for i, seg in enumerate(parts[:-1]):
+        if TASK_FOLDER.match(seg):
+            parent = "/".join(parts[:i] + ["spec.md"])
+            use = parent if parent in citable else (", ".join(in_domain) or "none")
+            return f"REFUSED: {rel} is a task-spec copy ({seg}). Use the parent leaf: {use}", rel
+    if not_specs_covers(idx["not_specs"], rel):
+        return (f'REFUSED: {rel} is supporting material ("Not specs" in {SPEC_INDEX}), '
+                "not a spec"), rel
+    for r in idx["not_citable"]:
+        if r["path"] == rel:
+            return f"REFUSED: {rel} is not citable ({r['reason']}). Use instead: {r['use_instead']}", rel
+    if rel not in citable:
+        return (f"REFUSED: {rel} is not a citable spec in {SPEC_INDEX}. "
+                f"Citable specs in {domain}: {', '.join(in_domain) or 'none'}"), rel
+    with open(p, encoding="utf-8-sig") as f:
+        if not LEAF_V3.search(f.read()):
+            return (f"REFUSED: {rel} is not leaf-v3. Add the header block from .agent/templates/spec.md, "
+                    f"or choose another spec from {SPEC_INDEX}"), rel
+    if not _tracked(rel) and len((user_confirmed or "").strip()) < 2:
+        return (f"REFUSED: {rel} is a new spec. Ask the user to confirm the new leaf and its INDEX "
+                'row, then pass --user-confirmed "<reply>"'), rel
+    return None, rel
 
 
 def gates_for(wtype):
@@ -157,14 +272,13 @@ def cmd_start(args):
         if os.path.exists(os.path.join(AGENT_DIR, rel)):
             print(f"\n===== REQUIRED REFERENCE (full): {rel} =====\n")
             print(read(rel))
-    pols = [f"policies/{b}.md" for b in binding_refs(text)
-            if os.path.exists(os.path.join(AGENT_DIR, "policies", f"{b}.md"))]
+    pols = [f"policies/{b}.md" for b in binding_refs(text) if b != "context-before-source"]
     skills = [s for s in skill_refs(text) if s not in LOAD_NOW.get(wtype, [])]
     print("\n===== REFERENCES TO OPEN WHEN THEIR STEP IS REACHED =====")
     for rel in skills + ["policies/context-before-source.md"] + pols:
-        if os.path.exists(os.path.join(AGENT_DIR, rel)):
-            print(f"  .agent/{rel}")
-    print("  openspec/specs/INDEX.md  (if applicable to this task)")
+        missing = "" if os.path.exists(os.path.join(AGENT_DIR, rel)) else "  (MISSING)"
+        print(f"  .agent/{rel}{missing}")
+    print(f"  {SPEC_INDEX}  (choose the one leaf spec for this task here)")
     print("\n===== GATE ORDER (record each with: harness.py context pass <GATE> ...) =====")
     for i, g in enumerate(gates):
         print(f"  {i + 1}. {g}")
@@ -202,16 +316,26 @@ def cmd_pass(args):
         if not ev.startswith("ROUTED:"):
             die('REFUSED: --evidence must be the printed line "ROUTED: <type> -> ..."', 2)
     elif gate == "SPEC":
-        p = ev if os.path.isabs(ev) else os.path.join(REPO_ROOT, ev)
-        if not (ev.endswith("spec.md") and "openspec/specs/" in ev.replace("\\", "/")
-                and os.path.exists(p)):
-            die("REFUSED: --evidence must be an existing openspec/specs/**/spec.md path", 2)
-        if not re.search(r"Spec format:\*{0,2}\s*`?leaf-v3", open(p, encoding="utf-8").read()):
-            die("REFUSED: spec is not leaf-v3. Run spec-repair on this one path first.", 2)
+        refusal, note = check_spec(ev, args.user_confirmed)
+        if refusal:
+            die(refusal, 2)
+        if args.user_confirmed:
+            st.setdefault("userConfirmations", {})[gate] = args.user_confirmed.strip()
     else:
         if len(ev) < MIN_LEN.get(gate, 1):
             die(f"REFUSED: --evidence for {gate} needs at least {MIN_LEN[gate]} characters "
                 f"(the actual content, not a placeholder).", 2)
+    if gate == "ISOLATION":
+        m = re.search(r"REGRESSION:\s*(\S+?)::\s*\S", ev)
+        if not (m and is_test_path(m.group(1))):
+            die('REFUSED: ISOLATION evidence needs "REGRESSION: <test path>::<test name>"', 2)
+    if gate == "SCOPE":
+        m = re.search(r"TESTS:[ \t]*(.*)", ev)
+        paths = [x.strip().rstrip(".;") for x in m.group(1).split(",")] if m else []
+        ok = bool(paths) and (paths == ["existing"] and st["type"] in EXISTING_TESTS_TYPES
+                              or all(is_test_path(x) for x in paths))
+        if not ok:
+            die('REFUSED: SCOPE evidence needs "TESTS: <test path>[, ...]"', 2)
     if gate in ("ISOLATION", "SCOPE"):
         uc = (args.user_confirmed or "").strip()
         if len(uc) < 2:

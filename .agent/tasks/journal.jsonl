@@ -8,3 +8,4 @@
 {"ts": "2026-11-26T13:33:18+00:00", "event": "pick", "id": "T-003", "baseSha": "ed9499e4c8407c4ffcac3c2af0139d9fb00cae91"}
 {"ts": "2026-11-30T19:22:22+00:00", "event": "block", "id": "T-003", "reason": "Parked by user to start Schema editor task (IDP-SCHEMA-EDITOR)"}
 {"ts": "2026-11-30T19:22:24+00:00", "event": "add", "id": "T-004", "title": "IDP-SCHEMA-EDITOR Schema edit dialog: rules, classifier, mapping, tests", "needs": [], "backlog": false}
+{"ts": "2026-12-11T13:10:12+00:00", "event": "add", "id": "T-005", "title": "273473: Bold IDP client harness - executable gates, bold-documents Docker model", "needs": [], "backlog": false}
