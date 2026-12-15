@@ -17,7 +17,7 @@ const provider = (id: string, patch: Partial<AiProviderOption> = {}): AiProvider
 });
 const draft = (patch: Partial<AiDraft> = {}): AiDraft => ({
   enabled: true, provider: 'OpenRouter', baseUrl: 'https://openrouter.example/v1', deploymentName: '', model: 'vendor/model', apiKey: '', clearApiKey: false,
-  masking: 'Off', maskingCategories: [], keepLastFourDigits: false, ...patch,
+  masking: 'Off', ...patch,
 });
 
 describe('AI settings rules', () => {
@@ -65,11 +65,10 @@ describe('AI settings rules', () => {
     expect(validateDraft({ ...d, deploymentName: 'gpt-dep' }, azure, false, true)).toEqual({});
   });
 
-  it('selected masking needs a kind; masking never changes the connection signature', () => {
-    expect(validateDraft(draft({ masking: 'Selected' }), provider('OpenRouter'), true, false)).toEqual({ maskingCategories: AI_MESSAGES.chooseMaskingCategory });
-    expect(validateDraft(draft({ masking: 'Selected', maskingCategories: ['Pan'] }), provider('OpenRouter'), true, false)).toEqual({});
-    expect(connectionSignature(draft({ masking: 'All', keepLastFourDigits: true }), provider('OpenRouter'))).toBe(connectionSignature(draft(), provider('OpenRouter')));
-    expect(toInput(draft({ masking: 'All', maskingCategories: ['Pan'] })).maskingCategories).toEqual([]);
+  it('masking is On or Off, needs nothing else and never changes the connection signature', () => {
+    expect(validateDraft(draft({ masking: 'On' }), provider('OpenRouter'), true, true)).toEqual({});
+    expect(connectionSignature(draft({ masking: 'On' }), provider('OpenRouter'))).toBe(connectionSignature(draft(), provider('OpenRouter')));
+    expect(toInput(draft({ masking: 'On' })).masking).toBe('On');
   });
 
   it('switching provider fills its server URL and clears the old values', () => {

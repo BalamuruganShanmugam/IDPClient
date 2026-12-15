@@ -4,7 +4,6 @@ import { ApiError, errorText } from '@/services/apiClient';
 import { formatWhen } from '../users/UsersPanel';
 import {
   AI_MESSAGES,
-  MASKING_LABELS,
   aiKeys,
   connectionSignature,
   draftFromSettings,
@@ -13,6 +12,7 @@ import {
   providerOf,
   saveAiSettings,
   summarizeUsage,
+  listAiModels,
   testAiConnection,
   toInput,
   usageRange,
@@ -21,6 +21,7 @@ import {
   type AiDraft,
   type AiField,
   type AiMaskingMode,
+  type AiModelList,
   type AiSettings,
   type AiSettingsInput,
   type AiTestResult,
@@ -28,13 +29,15 @@ import {
 
 type Errors = Partial<Record<AiField | 'general', string>>;
 
-const FIELDS: AiField[] = ['enabled', 'provider', 'baseUrl', 'deploymentName', 'model', 'apiKey', 'masking', 'maskingCategories'];
+const FIELDS: AiField[] = ['enabled', 'provider', 'baseUrl', 'deploymentName', 'model', 'apiKey', 'masking'];
 
 const MASKING_MODES: Array<{ value: AiMaskingMode; label: string }> = [
   { value: 'Off', label: 'Off' },
-  { value: 'All', label: 'Mask every kind' },
-  { value: 'Selected', label: 'Mask selected kinds' },
+  { value: 'On', label: 'On' },
 ];
+
+/** Changing any of these makes a loaded model list stale. */
+const CONNECTION_FIELDS: Array<keyof AiDraft> = ['provider', 'baseUrl', 'deploymentName', 'apiKey', 'clearApiKey'];
 
 /** Field messages from a 400 answer; anything without a known field becomes the general message. */
 function serverErrors(error: unknown, fallback: string): Errors {
@@ -83,6 +86,7 @@ export function AiSettingsPanel() {
   const [test, setTest] = useState<AiTestResult | null>(null);
   const [passedSignature, setPassedSignature] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [models, setModels] = useState<AiModelList | null>(null);
 
   useEffect(() => {
     if (settings.data && draft === null) {
@@ -97,6 +101,7 @@ export function AiSettingsPanel() {
 
   const update = (patch: Partial<AiDraft>) => {
     setDraft((d) => (d ? { ...d, ...patch } : d));
+    if (CONNECTION_FIELDS.some((field) => field in patch)) setModels(null);
     setTest(null);
     setNotice(null);
     setErrors({});
@@ -111,6 +116,14 @@ export function AiSettingsPanel() {
       if (result.success) setPassedSignature(variables.signature);
     },
     onError: (error) => setErrors(serverErrors(error, 'The connection could not be tested.')),
+  });
+
+  // Read-only: the list fills the model dropdown; the model name can always be typed instead.
+  const modelsMutation = useMutation({
+    mutationFn: listAiModels,
+    onMutate: () => { setModels(null); setErrors({}); },
+    onSuccess: (result) => setModels(result),
+    onError: (error) => setErrors(serverErrors(error, 'The models could not be loaded.')),
   });
 
   const saveMutation = useMutation({
@@ -139,9 +152,16 @@ export function AiSettingsPanel() {
 
   const runTest = () => {
     // Masking does not change the connection, so it is not checked here.
-    const { masking: _m, maskingCategories: _c, ...found } = validateDraft(draft, option, saved.hasApiKey, true);
+    const { masking: _m, ...found } = validateDraft(draft, option, saved.hasApiKey, true);
     if (Object.keys(found).length > 0) { setErrors(found); return; }
     testMutation.mutate({ input: toInput(draft), signature });
+  };
+
+  const loadModels = () => {
+    // The model is what is being chosen, so only the provider, URL and key are checked.
+    const { masking: _m, model: _model, deploymentName: _d, ...found } = validateDraft(draft, option, saved.hasApiKey, true);
+    if (Object.keys(found).length > 0) { setErrors(found); return; }
+    modelsMutation.mutate(toInput(draft));
   };
 
   const save = (event: React.FormEvent) => {
@@ -223,9 +243,30 @@ export function AiSettingsPanel() {
             ) : null}
 
             <Field id="ai-model" label={option?.requiresDeployment ? 'Model (optional)' : 'Model'} error={errors.model}>
-              <input id="ai-model" value={draft.model} onChange={(e) => update({ model: e.target.value })} maxLength={100}
-                placeholder={option?.requiresDeployment ? 'Shown in usage; the deployment name is used if empty' : option?.recommendedModel || 'Model name, for example vendor/model'}
-                aria-invalid={Boolean(errors.model)} />
+              {/* An editable dropdown: pick a loaded model or type any name (new models, private servers, Azure). */}
+              <span style={{ display: 'flex', gap: 8 }}>
+                <input id="ai-model" value={draft.model} onChange={(e) => update({ model: e.target.value })} maxLength={100}
+                  list={models?.models.length ? 'ai-model-options' : undefined} autoComplete="off" style={{ flex: 1 }}
+                  placeholder={option?.requiresDeployment
+                    ? 'Shown in usage; the deployment name is used if empty'
+                    : option?.recommendedModel || 'Choose after Load models, or type a name'}
+                  aria-invalid={Boolean(errors.model)} />
+                {option?.requiresDeployment ? null : (
+                  <button type="button" className="btn sm" onClick={loadModels} disabled={busy || modelsMutation.isPending}>
+                    {modelsMutation.isPending ? 'Loading...' : 'Load models'}
+                  </button>
+                )}
+              </span>
+              {models?.models.length ? (
+                <datalist id="ai-model-options" data-testid="ai-model-options">
+                  {models.models.map((m) => <option key={m.id} value={m.id}>{m.name !== m.id ? m.name : undefined}</option>)}
+                </datalist>
+              ) : null}
+              {models ? (
+                <span className={models.success ? 'note' : 'error-text'} role="status">
+                  {models.success ? `${models.message} Pick one from the list, or type a name.` : models.message}
+                </span>
+              ) : null}
             </Field>
 
             <Field id="ai-key" label={`API key${option && !option.requiresApiKey ? ' (optional)' : ''}`} error={errors.apiKey}>
@@ -244,7 +285,8 @@ export function AiSettingsPanel() {
           <fieldset className="card" style={{ padding: 12, marginTop: 16 }} aria-describedby="ai-masking-help">
             <legend style={{ fontWeight: 600 }}>Masking</legend>
             <p id="ai-masking-help" className="note" style={{ marginTop: 0 }}>
-              Sensitive values are replaced by placeholders before any text is sent to AI, and put back here. The real values never leave the server.
+              On: values of fields marked Sensitive in the schema are replaced by placeholders before text is sent to AI, and put back here.
+              Off: nothing is masked. Only values the rules have already read can be masked.
             </p>
             <div role="radiogroup" aria-label="Masking">
               {MASKING_MODES.map((mode) => (
@@ -254,31 +296,6 @@ export function AiSettingsPanel() {
                 </label>
               ))}
             </div>
-            {draft.masking === 'Selected' ? (
-              <div role="group" aria-label="Kinds of values to mask" style={{ marginTop: 8 }}>
-                {(saved.availableMaskingCategories ?? Object.keys(MASKING_LABELS)).map((category) => (
-                  <label key={category} className="tog" style={{ display: 'block' }}>
-                    <input
-                      type="checkbox"
-                      checked={draft.maskingCategories.includes(category)}
-                      onChange={(e) => update({
-                        maskingCategories: e.target.checked
-                          ? [...draft.maskingCategories, category]
-                          : draft.maskingCategories.filter((c) => c !== category),
-                      })}
-                    />
-                    {' '}{MASKING_LABELS[category] ?? category}
-                  </label>
-                ))}
-              </div>
-            ) : null}
-            {draft.masking !== 'Off' ? (
-              <label className="tog" style={{ display: 'block', marginTop: 8 }}>
-                <input type="checkbox" checked={draft.keepLastFourDigits} onChange={(e) => update({ keepLastFourDigits: e.target.checked })} />
-                {' '}Show the last four digits of masked numbers to AI
-              </label>
-            ) : null}
-            {errors.maskingCategories ? <span className="error-text" style={{ display: 'block' }}>{errors.maskingCategories}</span> : null}
             {errors.masking ? <span className="error-text" style={{ display: 'block' }}>{errors.masking}</span> : null}
           </fieldset>
 

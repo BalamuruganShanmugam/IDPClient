@@ -1,11 +1,11 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AiSettingsPanel } from './AiSettingsPanel';
-import type { AiSettings, AiSettingsInput, AiUsageRow } from './aiSettings.service';
+import { AI_MESSAGES, type AiSettings, type AiSettingsInput, type AiUsageRow } from './aiSettings.service';
 
 const PROVIDERS = [
   { id: 'OpenRouter', name: 'OpenRouter', defaultBaseUrl: 'https://openrouter.ai/api/v1', baseUrlEditable: false, requiresDeployment: false, requiresApiKey: true, recommendedModel: '', available: true },
@@ -18,14 +18,15 @@ const PROVIDERS = [
 const offSettings = (patch: Partial<AiSettings> = {}): AiSettings => ({
   enabled: false, provider: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', deploymentName: '', model: '',
   hasApiKey: false, apiKeyReference: null, lastTest: null, providers: PROVIDERS,
-  masking: 'Off', maskingCategories: [], keepLastFourDigits: false,
-  availableMaskingCategories: ['CardNumber', 'AccountNumber', 'Aadhaar', 'Pan', 'Email', 'SensitiveFields'], ...patch,
+  masking: 'Off', ...patch,
 });
 
 let settings: AiSettings;
 let usage: AiUsageRow[];
 let tests: AiSettingsInput[];
 let saves: AiSettingsInput[];
+let modelRequests: AiSettingsInput[];
+let modelList: { success: boolean; message: string; models: Array<{ id: string; name: string }> };
 let testAnswer: { success: boolean; message: string };
 let saveError: { field: string; message: string } | null;
 
@@ -49,6 +50,10 @@ const server = setupServer(
     return HttpResponse.json(settings);
   }),
   http.get(/\/api\/v1\/ai\/usage/, () => HttpResponse.json(usage)),
+  http.post(/\/api\/v1\/ai\/settings\/models$/, async ({ request }) => {
+    modelRequests.push((await request.json()) as AiSettingsInput);
+    return HttpResponse.json(modelList);
+  }),
 );
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterEach(() => server.resetHandlers());
@@ -58,6 +63,8 @@ beforeEach(() => {
   usage = [];
   tests = [];
   saves = [];
+  modelRequests = [];
+  modelList = { success: true, message: '2 models found.', models: [{ id: 'openai/gpt-4o-mini', name: 'GPT-4o mini' }, { id: 'vendor/model', name: 'vendor/model' }] };
   testAnswer = { success: true, message: 'Connected to OpenRouter (vendor/model).' };
   saveError = null;
 });
@@ -121,7 +128,7 @@ describe('Admin > AI', () => {
     expect(screen.getByText('Connected to OpenRouter (vendor/model).')).toBeInTheDocument();
     expect(tests).toEqual([{
       enabled: true, provider: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', deploymentName: '', model: 'vendor/model', apiKey: 'sk-or-1', clearApiKey: false,
-      masking: 'Off', maskingCategories: [], keepLastFourDigits: false,
+      masking: 'Off',
     }]);
 
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -223,41 +230,59 @@ describe('Admin > AI', () => {
     expect(await screen.findByText('No AI calls yet.')).toBeInTheDocument();
   });
 
-  it('masking is off by default and is shown only with AI on', async () => {
+  it('masking is On or Off, off by default and shown only with AI on', async () => {
     renderPanel();
     expect(screen.queryByRole('radiogroup', { name: 'Masking' })).toBeNull();
     await userEvent.click(await aiSwitch());
     expect(screen.getByRole('radio', { name: 'Off' })).toBeChecked();
-    expect(screen.queryByRole('group', { name: 'Kinds of values to mask' })).toBeNull();
+    expect(within(screen.getByRole('radiogroup', { name: 'Masking' })).getAllByRole('radio').map((r) => r.getAttribute('value'))).toEqual(['Off', 'On']);
+    expect(screen.getByText(/values of fields marked Sensitive in the schema/)).toBeInTheDocument();
   });
 
-  it('selected masking needs at least one kind and saves the chosen kinds', async () => {
+  it('masking On is saved without a new connection test', async () => {
     settings = offSettings({
       enabled: true, model: 'vendor/model', hasApiKey: true,
       lastTest: { testedAtUtc: '2026-12-14T09:00:00Z', success: true, message: 'Connected.', matchesCurrentSettings: true },
     });
     renderPanel();
-    await userEvent.click(await screen.findByRole('radio', { name: 'Mask selected kinds' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expect(screen.getByText('Choose at least one kind of value to mask.')).toBeInTheDocument();
-    expect(saves).toEqual([]);
-
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Aadhaar numbers' }));
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Values of fields marked Sensitive' }));
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Show the last four digits of masked numbers to AI' }));
+    await userEvent.click(await screen.findByRole('radio', { name: 'On' }));
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(saves).toHaveLength(1));
-    // Masking does not change the connection: AI stays on without a new test.
-    expect(saves[0]).toMatchObject({ enabled: true, masking: 'Selected', maskingCategories: ['Aadhaar', 'SensitiveFields'], keepLastFourDigits: true });
+    expect(saves[0]).toMatchObject({ enabled: true, masking: 'On' });
   });
 
-  it('testing the connection does not need masking to be complete', async () => {
+  it('loads the models into the dropdown and still allows typing a name', async () => {
     renderPanel();
     await userEvent.click(await aiSwitch());
-    await userEvent.type(screen.getByLabelText('Model'), 'vendor/model');
     await userEvent.type(screen.getByLabelText('API key'), 'sk-or-1');
-    await userEvent.click(screen.getByRole('radio', { name: 'Mask selected kinds' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Test connection' }));
-    expect(await screen.findByText('Connection test passed.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Load models' }));
+
+    expect(await screen.findByText('2 models found. Pick one from the list, or type a name.')).toBeInTheDocument();
+    expect(modelRequests).toHaveLength(1);
+    expect(modelRequests[0]).toMatchObject({ provider: 'OpenRouter', apiKey: 'sk-or-1', model: '' });
+    const options = Array.from(screen.getByTestId('ai-model-options').querySelectorAll('option')).map((o) => o.getAttribute('value'));
+    expect(options).toEqual(['openai/gpt-4o-mini', 'vendor/model']);
+    expect(screen.getByLabelText('Model')).toHaveAttribute('list', 'ai-model-options');
+
+    await userEvent.type(screen.getByLabelText('Model'), 'my/own-model');
+    expect(screen.getByLabelText('Model')).toHaveValue('my/own-model');
+
+    // A new key makes the list stale.
+    await userEvent.type(screen.getByLabelText('API key'), '2');
+    expect(screen.queryByTestId('ai-model-options')).toBeNull();
+  });
+
+  it('shows why the models could not be loaded and needs a key first', async () => {
+    modelList = { success: false, message: 'Invalid API key.', models: [] };
+    renderPanel();
+    await userEvent.click(await aiSwitch());
+    await userEvent.click(screen.getByRole('button', { name: 'Load models' }));
+    expect(screen.getByText(AI_MESSAGES.enterApiKey)).toBeInTheDocument();
+    expect(modelRequests).toEqual([]);
+
+    await userEvent.type(screen.getByLabelText('API key'), 'bad');
+    await userEvent.click(screen.getByRole('button', { name: 'Load models' }));
+    expect(await screen.findByText('Invalid API key.')).toBeInTheDocument();
+    expect(screen.queryByTestId('ai-model-options')).toBeNull();
   });
 });

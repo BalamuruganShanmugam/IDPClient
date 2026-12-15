@@ -140,6 +140,7 @@ export const API_ENDPOINTS = {
   ai: {
     settings: `${API_VERSION_PREFIX}/ai/settings`,
     test: `${API_VERSION_PREFIX}/ai/settings/test`,
+    models: `${API_VERSION_PREFIX}/ai/settings/models`,
     usage: `${API_VERSION_PREFIX}/ai/usage`,
   },
 } as const;
